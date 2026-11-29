@@ -132,7 +132,7 @@ impl Warden {
     #[rustfmt::skip]
     pub fn transfer_modal_ui(&mut self, ui: &mut UiContext) {
         let mut state = std::mem::take(&mut self.transfer_modal);
-        ui.modal(&mut state).header(false).title("Import / Export").width(600.).children(|ui| {
+        modal(ui, &mut state).header(false).title("Import / Export").width(600.).children(|ui| {
             self.transfer_ui(ui);
         });
         self.transfer_modal = state;

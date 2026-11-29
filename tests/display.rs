@@ -54,15 +54,18 @@ fn click(source: &mut ZoomSource, text: &mut TextContext, label: &str) {
 fn compact_controls_keep_logical_size_and_hit_targets_at_retina_density() {
     let mut baseline = source(1.);
     let mut text = TextContext::new();
-    baseline.set_device_scale(1.);
-    baseline.build_frame(&mut text, 1224, 850);
+    let mut scene = plico_renderer::Scene::new();
+    baseline
+        .render_frame(&mut scene, &mut text, (1224, 850), 1.)
+        .unwrap();
     let full = bounds(&baseline, "Select GitHub");
     let mut previous = None;
     for backing_scale in [1., 2.] {
         let mut compact = source(0.85);
         let mut text = TextContext::new();
-        compact.set_device_scale(backing_scale);
-        compact.build_frame(&mut text, 1224, 850);
+        compact
+            .render_frame(&mut scene, &mut text, (1224, 850), backing_scale)
+            .unwrap();
         let row = bounds(&compact, "Select GitHub");
         assert!(((row[3] - row[1]) / (full[3] - full[1]) - 0.85).abs() < 0.02);
         if let Some(previous) = previous {
@@ -149,8 +152,14 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         let zoom = app.zoom.clone();
         let mut source = ZoomSource::with_controller(Box::new(Source::new(NativeApp(app))), zoom);
         source.set_semantics_enabled(true);
-        source.set_device_scale(2.);
-        source.build_frame(&mut TextContext::new(), width, height);
+        source
+            .render_frame(
+                &mut plico_renderer::Scene::new(),
+                &mut TextContext::new(),
+                (width, height),
+                2.,
+            )
+            .unwrap();
         for node in &source.semantic_snapshot().unwrap().nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
@@ -211,7 +220,7 @@ fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearan
     let mut text = TextContext::new();
     let mut scene = plico_renderer::Scene::new();
     source
-        .render_retained_frame(&mut scene, &mut text, (1440, 1000), 1.)
+        .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
         .unwrap();
     let subtitle = |source: &Source<NativeApp<Warden>>| {
         source
@@ -234,7 +243,7 @@ fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearan
             .request_redraw
     );
     source
-        .render_retained_frame(&mut scene, &mut text, (1440, 1000), 1.)
+        .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
         .unwrap();
     assert_ne!(
         subtitle(&source),
@@ -288,7 +297,7 @@ fn official_client_surfaces_ignore_removed_legacy_preferences_and_render() {
         let mut text = TextContext::new();
         let mut scene = plico_renderer::Scene::new();
         source
-            .render_retained_frame(&mut scene, &mut text, (1440, 1000), 1.)
+            .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
             .unwrap();
         assert_eq!(
             backdrop_shaders(&scene),

@@ -693,6 +693,9 @@ impl Warden {
             if settings_dismissed {
                 self.settings_open = false;
             }
+            if !self.settings_open || self.settings_tab != "security" {
+                self.biometric_password.clear();
+            }
             let mut palette_state = std::mem::take(&mut self.palette_modal);
             self.palette_ui(ui, &mut palette_state);
             self.palette_modal = palette_state;

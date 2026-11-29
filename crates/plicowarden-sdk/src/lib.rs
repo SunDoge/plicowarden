@@ -1,4 +1,5 @@
 //! GPL-3.0-only Warden application service. SDK sessions live only in this actor.
+pub mod biometric;
 pub mod cache;
 mod clipboard;
 pub mod icons;
@@ -32,6 +33,11 @@ pub enum Request {
     Reconnect {
         config: LoginRequest,
         password: Zeroizing<String>,
+    },
+    UnlockBiometric(service::LoginRequest),
+    ConfigureBiometric {
+        // A password enables Touch ID. None removes the local credential.
+        password: Option<Zeroizing<String>>,
     },
     TwoFactor(TwoFactorSubmitRequest),
     SendEmail,
@@ -109,6 +115,7 @@ pub enum Reply {
         approved: bool,
     },
     SavedAccounts(Vec<cache::SavedAccount>),
+    BiometricConfigured(bool),
     Details(Box<ItemDetails>),
     SearchResults {
         query: String,
@@ -345,11 +352,12 @@ impl Client {
                         },
                         work = incoming.recv() => match work { Some(work) => work, None => break },
                     };
-                    if matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::ForgetAccount(_)) {
+                    let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::UnlockBiometric(_));
+                    if replacing_session || matches!(&work.request, Request::ForgetAccount(_)) {
                         cancel_background(&mut background).await;
                         stop_agent(&access, &mut agent, &mut broker, &notify);
                     }
-                    if matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_)) {
+                    if replacing_session {
                         notifications=None;
                     }
                     observe_activity(&mut service, &worker_activity, &access, &mut agent, &mut broker, &mut code_expiry, &notify);
@@ -378,6 +386,7 @@ impl Client {
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) |
+                        Request::ConfigureBiometric { .. } |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
                         // Give explicit synchronization and writes priority over a stale download.
                         cancel_background(&mut background).await;
@@ -520,6 +529,12 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
             Reply::Login(service.login(config, password).await?)
         }
         Request::TwoFactor(input) => Reply::Login(service.submit_two_factor(input).await?),
+        Request::UnlockBiometric(config) => Reply::Login(service.unlock_biometric(config).await?),
+        Request::ConfigureBiometric { password } => {
+            let enabled = password.is_some();
+            service.configure_biometric(password)?;
+            Reply::BiometricConfigured(enabled)
+        }
         Request::SendEmail => {
             service.send_two_factor_email().await?;
             Reply::EmailSent

@@ -2,8 +2,8 @@
 
 Plicowarden keeps one active account and supports remembering/switching multiple
 accounts. Switching locks the previous account, revokes its SSH access, clears
-its decrypted UI/detail/search/icon state and asks for the next account's master
-password. Identical emails on different API/identity endpoints have different
+its decrypted UI/detail/search/icon state and asks you to unlock the next
+account. Identical emails on different API/identity endpoints have different
 account IDs. Appearance/security preferences remain device-local.
 
 ## Storage and unlock
@@ -59,6 +59,22 @@ Local unlock cannot discover remote revocation, policy/password changes or
 newer items while disconnected. Offline edits are not queued: mutations still
 require the server. Attachments and multiple simultaneously unlocked accounts
 are not included in this implementation.
+
+### Touch ID on macOS
+
+With an unlocked, cached vault, open **Settings → Security** and confirm the
+master password to enable Touch ID for that account. Use **Unlock with Touch ID**
+on the lock screen. The keychain item is device-only and bound to the current
+fingerprint enrollment. Disable Touch ID in Security or forget the account to
+delete its keychain item. If a fingerprint change invalidates the item, unlock
+with your master password, then disable and re-enable Touch ID.
+
+Touch ID requires enrolled fingerprints and an app signing configuration with
+access to the macOS data protection keychain. The default packaging configuration
+uses ad hoc signing, so validate Keychain access with the signed app you plan to
+use. Offline Touch ID unlock can use the cached session tokens to sync. If
+Keychain denies access or the server requires fresh authentication, enter the
+master password. [Apple's macOS Keychain documentation](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
 
 ## Search
 

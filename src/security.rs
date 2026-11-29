@@ -88,5 +88,39 @@ impl Warden {
             }
         };
         };
+        if plicowarden_sdk::biometric::SUPPORTED
+            && self.authenticated
+            && let Some(account) = self.saved_accounts.iter().find(|account| {
+                self.active_account_id.as_deref() == Some(account.id.as_str())
+            })
+        {
+            let enabled = account.biometric_unlock;
+            surface(ui).padding(18.).gap(12.) + |ui| {
+                text(ui, "Touch ID").font_size(14).weight(600);
+                if enabled {
+                    text(ui, "Enabled for this account on this Mac.")
+                        .font_size(12).color(MUTED).width_percent(100.);
+                    if button(ui).text("Disable Touch ID").disabled(self.busy).clicked() {
+                        self.request(plicowarden_sdk::Request::ConfigureBiometric { password: None });
+                    }
+                } else {
+                    text(ui, "Confirm your master password to enable Touch ID for this account.")
+                        .font_size(12).color(MUTED).width_percent(100.);
+                    text_input(ui, "Master password", &self.biometric_password)
+                        .width_percent(100.).disabled(self.busy);
+                    if button(ui).text("Enable Touch ID")
+                        .disabled(self.busy || self.biometric_password.is_empty()).clicked()
+                    {
+                        let password = self.biometric_password.take();
+                        self.request(plicowarden_sdk::Request::ConfigureBiometric {
+                            password: Some(password),
+                        });
+                    }
+                }
+                if !self.error.is_empty() {
+                    text(ui, &self.error).font_size(12).color(Color::Danger).width_percent(100.);
+                }
+            };
+        }
     }
 }

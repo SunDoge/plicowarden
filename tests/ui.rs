@@ -1,8 +1,8 @@
 use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Driver};
+use plico_runtime::testing::{Command, Tester};
 use plicowarden::{PreviewConfig, Warden};
 
-fn click(ui: &mut Driver<NativeApp<Warden>>, label: &str) {
+fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
     ui.execute(Command::Click {
         role: "button".into(),
         label: label.into(),
@@ -10,7 +10,7 @@ fn click(ui: &mut Driver<NativeApp<Warden>>, label: &str) {
     })
     .unwrap();
 }
-fn text(ui: &mut Driver<NativeApp<Warden>>, label: &str, value: &str) {
+fn text(ui: &mut Tester<NativeApp<Warden>>, label: &str, value: &str) {
     ui.execute(Command::Focus {
         role: "textbox".into(),
         label: label.into(),
@@ -23,7 +23,7 @@ fn text(ui: &mut Driver<NativeApp<Warden>>, label: &str, value: &str) {
 }
 #[test]
 fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     assert_eq!(ui.view().0.selected, "github");
     click(&mut ui, "Select Linear");
     assert_eq!(ui.view().0.selected, "linear");
@@ -51,7 +51,7 @@ fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
 
 #[test]
 fn demo_totp_countdown_uses_the_injected_clock() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 950, 720).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 950, 720).unwrap();
     assert!(
         ui.placed_nodes()
             .iter()
@@ -72,7 +72,7 @@ fn totp_progress_ring_is_a_valid_single_shader_surface() {
         ..Default::default()
     }
     .app();
-    let ui = Driver::new(NativeApp(app), 1000, 720).unwrap();
+    let ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
     let diagnostics = ui.shader_diagnostics().collect::<Vec<_>>();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
@@ -85,7 +85,7 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
     }
     .app();
     app.sync_progress_open = true;
-    let ui = Driver::new(NativeApp(app), 950, 720).unwrap();
+    let ui = Tester::new(NativeApp(app), 950, 720).unwrap();
     let snapshot = ui.snapshot();
     let nodes = snapshot.exposed_nodes();
     let close = nodes
@@ -106,7 +106,7 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
 }
 #[test]
 fn csharp_settings_generator_and_cancelled_login_paths() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     assert!(ui.view().0.settings_open);
     ui.update_view(|view| view.0.appearance.ui_scale = 1.25)
@@ -131,9 +131,9 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
 
 #[test]
 fn settings_sheet_keeps_the_same_bounds_across_tabs() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1000, 720).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1000, 720).unwrap();
     click(&mut ui, "Settings");
-    let dialog_bounds = |ui: &Driver<NativeApp<Warden>>| {
+    let dialog_bounds = |ui: &Tester<NativeApp<Warden>>| {
         ui.snapshot()
             .exposed_nodes()
             .iter()
@@ -167,7 +167,7 @@ fn preview_forms_and_compact_layout_have_valid_native_trees() {
                 ..Default::default()
             }
             .app();
-            let ui = Driver::new(NativeApp(app), width, height).unwrap();
+            let ui = Tester::new(NativeApp(app), width, height).unwrap();
             assert!(!ui.snapshot().exposed_nodes().is_empty());
             for node in ui.placed_nodes() {
                 assert!(node.rect.iter().all(|v| v.is_finite()));
@@ -179,8 +179,8 @@ fn preview_forms_and_compact_layout_have_valid_native_trees() {
 #[test]
 fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     // 820: list and detail share the window; the sidebar is a separate pane.
-    let mut ui = Driver::new(NativeApp(Warden::default()), 820, 640).unwrap();
-    let labels = |ui: &Driver<NativeApp<Warden>>| {
+    let mut ui = Tester::new(NativeApp(Warden::default()), 820, 640).unwrap();
+    let labels = |ui: &Tester<NativeApp<Warden>>| {
         ui.snapshot()
             .exposed_nodes()
             .into_iter()
@@ -197,7 +197,7 @@ fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
 
     // 600: one pane at a time; selecting an item opens the detail, Back returns.
-    let mut ui = Driver::new(NativeApp(Warden::default()), 600, 640).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 600, 640).unwrap();
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
     assert!(!labels(&ui).iter().any(|label| label == "Copy username"));
     click(&mut ui, "Select GitHub");
@@ -216,7 +216,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
             ..Default::default()
         }
         .app();
-        let ui = Driver::new(NativeApp(app), width, height).unwrap();
+        let ui = Tester::new(NativeApp(app), width, height).unwrap();
         let snapshot = ui.snapshot();
         let signin = snapshot
             .exposed_nodes()
@@ -238,7 +238,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         );
         assert!(signin.bounds[0] >= 24. && signin.bounds[2] <= width as f32 - 24.);
     }
-    let ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     let snapshot = ui.snapshot();
     let selected = snapshot
         .exposed_nodes()
@@ -336,7 +336,7 @@ fn arrow_keys_move_the_list_selection() {
 
 #[test]
 fn generator_mode_controls_produce_values_through_real_buttons() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     click(&mut ui, "Passphrase");
     click(&mut ui, "Generate passphrase");
@@ -358,7 +358,7 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
         ..Default::default()
     }
     .app();
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     assert_eq!(ui.view().0.ssh_approvals.len(), 1);
     assert!(ui.view().0.commands.is_empty());
     click(&mut ui, "Allow SSH signature once");
@@ -395,7 +395,7 @@ fn device_login_approval_shows_identity_and_waits_for_the_worker_reply() {
         ..Default::default()
     }
     .app();
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     assert_eq!(ui.view().0.auth_requests.len(), 1);
     assert!(ui.view().0.auth_request_modal.is_open());
     assert!(
@@ -456,7 +456,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         ..Default::default()
     }
     .app();
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     for (id, name, outcome) in [
         (1, "Key One", Outcome::Allowed),
         (2, "Key Two", Outcome::Denied),
@@ -479,9 +479,14 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
     }
     assert_eq!(ui.view().0.ssh_history.len(), 3);
     click(&mut ui, "SSH agent");
-    click(&mut ui, "History");
+    ui.execute(Command::Click {
+        role: "radio".into(),
+        label: "History".into(),
+        occurrence: None,
+    })
+    .unwrap();
     assert_eq!(ui.view().0.ssh_view, plicowarden::model::SSH_HISTORY);
-    let shown = |ui: &Driver<NativeApp<Warden>>, value: &str| {
+    let shown = |ui: &Tester<NativeApp<Warden>>, value: &str| {
         ui.placed_nodes()
             .iter()
             .any(|node| node.paint.text.as_deref() == Some(value))
@@ -507,7 +512,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
 
 #[test]
 fn interface_scale_setting_changes_the_host_controller_and_resets() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     ui.execute(Command::SetValue {
         label: "Interface scale".into(),
@@ -528,7 +533,7 @@ fn interface_scale_setting_changes_the_host_controller_and_resets() {
 
 #[test]
 fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
-    let mut ui = Driver::new(
+    let mut ui = Tester::new(
         NativeApp(
             PreviewConfig {
                 screen: "login".into(),
@@ -540,7 +545,7 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
         640,
     )
     .unwrap();
-    let has_text = |ui: &Driver<NativeApp<Warden>>, expected: &str| {
+    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
         ui.placed_nodes()
             .iter()
             .any(|node| node.paint.text.as_deref() == Some(expected))
@@ -585,7 +590,7 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
 #[test]
 fn supported_window_sizes_show_navigation_items_and_details_by_default() {
     for (width, height) in [(1440, 1000), (1224, 850), (1000, 720)] {
-        let ui = Driver::new(NativeApp(Warden::default()), width, height).unwrap();
+        let ui = Tester::new(NativeApp(Warden::default()), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -623,7 +628,7 @@ fn supported_window_sizes_show_navigation_items_and_details_by_default() {
 
 #[test]
 fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
     click(&mut ui, "No folder");
     assert_eq!(ui.view().0.visible().len(), 12);
     let mut app = PreviewConfig {
@@ -651,7 +656,7 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
         })
         .count();
     app.folders_modal.close();
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     click(&mut ui, &folder.name);
     assert_eq!(ui.view().0.filter, format!("path:{}", folder.name));
     assert_eq!(ui.view().0.visible().len(), expected);
@@ -667,7 +672,7 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 #[test]
 fn navigation_columns_follow_triwarden_widths_at_desktop_and_compact_sizes() {
     for (width, height, sidebar, list) in [(1440, 1000, 260., 320.), (1000, 720, 220., 300.)] {
-        let ui = Driver::new(NativeApp(Warden::default()), width, height).unwrap();
+        let ui = Tester::new(NativeApp(Warden::default()), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -698,7 +703,7 @@ fn navigation_columns_follow_triwarden_widths_at_desktop_and_compact_sizes() {
 
 #[test]
 fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
-    fn left(ui: &Driver<NativeApp<Warden>>, label: &str) -> f32 {
+    fn left(ui: &Tester<NativeApp<Warden>>, label: &str) -> f32 {
         ui.snapshot()
             .nodes
             .iter()
@@ -706,7 +711,7 @@ fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
             .unwrap_or_else(|| panic!("missing {label}"))
             .bounds[0]
     }
-    fn detail_width(ui: &Driver<NativeApp<Warden>>) -> f32 {
+    fn detail_width(ui: &Tester<NativeApp<Warden>>) -> f32 {
         ui.placed_nodes()
             .iter()
             .filter(|node| node.scroll.scrollable[1])
@@ -715,7 +720,7 @@ fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
             .expect("desktop detail scroll port")
     }
 
-    let mut ui = Driver::new(NativeApp(Warden::default()), 1000, 720).unwrap();
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1000, 720).unwrap();
     let open_x = left(&ui, "Select GitHub");
     let open_detail_width = detail_width(&ui);
     click(&mut ui, "Toggle sidebar");
@@ -783,7 +788,7 @@ fn overflowing_sidebar_accepts_wheel_scroll() {
 
     let mut app = Warden::default();
     app.folders.clear();
-    let mut ui = Driver::new(NativeApp(app), 1000, 500).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1000, 500).unwrap();
     let sidebar = ui
         .placed_nodes()
         .iter()
@@ -834,7 +839,7 @@ fn large_vault_mounts_only_visible_item_rows() {
             item
         }));
     }
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     assert!(ui.view().0.visible().len() > 100);
     assert!(
         ui.placed_nodes().len() < 500,
@@ -863,7 +868,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         ..Default::default()
     }
     .app();
-    let mut ui = Driver::new(NativeApp(app), 1000, 720).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
     ui.update_view(|view| {
         view.0.email = "recipe@example.invalid".into();
         view.0.login_password_step = true;
@@ -1044,7 +1049,7 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
     ];
     app.selected = item_id;
     app.details = Some(detail);
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     let texts = ui
         .placed_nodes()
         .iter()
@@ -1076,7 +1081,7 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
         .insert(second.id.clone(), cached_detail(&second.id, &second.name));
     app.selected = first.id.clone();
     app.details = app.detail_cache.get(&first.id).cloned();
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     click(&mut ui, &format!("Select {}", second.name));
     assert!(!ui.view().0.busy);
     assert_eq!(ui.view().0.details.as_ref().unwrap().id, second.id);
@@ -1114,7 +1119,7 @@ fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
     let second = app.items[1].clone();
     app.selected = first.id.clone();
     app.details = Some(cached_detail(&first.id, &first.name));
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
 
     click(&mut ui, &format!("Select {}", second.name));
 
@@ -1181,7 +1186,7 @@ fn downloaded_site_icon_is_declared_as_an_image_in_list_and_details() {
     ];
     app.items[0].icon = Some(plico::ImageAsset::from_bytes(png));
     app.selected = app.items[0].id.clone();
-    let ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     assert!(
         ui.placed_nodes()
             .iter()
@@ -1227,9 +1232,10 @@ fn account_picker_distinguishes_identical_emails_on_different_servers_and_shows_
                 id: plicowarden_sdk::cache::account_id(&config).unwrap(),
                 config,
                 cached_at: 123,
+                biometric_unlock: false,
             });
     }
-    let mut ui = Driver::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
     click(&mut ui, "Switch account");
     click(
         &mut ui,
@@ -1262,7 +1268,7 @@ fn locked_and_login_screens_show_distinct_headings_at_both_widths() {
                 ..Default::default()
             }
             .app();
-            let ui = Driver::new(NativeApp(app), width, 850).unwrap();
+            let ui = Tester::new(NativeApp(app), width, 850).unwrap();
             let visible = |label: &str| {
                 ui.placed_nodes()
                     .iter()

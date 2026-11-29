@@ -408,6 +408,13 @@ impl Warden {
                             {
                                 self.login();
                             }
+                            if plicowarden_sdk::biometric::SUPPORTED
+                                && self.selected_cached_account().is_some_and(|account| account.biometric_unlock)
+                                && button(ui).text("Unlock with Touch ID").width_percent(100.)
+                                    .disabled(self.busy).clicked()
+                            {
+                                self.unlock_biometric();
+                            }
                             if (self.has_cached_account() || !self.error.is_empty())
                                 && button(ui).text("Connect to server instead").ghost().width_percent(100.)
                                     .disabled(self.busy || self.password.is_empty()).clicked()

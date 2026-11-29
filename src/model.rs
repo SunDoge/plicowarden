@@ -433,6 +433,7 @@ pub struct Warden {
     pub server: String,
     pub email: String,
     pub password: TextBuffer,
+    pub biometric_password: TextBuffer,
     pub otp: TextBuffer,
     pub api_url: String,
     pub identity_url: String,
@@ -562,6 +563,7 @@ impl Default for Warden {
             server: String::new(),
             email: String::new(),
             password: TextBuffer::secret(),
+            biometric_password: TextBuffer::secret(),
             otp: TextBuffer::secret(),
             api_url: String::new(),
             identity_url: String::new(),
@@ -806,8 +808,9 @@ impl Warden {
         }
         self.pending = Some(self.ticket);
         self.busy = !matches!(&request, Request::Totp(_));
-        self.login_stage = if matches!(&request, Request::Login { .. }) && self.has_cached_account()
-        {
+        let local_unlock = matches!(&request, Request::UnlockBiometric(_))
+            || (matches!(&request, Request::Login { .. }) && self.has_cached_account());
+        self.login_stage = if local_unlock {
             Some(plicowarden_sdk::service::LoginStage::UnlockingCache)
         } else {
             matches!(
@@ -818,9 +821,10 @@ impl Warden {
         };
         if matches!(&request, Request::Sync) {
             self.login_progress.begin_sync();
-        } else if matches!(&request, Request::Login { .. } | Request::Reconnect { .. }) {
-            self.login_progress
-                .begin(matches!(&request, Request::Login { .. }) && self.has_cached_account());
+        } else if local_unlock
+            || matches!(&request, Request::Login { .. } | Request::Reconnect { .. })
+        {
+            self.login_progress.begin(local_unlock);
         } else if matches!(&request, Request::TwoFactor(_)) {
             self.login_progress
                 .activate(plicowarden_sdk::service::LoginStage::Authenticating);
@@ -1007,6 +1011,7 @@ impl Warden {
         self.code_received_at = None;
         self.editor = None;
         self.password.clear();
+        self.biometric_password.clear();
         self.login_password_step = false;
         self.login_show_password = false;
         self.environment_open = false;
@@ -1129,7 +1134,12 @@ impl Warden {
         self.identity_url = custom.identity.unwrap_or_default();
         self.icons_url = custom.icons.unwrap_or_default();
         self.login_password_step = true;
-        self.notice = "Unlock the locally cached vault with your master password.".into();
+        self.notice = if account.biometric_unlock {
+            "Unlock the locally cached vault with Touch ID or your master password."
+        } else {
+            "Unlock the locally cached vault with your master password."
+        }
+        .into();
     }
     pub fn add_account(&mut self) {
         self.lock();
@@ -1155,10 +1165,16 @@ impl Warden {
         }
     }
     pub fn has_cached_account(&self) -> bool {
-        let Ok(id) = plicowarden_sdk::cache::account_id(&self.account_configuration()) else {
-            return false;
-        };
-        self.saved_accounts.iter().any(|account| account.id == id)
+        self.selected_cached_account().is_some()
+    }
+    pub(crate) fn selected_cached_account(&self) -> Option<&plicowarden_sdk::cache::SavedAccount> {
+        let id = plicowarden_sdk::cache::account_id(&self.account_configuration()).ok()?;
+        self.saved_accounts.iter().find(|account| account.id == id)
+    }
+    pub(crate) fn unlock_biometric(&mut self) {
+        self.commands.push(HostCommand::Disconnect);
+        self.password.clear();
+        self.request(Request::UnlockBiometric(self.account_configuration()));
     }
     pub fn reconnect(&mut self) {
         self.start_login(true);
@@ -1762,6 +1778,14 @@ impl Warden {
                     }
                 }
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
+                Reply::BiometricConfigured(enabled) => {
+                    self.notice = if enabled {
+                        "Touch ID enabled for this account."
+                    } else {
+                        "Touch ID disabled for this account."
+                    }
+                    .into();
+                }
                 Reply::SavedAccounts(accounts) => {
                     self.lock();
                     self.saved_accounts = accounts;

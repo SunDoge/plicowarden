@@ -8,9 +8,13 @@ use bitwarden_core::{
     },
     key_management::{KeySlotIds, MasterPasswordUnlockData, SymmetricKeySlotId},
 };
-use bitwarden_crypto::{Decryptable, EncString, KeyStore, PrimitiveEncryptable};
+use bitwarden_crypto::{
+    BitwardenLegacyKeyBytes, Decryptable, EncString, KeyStore, KeyStoreContext,
+    PrimitiveEncryptable, SymmetricCryptoKey,
+};
 use bitwarden_crypto_sync_handler::CryptoSyncData;
 use bitwarden_state::{registry::StateRegistry, settings::Setting};
+use rusqlite::{OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -22,6 +26,8 @@ pub struct SavedAccount {
     pub id: String,
     pub config: LoginRequest,
     pub cached_at: i64,
+    #[serde(skip)]
+    pub biometric_unlock: bool,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,13 +129,24 @@ fn db(root: &Path) -> Result<rusqlite::Connection, String> {
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|_| "Could not inspect account database version")?;
-    if version > 1 {
+    if version > 2 {
         return Err("Account database was written by a newer application version".into());
     }
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
         .map_err(|_| "Could not configure account database")?;
-    if version == 0 {
-        db.execute_batch("BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, metadata TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS vault_snapshots(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, envelope TEXT NOT NULL); PRAGMA user_version=1; COMMIT;").map_err(|_|"Could not initialize account database")?;
+    if version < 2 {
+        db.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, metadata TEXT NOT NULL, updated INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS vault_snapshots(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, envelope TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS biometric_unlock(
+                 account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                 credential TEXT NOT NULL
+             );
+             PRAGMA user_version=2;
+             COMMIT;",
+        )
+        .map_err(|_| "Could not initialize account database")?;
     }
     Ok(db)
 }
@@ -139,39 +156,164 @@ pub fn accounts(root: &Path) -> Result<Vec<SavedAccount>, String> {
     }
     let db = db(root)?;
     let mut stmt = db
-        .prepare("SELECT metadata FROM accounts ORDER BY updated DESC")
+        .prepare(
+            "SELECT metadata, biometric_unlock.account_id IS NOT NULL FROM accounts
+                  LEFT JOIN biometric_unlock ON accounts.id = biometric_unlock.account_id
+                  ORDER BY updated DESC",
+        )
         .map_err(|_| "Could not list accounts")?;
     let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+        })
         .map_err(|_| "Could not list accounts")?;
     let mut result = Vec::new();
     for row in rows {
-        let value = row.map_err(|_| "Could not read account metadata")?;
-        let account: SavedAccount =
+        let (value, biometric_unlock) = row.map_err(|_| "Could not read account metadata")?;
+        let mut account: SavedAccount =
             serde_json::from_str(&value).map_err(|_| "Saved account metadata is damaged")?;
         if account_id(&account.config)? != account.id {
             return Err("Saved account identity is damaged".into());
         }
+        account.biometric_unlock = biometric_unlock && crate::biometric::SUPPORTED;
         result.push(account);
     }
     Ok(result)
 }
 pub fn forget(root: &Path, id: &str) -> Result<(), String> {
-    db(root)?
+    let mut db = db(root)?;
+    let transaction = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| "Could not start account removal")?;
+    remove_biometric_credential(&transaction, id)?;
+    transaction
         .execute("DELETE FROM accounts WHERE id=?1", [id])
         .map_err(|_| "Could not remove saved account")?;
+    transaction
+        .commit()
+        .map_err(|_| "Could not commit account removal".into())
+}
+
+fn credential(db: &rusqlite::Connection, id: &str) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT credential FROM biometric_unlock WHERE account_id=?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|_| "Could not read biometric settings".into())
+}
+
+pub(crate) fn biometric_credential(root: &Path, id: &str) -> Result<Option<String>, String> {
+    credential(&db(root)?, id)
+}
+
+fn remove_biometric_credential(db: &rusqlite::Connection, id: &str) -> Result<(), String> {
+    if crate::biometric::SUPPORTED
+        && let Some(credential) = credential(db, id)?
+    {
+        crate::biometric::remove(&credential).map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
+
+pub(crate) fn configure_biometric(
+    root: &Path,
+    id: &str,
+    key: Option<Zeroizing<Vec<u8>>>,
+) -> Result<(), String> {
+    let mut db = db(root)?;
+    let transaction = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| "Could not start biometric settings update")?;
+    if let Some(key) = key {
+        if credential(&transaction, id)?.is_some() {
+            return Err("Disable Touch ID before enabling it again.".into());
+        }
+        let credential: String = rand::random::<[u8; 16]>()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        transaction
+            .execute(
+                "INSERT INTO biometric_unlock(account_id,credential) VALUES(?1,?2)",
+                [id, &credential],
+            )
+            .map_err(|_| "Could not save biometric settings")?;
+        crate::biometric::store(&credential, key).map_err(|error| error.to_string())?;
+        if transaction.commit().is_err() {
+            crate::biometric::remove(&credential).map_err(|error| error.to_string())?;
+            return Err("Could not commit biometric settings".into());
+        }
+    } else {
+        remove_biometric_credential(&transaction, id)?;
+        transaction
+            .execute("DELETE FROM biometric_unlock WHERE account_id=?1", [id])
+            .map_err(|_| "Could not clear biometric settings")?;
+        transaction
+            .commit()
+            .map_err(|_| "Could not commit biometric settings")?;
+    }
+    Ok(())
+}
+
 pub(crate) fn load(
     root: &Path,
     config: &LoginRequest,
     password: &str,
 ) -> Result<Option<(Payload, MasterPasswordUnlockData)>, String> {
+    load_with_key(root, config, |unlock, context| {
+        unlock
+            .unwrap_to_context(password, context)
+            .map_err(|_| "Could not unlock local vault: wrong master password or damaged cache")
+    })
+}
+
+pub(crate) fn verified_biometric_key(
+    root: &Path,
+    config: &LoginRequest,
+    password: &str,
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let mut key = None;
+    load_with_key(root, config, |unlock, context| {
+        let slot = unlock
+            .unwrap_to_context(password, context)
+            .map_err(|_| "Enter the master password for this cached vault.")?;
+        // The SDK uses this same export for biometric unlock.
+        #[allow(deprecated)]
+        let user_key = context
+            .dangerous_get_symmetric_key(slot)
+            .map_err(|_| "Could not read the local vault key")?;
+        key = Some(Zeroizing::new(user_key.to_encoded().as_ref().to_vec()));
+        Ok(slot)
+    })?;
+    key.ok_or_else(|| "Sync the vault before enabling Touch ID.".into())
+}
+
+pub(crate) fn load_biometric(
+    root: &Path,
+    config: &LoginRequest,
+    key: &[u8],
+) -> Result<Option<(Payload, MasterPasswordUnlockData)>, String> {
+    load_with_key(root, config, |_, context| {
+        let key = SymmetricCryptoKey::try_from(&BitwardenLegacyKeyBytes::from(key))
+            .map_err(|_| "The Touch ID vault key is invalid. Use your master password.")?;
+        Ok(context.add_local_symmetric_key(key))
+    })
+}
+
+fn load_with_key(
+    root: &Path,
+    config: &LoginRequest,
+    get_key: impl FnOnce(
+        &MasterPasswordUnlockData,
+        &mut KeyStoreContext<KeySlotIds>,
+    ) -> Result<SymmetricKeySlotId, &'static str>,
+) -> Result<Option<(Payload, MasterPasswordUnlockData)>, String> {
     let id = account_id(config)?;
     if !root.join("accounts.sqlite3").is_file() {
         return Ok(None);
     }
-    use rusqlite::OptionalExtension;
     let encoded: Option<String> = db(root)?
         .query_row(
             "SELECT envelope FROM vault_snapshots WHERE account_id=?1",
@@ -197,10 +339,7 @@ pub(crate) fn load(
     let store = KeyStore::<KeySlotIds>::default();
     let plaintext: Zeroizing<String> = {
         let mut context = store.context();
-        let key = envelope
-            .unlock
-            .unwrap_to_context(password, &mut context)
-            .map_err(|_| "Could not unlock local vault: wrong master password or damaged cache")?;
+        let key = get_key(&envelope.unlock, &mut context)?;
         Zeroizing::new(
             envelope
                 .payload
@@ -234,6 +373,7 @@ pub(crate) async fn save(
         id: account_id(config)?,
         config: config.clone(),
         cached_at: chrono::Utc::now().timestamp(),
+        biometric_unlock: false,
     };
     let payload = Payload {
         account: account.clone(),
@@ -300,6 +440,16 @@ mod tests {
         }
     }
     fn fixture(config: LoginRequest) -> Envelope {
+        fixture_with_sync(config, |_| {
+            serde_json::from_value(serde_json::json!({"profile":{"name":"private-cached-marker"}}))
+                .unwrap()
+        })
+    }
+
+    fn fixture_with_sync(
+        config: LoginRequest,
+        build_sync: impl FnOnce(&bitwarden_crypto::UserKey) -> SyncResponseModel,
+    ) -> Envelope {
         let kdf = Kdf::default_pbkdf2();
         let master = MasterKey::derive("synthetic-cache-password", &config.email, &kdf).unwrap();
         let (user, wrapped) = master.make_user_key().unwrap();
@@ -307,13 +457,11 @@ mod tests {
             id: account_id(&config).unwrap(),
             config: config.clone(),
             cached_at: 123,
+            biometric_unlock: false,
         };
         let payload = Payload {
             account: account.clone(),
-            sync: serde_json::from_value(
-                serde_json::json!({"profile":{"name":"private-cached-marker"}}),
-            )
-            .unwrap(),
+            sync: build_sync(&user),
             tokens: AuthenticationTokens {
                 access_token: "private-access-token-marker".into(),
                 refresh_token: Some("private-refresh-marker".into()),
@@ -424,14 +572,104 @@ mod tests {
                 .is_some()
         );
         let conn = db(root.path()).unwrap();
-        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
         drop(conn);
         assert!(accounts(root.path()).is_err());
         let conn = rusqlite::Connection::open(root.path().join("accounts.sqlite3")).unwrap();
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            2
+            3
         );
+    }
+
+    #[test]
+    fn biometric_key_opens_only_its_own_authenticated_snapshot_after_migration() {
+        let root = tempfile::tempdir().unwrap();
+        let a = config("https://one.example.invalid");
+        let b = config("https://two.example.invalid");
+        store(root.path(), &fixture(a.clone())).unwrap();
+        store(root.path(), &fixture(b.clone())).unwrap();
+        // Recreate the v1 schema around pre-existing encrypted snapshots.
+        db(root.path())
+            .unwrap()
+            .execute_batch("DROP TABLE biometric_unlock; PRAGMA user_version=1;")
+            .unwrap();
+        assert!(
+            accounts(root.path())
+                .unwrap()
+                .iter()
+                .all(|a| !a.biometric_unlock)
+        );
+        assert!(verified_biometric_key(root.path(), &a, "wrong-password").is_err());
+        let key = verified_biometric_key(root.path(), &a, "synthetic-cache-password").unwrap();
+        let (payload, _) = load_biometric(root.path(), &a, &key).unwrap().unwrap();
+        assert!(payload.account.config == a);
+        assert!(load_biometric(root.path(), &b, &key).is_err());
+        assert!(load_biometric(root.path(), &a, &[0; 64]).is_err());
+        let key_bytes = key.as_slice();
+        for file in std::fs::read_dir(root.path()).unwrap() {
+            let bytes = std::fs::read(file.unwrap().path()).unwrap();
+            assert!(
+                !bytes
+                    .windows(key_bytes.len())
+                    .any(|window| window == key_bytes)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn biometric_key_restores_an_offline_session_without_a_reauthentication_password() {
+        use crate::service::{LoginOutcome, VaultService};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config("https://one.example.invalid");
+        let folder = "Synthetic biometric folder";
+        let envelope = fixture_with_sync(config.clone(), |user| {
+            let pair = user.make_key_pair().unwrap();
+            serde_json::from_value(serde_json::json!({
+                "profile": {
+                    "id": uuid::Uuid::new_v4(),
+                    "accountKeys": {
+                        "publicKeyEncryptionKeyPair": {
+                            "wrappedPrivateKey": pair.private.to_string(),
+                            "publicKey": pair.public.to_string()
+                        }
+                    }
+                },
+                "folders": [{
+                    "id": uuid::Uuid::new_v4(),
+                    "name": folder.encrypt_with_key(&user.0).unwrap().to_string(),
+                    "revisionDate": "2026-01-01T00:00:00Z"
+                }]
+            }))
+            .unwrap()
+        });
+        store(root.path(), &envelope).unwrap();
+        let key = verified_biometric_key(root.path(), &config, "synthetic-cache-password").unwrap();
+        let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
+        let LoginOutcome::Authenticated { snapshot } = service
+            .restore_biometric(config.clone(), key)
+            .await
+            .unwrap()
+        else {
+            panic!("A local key must restore the account without requesting a second factor");
+        };
+        assert_eq!(
+            snapshot.account_id.as_deref(),
+            Some(envelope.account.id.as_str())
+        );
+        assert!(snapshot.offline);
+        assert_eq!(snapshot.folders[0].name, folder);
+        assert!(
+            service
+                .reauthenticate_cached(|_| {})
+                .await
+                .unwrap()
+                .is_none()
+        );
+        service.lock();
+        assert!(service.is_locked());
+        assert!(service.snapshot().await.is_err());
     }
 }

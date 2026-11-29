@@ -1,9 +1,9 @@
 use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Driver};
+use plico_runtime::testing::{Command, Tester};
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
 
-fn click(ui: &mut Driver<NativeApp<Warden>>, label: &str) {
+fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
     ui.execute(Command::Click {
         role: "button".into(),
         label: label.into(),
@@ -13,7 +13,7 @@ fn click(ui: &mut Driver<NativeApp<Warden>>, label: &str) {
 }
 #[test]
 fn bulk_selection_is_independent_of_details_and_destructive_actions_require_confirmation() {
-    let mut ui = Driver::new(
+    let mut ui = Tester::new(
         NativeApp(
             PreviewConfig {
                 screen: "bulk".into(),

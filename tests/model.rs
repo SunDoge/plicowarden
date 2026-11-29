@@ -303,6 +303,7 @@ fn remembered_account(server: &str) -> plicowarden_sdk::cache::SavedAccount {
         id: plicowarden_sdk::cache::account_id(&config).unwrap(),
         config,
         cached_at: 123,
+        biometric_unlock: false,
     }
 }
 #[test]

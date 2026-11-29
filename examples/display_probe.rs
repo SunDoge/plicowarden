@@ -1,5 +1,5 @@
 //! Synthetic density/Retina probe; never starts an account or preferences worker.
-use plico_desktop::NativeApp;
+use plico_desktop::{CaptureOptions, NativeApp};
 use plico_runtime::{Source, ZoomSource};
 use plicowarden::Warden;
 use snafu::{ResultExt, Snafu};
@@ -33,12 +33,16 @@ fn main() -> Result<(), Error> {
         let zoom = app.zoom.clone();
         let source = Source::with_clock(NativeApp(app), plico::VirtualClock::default());
         let mut source = ZoomSource::with_controller(Box::new(source), zoom);
-        plico_desktop::capture(&mut source)
-            .size(size.0, size.1)
-            .scale(backing)
-            .renderer(plico_desktop::RenderBackend::Wgpu)
-            .write_png(options.output.join(format!("{name}.png")))
-            .context(CaptureSnafu)?;
+        plico_desktop::capture(
+            &mut source,
+            CaptureOptions {
+                scale: backing,
+                ..CaptureOptions::new(size.0, size.1)
+            },
+        )
+        .context(CaptureSnafu)?
+        .write_png(options.output.join(format!("{name}.png")))
+        .context(CaptureSnafu)?;
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
 use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Driver};
+use plico_runtime::testing::{Command, Tester};
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
 fn fixture() -> Warden {
@@ -9,7 +9,7 @@ fn fixture() -> Warden {
     }
     .app()
 }
-fn click(ui: &mut Driver<NativeApp<Warden>>, role: &str, label: &str) {
+fn click(ui: &mut Tester<NativeApp<Warden>>, role: &str, label: &str) {
     ui.execute(Command::Click {
         role: role.into(),
         label: label.into(),
@@ -19,7 +19,7 @@ fn click(ui: &mut Driver<NativeApp<Warden>>, role: &str, label: &str) {
 }
 #[test]
 fn single_move_can_remove_a_folder_and_keeps_the_current_item_selected() {
-    let mut ui = Driver::new(NativeApp(fixture()), 820, 640).unwrap();
+    let mut ui = Tester::new(NativeApp(fixture()), 820, 640).unwrap();
     click(&mut ui, "button", "Move to folder");
     assert_eq!(ui.view().0.move_ids, ["github"]);
     click(&mut ui, "combobox", "Destination folder");

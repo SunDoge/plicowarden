@@ -1,12 +1,51 @@
 #!/usr/bin/python3
 """Linux smoke: isolated X11 + D-Bus tray/notification services, synthetic probe only."""
 import argparse
+import ctypes
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+
+
+def request_close(window):
+    """Send the window manager's close request directly under bare Xvfb."""
+    long = ctypes.c_long
+    ulong = ctypes.c_ulong
+    int_ = ctypes.c_int
+    pointer = ctypes.c_void_p
+
+    class ClientMessage(ctypes.Structure):
+        _fields_ = [
+            ('type', int_), ('serial', ulong), ('send_event', int_),
+            ('display', pointer), ('window', ulong), ('message_type', ulong),
+            ('format', int_), ('data', long * 5),
+        ]
+
+    class XEvent(ctypes.Union):
+        _fields_ = [('client', ClientMessage), ('padding', long * 24)]
+
+    x11 = ctypes.CDLL('libX11.so.6')
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XOpenDisplay.restype = pointer
+    x11.XInternAtom.argtypes = [pointer, ctypes.c_char_p, int_]
+    x11.XInternAtom.restype = ulong
+    x11.XSendEvent.argtypes = [pointer, ulong, int_, long, ctypes.POINTER(XEvent)]
+    x11.XCloseDisplay.argtypes = [pointer]
+    display = x11.XOpenDisplay(None)
+    assert display, 'could not open the smoke test display'
+    try:
+        event = XEvent()
+        event.client.type = 33  # ClientMessage
+        event.client.window = int(window)
+        event.client.message_type = x11.XInternAtom(display, b'WM_PROTOCOLS', False)
+        event.client.format = 32
+        event.client.data[0] = x11.XInternAtom(display, b'WM_DELETE_WINDOW', False)
+        assert x11.XSendEvent(display, int(window), False, 0, ctypes.byref(event))
+    finally:
+        x11.XCloseDisplay(display)
 
 
 def main():
@@ -123,8 +162,7 @@ def main():
                         menu.Event(entries[label], 'clicked', dbus.Int32(0, variant_level=1), dbus.UInt32(0))
 
                     def close():
-                        window = visible()[0]
-                        subprocess.run(['xdotool', 'windowfocus', window, 'mousemove', '--window', window, '36', '40', 'click', '1'], check=True)
+                        request_close(visible()[0])
                         wait(lambda: not visible(), 'close did not hide window')
                         assert app.poll() is None, 'close exited while tray was available'
 
@@ -156,8 +194,7 @@ def main():
                     wait(visible, 'fallback window did not initialize')
                     fallback_start = time.monotonic()
                     wait(lambda: time.monotonic() - fallback_start > 4, 'fallback watcher check')
-                    window = visible()[0]
-                    subprocess.run(['xdotool', 'windowfocus', window, 'mousemove', '--window', window, '36', '40', 'click', '1'], check=True)
+                    request_close(visible()[0])
                     wait(lambda: app.poll() is not None, 'close without tray host failed to exit')
                     assert app.returncode == 0, log.read_text()
                     print('PASS close without tray host exits normally')

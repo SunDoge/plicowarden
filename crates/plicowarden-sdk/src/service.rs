@@ -475,12 +475,92 @@ impl VaultService {
                     password: password.clone(),
                     expires_at: Instant::now() + CACHED_REAUTH_PASSWORD_TTL,
                 };
-                let snapshot = self.restore_cached(payload, unlock, password).await?;
+                let kdf = unlock.kdf.clone();
+                let method = bitwarden_core::key_management::crypto::InitUserCryptoMethod::MasterPasswordUnlock {
+                    password: password.to_string(),
+                    master_password_unlock: unlock,
+                };
+                let snapshot = self.restore_cached(payload, kdf, method).await?;
                 *self.cached_reauth.lock().unwrap() = Some(reauth);
                 return Ok(LoginOutcome::Authenticated { snapshot });
             }
         }
         self.authenticate_online(request, password, &progress).await
+    }
+
+    pub(crate) fn configure_biometric(
+        &self,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<(), String> {
+        if !crate::biometric::SUPPORTED {
+            return Err(crate::biometric::Error::Unavailable.to_string());
+        }
+        let (Some(root), Some(config)) = (&self.cache_root, &self.cache_config) else {
+            return Err("Unlock a locally cached vault first.".into());
+        };
+        if self.is_locked() {
+            return Err("Unlock your vault first.".into());
+        }
+        let id = crate::cache::account_id(config)?;
+        let key = password
+            .map(|password| crate::cache::verified_biometric_key(root, config, &password))
+            .transpose()?;
+        crate::cache::configure_biometric(root, &id, key)
+    }
+
+    pub(crate) async fn unlock_biometric(
+        &mut self,
+        config: LoginRequest,
+    ) -> Result<LoginOutcome, String> {
+        self.lock();
+        if !crate::biometric::SUPPORTED {
+            return Err(crate::biometric::Error::Unavailable.to_string());
+        }
+        let root = self
+            .cache_root
+            .as_ref()
+            .ok_or("No local vault is available.")?;
+        let id = crate::cache::account_id(&config)?;
+        let credential = crate::cache::biometric_credential(root, &id)?
+            .ok_or("Touch ID is disabled for this account.")?;
+        let key = tokio::task::spawn_blocking({
+            let credential = credential.clone();
+            move || crate::biometric::read(&credential)
+        })
+        .await
+        .map_err(|_| "Touch ID did not complete. Use your master password.")?
+        .map_err(|error| error.to_string())?;
+        if crate::cache::biometric_credential(root, &id)?.as_ref() != Some(&credential) {
+            return Err("Touch ID settings changed. Use your master password.".into());
+        }
+        self.restore_biometric(config, key).await
+    }
+
+    pub(crate) async fn restore_biometric(
+        &mut self,
+        config: LoginRequest,
+        key: Zeroizing<Vec<u8>>,
+    ) -> Result<LoginOutcome, String> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use bitwarden_core::key_management::crypto::InitUserCryptoMethod;
+
+        let root = self
+            .cache_root
+            .as_ref()
+            .ok_or("No local vault is available.")?;
+        let (payload, unlock) = crate::cache::load_biometric(root, &config, &key)?
+            .ok_or("No local vault is available. Use your master password.")?;
+        let method = InitUserCryptoMethod::DecryptedKey {
+            decrypted_user_key: STANDARD.encode(&*key),
+        };
+        drop(key);
+        match self.restore_cached(payload, unlock.kdf, method).await {
+            Ok(snapshot) => Ok(LoginOutcome::Authenticated { snapshot }),
+            Err(error) => {
+                self.lock();
+                Err(error)
+            }
+        }
     }
 
     async fn authenticate_online(
@@ -821,8 +901,8 @@ impl VaultService {
     async fn restore_cached(
         &mut self,
         payload: crate::cache::Payload,
-        unlock: bitwarden_core::key_management::MasterPasswordUnlockData,
-        password: Zeroizing<String>,
+        kdf_params: bitwarden_crypto::Kdf,
+        method: bitwarden_core::key_management::crypto::InitUserCryptoMethod,
     ) -> Result<VaultSnapshot, String> {
         let (settings, icon_base_url) = login_configuration(&payload.account.config)?;
         let registry = bitwarden_state::registry::StateRegistry::new_with_memory_db();
@@ -845,23 +925,21 @@ impl VaultService {
         client
             .0
             .crypto()
-            .initialize_user_crypto(bitwarden_core::key_management::crypto::InitUserCryptoRequest {
-                user_id: payload
-                    .sync
-                    .profile
-                    .as_ref()
-                    .and_then(|p| p.id)
-                    .map(bitwarden_core::UserId::new),
-                kdf_params: unlock.kdf.clone(),
-                email: payload.account.config.email.clone(),
-                account_cryptographic_state: crypto,
-                method:
-                    bitwarden_core::key_management::crypto::InitUserCryptoMethod::MasterPasswordUnlock {
-                        password: password.to_string(),
-                        master_password_unlock: unlock,
-                    },
-                upgrade_token: None,
-            })
+            .initialize_user_crypto(
+                bitwarden_core::key_management::crypto::InitUserCryptoRequest {
+                    user_id: payload
+                        .sync
+                        .profile
+                        .as_ref()
+                        .and_then(|p| p.id)
+                        .map(bitwarden_core::UserId::new),
+                    kdf_params,
+                    email: payload.account.config.email.clone(),
+                    account_cryptographic_state: crypto,
+                    method,
+                    upgrade_token: None,
+                },
+            )
             .await
             .map_err(|_| "Could not initialize local vault keys")?;
         let sync = Arc::new(client.sync());

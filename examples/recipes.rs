@@ -1,6 +1,6 @@
 //! Typed TS-generated plans; only synthetic app state and service events.
 use plico_desktop::{
-    NativeApp, PreviewSession, RenderBackend,
+    CaptureSession, NativeApp,
     recipe::{RecipeError, RecipeMode, RecipePlan},
 };
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
@@ -101,7 +101,7 @@ fn main() -> Result<(), Error> {
     let plan: RecipePlan<PreviewConfig> = serde_json::from_slice(&bytes).context(JsonSnafu)?;
     // Validate before touching output; never construct the real account/persistence host.
     plan.validate().context(RecipeSnafu)?;
-    let mut session = PreviewSession::new(RenderBackend::Wgpu);
+    let mut session = CaptureSession::default();
     let results = plan
         .run(
             &mut session,

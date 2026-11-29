@@ -203,6 +203,7 @@ impl PreviewConfig {
                                 .expect("valid synthetic account"),
                             config,
                             cached_at: 123,
+                            biometric_unlock: false,
                         });
                 }
                 app.active_account_id =
@@ -408,6 +409,7 @@ impl PreviewConfig {
                             .expect("valid synthetic account"),
                         config,
                         cached_at: 123,
+                        biometric_unlock: false,
                     });
                 app.lock();
             }

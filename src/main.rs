@@ -71,13 +71,18 @@ fn main() -> Result<(), Error> {
     if let Some(extension) = persisted {
         extensions.push(Box::new(extension));
     }
-    plico_desktop::run_source_with_extensions(
-        plico_runtime::ZoomSource::with_controller(
-            Box::new(plico_runtime::Source::new(host)),
-            zoom,
-        ),
-        window_options,
-        extensions,
+    plico_desktop::run_windows(
+        vec![(
+            Box::new(plico_runtime::ZoomSource::with_controller(
+                Box::new(plico_runtime::Source::new(host)),
+                zoom,
+            )),
+            window_options,
+        )],
+        plico_desktop::EventLoopOptions {
+            extensions,
+            ..Default::default()
+        },
     )
     .map(|_| ())
     .context(DesktopSnafu)

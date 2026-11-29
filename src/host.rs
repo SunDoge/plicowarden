@@ -3,6 +3,7 @@ use crate::{
     appearance::Appearance,
     model::{HostCommand, Warden},
 };
+use plico_desktop::{EffectPayload, EffectQueue, EffectRequest};
 use plico_dev::App;
 use plico_runtime::HostView;
 use plicowarden_sdk::{Client, Wake};
@@ -14,7 +15,7 @@ use std::{
 pub struct Host {
     pub app: Warden,
     desktop: Option<crate::desktop::DesktopHost>,
-    window_actions: std::collections::VecDeque<plico_renderer::HostAction>,
+    effects: EffectQueue,
     client: Option<Client>,
     icon_loader: Option<plicowarden_sdk::icons::IconLoader>,
     icon_cache: std::collections::HashMap<String, Option<plico::ImageAsset>>,
@@ -40,7 +41,7 @@ impl Host {
         let mut host = Self {
             app,
             desktop: None,
-            window_actions: Default::default(),
+            effects: EffectQueue::default(),
             client: None,
             icon_loader: None,
             icon_cache: Default::default(),
@@ -193,12 +194,15 @@ impl Host {
                         wake();
                     });
                 }
-                HostCommand::CopyError(message) => self
-                    .window_actions
-                    .push_back(plico_renderer::HostAction::SetClipboard(message)),
-                HostCommand::Window(command) => self
-                    .window_actions
-                    .push_back(plico_renderer::HostAction::Window(command)),
+                HostCommand::CopyError(text) => {
+                    self.effects.push(EffectPayload::ClipboardWrite { text });
+                }
+                HostCommand::Window(command) => {
+                    self.effects.push(EffectPayload::WindowControl {
+                        window_id: None,
+                        command,
+                    });
+                }
                 HostCommand::SshDecision { id, allow } => {
                     if let Some(client) = &self.client
                         && let Err(error) =
@@ -250,8 +254,8 @@ impl HostView for Host {
             client.note_activity();
         }
     }
-    fn take_host_action(&mut self) -> Option<plico_renderer::HostAction> {
-        self.window_actions.pop_front()
+    fn take_effect(&mut self) -> Option<EffectRequest> {
+        self.effects.pop()
     }
     fn show(&mut self, ui: &mut plico::UiContext<'_>) {
         self.poll_site_icons();
@@ -332,6 +336,7 @@ impl HostView for Host {
                 Ok(plicowarden_sdk::Reply::Login(_))
                     | Ok(plicowarden_sdk::Reply::Snapshot(_))
                     | Ok(plicowarden_sdk::Reply::BackgroundSnapshot(_))
+                    | Ok(plicowarden_sdk::Reply::BiometricConfigured(_))
             );
             self.app.apply(event);
             if reload_accounts

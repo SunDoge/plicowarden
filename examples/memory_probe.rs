@@ -20,9 +20,7 @@ enum Error {
     #[snafu(display("GPU: {source}"))]
     Gpu { source: plico_wgpu::Error },
     #[snafu(display("Frame: {source}"))]
-    Frame {
-        source: plico_renderer::FrameSourceError,
-    },
+    Frame { source: plico_runtime::SourceError },
 }
 fn report(renderer: &plico_wgpu::Renderer, frame: &str, measured: Option<(usize, f64, f64)>) {
     let rss = std::process::Command::new("ps")
@@ -102,17 +100,9 @@ fn main() -> Result<(), Error> {
             });
         }
         clock.advance(Duration::from_millis(16)).unwrap();
-        source.set_device_scale(2.);
-        let measured = if let Some(measured) = source
-            .render_retained_frame(&mut scene, &mut text, size, 2.)
-            .context(FrameSnafu)?
-        {
-            measured
-        } else {
-            source
-                .build_and_paint(&mut scene, &mut text, size.0, size.1, 2.)
-                .context(FrameSnafu)?
-        };
+        let measured = source
+            .render_frame(&mut scene, &mut text, size, 2.)
+            .context(FrameSnafu)?;
         drop(
             renderer
                 .render_scene(&scene, [size.0 * 2, size.1 * 2], [1.; 4], false)

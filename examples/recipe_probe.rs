@@ -1,6 +1,6 @@
 //! Experimental recipe runner: one build, independent cases, optional shared GPU.
-use plico_desktop::{NativeApp, PreviewScenario, PreviewSession, RenderBackend};
-use plico_runtime::testing::Driver;
+use plico_desktop::{CaptureSession, NativeApp, PreviewScenario};
+use plico_runtime::testing::Tester;
 use plicowarden::PreviewConfig;
 use serde::{Deserialize, Serialize};
 use snafu::{ResultExt, Snafu};
@@ -69,7 +69,7 @@ fn check(case: &Case) -> Result<(), Error> {
             message: "semantic probe supports version 1 / scale 1 only".into(),
         });
     }
-    let mut driver = Driver::new(
+    let mut driver = Tester::new(
         NativeApp(recipe.state.app()),
         recipe.viewport.width,
         recipe.viewport.height,
@@ -109,7 +109,7 @@ fn check(case: &Case) -> Result<(), Error> {
     }
     Ok(())
 }
-fn run(options: &Options, case: &Case, session: &mut PreviewSession) -> Outcome {
+fn run(options: &Options, case: &Case, session: &mut CaptureSession) -> Outcome {
     let start = Instant::now();
     let mut outcome = Outcome {
         name: case.name.clone(),
@@ -175,7 +175,7 @@ fn main() -> Result<(), Error> {
         }
     }
     std::fs::create_dir_all(&options.output).context(IoSnafu)?;
-    let mut session = PreviewSession::new(RenderBackend::Wgpu);
+    let mut session = CaptureSession::default();
     let outcomes: Vec<_> = cases
         .iter()
         .map(|case| run(&options, case, &mut session))

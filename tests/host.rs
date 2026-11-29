@@ -1,13 +1,13 @@
 use plico_runtime::{
     HostView,
-    testing::{Command, Driver},
+    testing::{Command, Tester},
 };
 use plicowarden::{Warden, host::Host};
 use std::{
     sync::{Arc, mpsc},
     time::Duration,
 };
-fn click(ui: &mut Driver<Host>, label: &str) {
+fn click(ui: &mut Tester<Host>, label: &str) {
     ui.execute(Command::Click {
         role: "button".into(),
         label: label.into(),
@@ -15,7 +15,7 @@ fn click(ui: &mut Driver<Host>, label: &str) {
     })
     .unwrap();
 }
-fn type_text(ui: &mut Driver<Host>, label: &str, value: &str) {
+fn type_text(ui: &mut Tester<Host>, label: &str, value: &str) {
     ui.execute(Command::Focus {
         role: "textbox".into(),
         label: label.into(),
@@ -31,7 +31,7 @@ fn rejected_login_preserves_password_for_retry_and_can_return_to_demo() {
     host.set_wake_callback(Arc::new(move || {
         let _ = tx.send(());
     }));
-    let mut ui = Driver::new(host, 1440, 1000).unwrap();
+    let mut ui = Tester::new(host, 1440, 1000).unwrap();
     click(&mut ui, "Connect account");
     click(&mut ui, "Change server");
     click(&mut ui, "Self-hosted");
@@ -72,7 +72,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     host.set_wake_callback(Arc::new(move || {
         let _ = tx.send(());
     }));
-    let mut ui = Driver::new(host, 1440, 1000).unwrap();
+    let mut ui = Tester::new(host, 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     if cfg!(target_os = "linux") {
         ui.execute(Command::Click {
@@ -83,10 +83,11 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
         .unwrap();
         assert!(ui.view().app.custom_titlebar);
         assert!(matches!(
-            ui.take_host_action(),
-            Some(plico_renderer::HostAction::Window(
-                plico_renderer::WindowCommand::SetDecorations(false)
-            ))
+            ui.take_effect().map(|effect| effect.payload),
+            Some(plico_desktop::EffectPayload::WindowControl {
+                window_id: None,
+                command: plico_renderer::WindowCommand::SetDecorations(false)
+            })
         ));
     }
     ui.update_view(|view| view.app.zoom.set(1.25)).unwrap();
@@ -104,16 +105,16 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
 
 #[test]
 fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
+    use plico_desktop::EffectPayload;
     use plico_renderer::{
-        HostAction, Modifiers, Point, PointerButton, PointerEvent, PointerPhase, UiEvent,
-        WindowCommand,
+        Modifiers, Point, PointerButton, PointerEvent, PointerPhase, UiEvent, WindowCommand,
     };
     let mut app = Warden::default();
     app.custom_titlebar = true;
-    let mut ui = Driver::new(Host::new(app, false), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Host::new(app, false), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     assert!(ui.view().app.settings_open);
-    assert!(ui.take_host_action().is_none());
+    assert!(ui.take_effect().map(|effect| effect.payload).is_none());
     // Settings is a modal sheet: close it before exercising the window drag.
     click(&mut ui, "Close settings");
     let bounds = ui
@@ -140,15 +141,18 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
         .unwrap();
         if phase == PointerPhase::Down {
             assert!(matches!(
-                ui.take_host_action(),
-                Some(HostAction::Window(WindowCommand::StartDragging))
+                ui.take_effect().map(|effect| effect.payload),
+                Some(EffectPayload::WindowControl {
+                    window_id: None,
+                    command: WindowCommand::StartDragging
+                })
             ));
         } else {
-            assert!(ui.take_host_action().is_none());
+            assert!(ui.take_effect().map(|effect| effect.payload).is_none());
         }
         ui.execute(Command::Snapshot).unwrap();
         assert!(
-            ui.take_host_action().is_none(),
+            ui.take_effect().map(|effect| effect.payload).is_none(),
             "drag command repeated while held"
         );
     }
@@ -156,14 +160,14 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
 
 #[test]
 fn custom_window_buttons_dispatch_real_commands_on_vault_and_login() {
-    use plico_renderer::{HostAction, WindowCommand};
+    use plico_desktop::{EffectPayload, WindowCommand};
     for login in [false, true] {
         let mut app = Warden::default();
         if login {
             app.open_login();
         }
         app.custom_titlebar = true;
-        let mut ui = Driver::new(Host::new(app, false), 820, 640).unwrap();
+        let mut ui = Tester::new(Host::new(app, false), 820, 640).unwrap();
         for (label, expected) in [
             ("Minimize window", WindowCommand::Minimize),
             ("Maximize or restore window", WindowCommand::ToggleMaximized),
@@ -171,8 +175,14 @@ fn custom_window_buttons_dispatch_real_commands_on_vault_and_login() {
             ("Close window", WindowCommand::Close),
         ] {
             click(&mut ui, label);
-            assert_eq!(ui.take_host_action(), Some(HostAction::Window(expected)));
-            assert!(ui.take_host_action().is_none());
+            assert_eq!(
+                ui.take_effect().map(|effect| effect.payload),
+                Some(EffectPayload::WindowControl {
+                    window_id: None,
+                    command: expected
+                })
+            );
+            assert!(ui.take_effect().map(|effect| effect.payload).is_none());
         }
     }
 }
@@ -191,7 +201,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         host.set_wake_callback(Arc::new(move || {
             let _ = tx.send(());
         }));
-        let mut ui = Driver::new(host, 820, 640).unwrap();
+        let mut ui = Tester::new(host, 820, 640).unwrap();
         click(&mut ui, "Settings");
         ui.execute(Command::Click {
             role: "button".into(),
@@ -228,7 +238,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
 
 #[test]
 fn copy_login_error_uses_native_clipboard_without_clearing_error_or_starting_account_work() {
-    use plico_renderer::HostAction;
+    use plico_desktop::EffectPayload;
     let mut app = plicowarden::PreviewConfig {
         screen: "login".into(),
         ..Default::default()
@@ -238,11 +248,13 @@ fn copy_login_error_uses_native_clipboard_without_clearing_error_or_starting_acc
 Synthetic server error: request timed out.
 Additional diagnostic detail.";
     app.error = message.into();
-    let mut ui = Driver::new(Host::new(app, false), 1000, 720).unwrap();
+    let mut ui = Tester::new(Host::new(app, false), 1000, 720).unwrap();
     click(&mut ui, "Copy error");
     assert_eq!(
-        ui.take_host_action(),
-        Some(HostAction::SetClipboard(message.into()))
+        ui.take_effect().map(|effect| effect.payload),
+        Some(EffectPayload::ClipboardWrite {
+            text: message.into()
+        })
     );
     assert_eq!(ui.view().app.error, message);
     assert!(!ui.view().app.busy);
@@ -250,7 +262,9 @@ Additional diagnostic detail.";
     assert!(!ui.view().app.authenticated);
     click(&mut ui, "Copy error");
     assert_eq!(
-        ui.take_host_action(),
-        Some(HostAction::SetClipboard(message.into()))
+        ui.take_effect().map(|effect| effect.payload),
+        Some(EffectPayload::ClipboardWrite {
+            text: message.into()
+        })
     );
 }
