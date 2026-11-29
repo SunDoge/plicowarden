@@ -57,6 +57,10 @@ core-foundation = "0.10"
 security-framework = { version = "3.7", features = ["OSX_10_15"] }
 security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
 
+[target.'cfg(windows)'.dependencies]
+aes-gcm = { version = "0.11", features = ["zeroize"] }
+windows = { version = "0.62.2", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Win32_System_Com", "Win32_System_WinRT"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true

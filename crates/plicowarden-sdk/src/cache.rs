@@ -185,7 +185,7 @@ pub fn forget(root: &Path, id: &str) -> Result<(), String> {
     let transaction = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| "Could not start account removal")?;
-    remove_biometric_credential(&transaction, id)?;
+    remove_biometric_credential(root, &transaction, id)?;
     transaction
         .execute("DELETE FROM accounts WHERE id=?1", [id])
         .map_err(|_| "Could not remove saved account")?;
@@ -208,45 +208,72 @@ pub(crate) fn biometric_credential(root: &Path, id: &str) -> Result<Option<Strin
     credential(&db(root)?, id)
 }
 
-fn remove_biometric_credential(db: &rusqlite::Connection, id: &str) -> Result<(), String> {
+fn remove_biometric_credential(
+    root: &Path,
+    db: &rusqlite::Connection,
+    id: &str,
+) -> Result<(), String> {
     if crate::biometric::SUPPORTED
         && let Some(credential) = credential(db, id)?
     {
-        crate::biometric::remove(&credential).map_err(|error| error.to_string())?;
+        crate::biometric::remove(root, &credential).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
 
-pub(crate) fn configure_biometric(
+struct PendingBiometricEnrollment {
+    root: PathBuf,
+    credential: String,
+    persisted: bool,
+}
+
+impl Drop for PendingBiometricEnrollment {
+    fn drop(&mut self) {
+        if !self.persisted {
+            // This also runs if the OS finishes after the account worker has
+            // locked, timed out or closed its response channel.
+            let _ = crate::biometric::remove(&self.root, &self.credential);
+        }
+    }
+}
+
+pub(crate) async fn configure_biometric(
     root: &Path,
     id: &str,
     key: Option<Zeroizing<Vec<u8>>>,
 ) -> Result<(), String> {
-    let mut db = db(root)?;
-    let transaction = db
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|_| "Could not start biometric settings update")?;
     if let Some(key) = key {
-        if credential(&transaction, id)?.is_some() {
-            return Err("Disable Touch ID before enabling it again.".into());
+        if biometric_credential(root, id)?.is_some() {
+            return Err(format!(
+                "Disable {} before enabling it again.",
+                crate::biometric::NAME
+            ));
         }
-        let credential: String = rand::random::<[u8; 16]>()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        transaction
+        let native_root = root.to_owned();
+        let mut native = crate::biometric::run_native(move || {
+            let credential = uuid::Uuid::new_v4().simple().to_string();
+            crate::biometric::store(&native_root, &credential, key)?;
+            Ok(PendingBiometricEnrollment {
+                root: native_root,
+                credential,
+                persisted: false,
+            })
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+        db(root)?
             .execute(
                 "INSERT INTO biometric_unlock(account_id,credential) VALUES(?1,?2)",
-                [id, &credential],
+                [id, &native.credential],
             )
-            .map_err(|_| "Could not save biometric settings")?;
-        crate::biometric::store(&credential, key).map_err(|error| error.to_string())?;
-        if transaction.commit().is_err() {
-            crate::biometric::remove(&credential).map_err(|error| error.to_string())?;
-            return Err("Could not commit biometric settings".into());
-        }
+            .map_err(|_| "Could not commit biometric settings")?;
+        native.persisted = true;
     } else {
-        remove_biometric_credential(&transaction, id)?;
+        let mut db = db(root)?;
+        let transaction = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| "Could not start biometric settings update")?;
+        remove_biometric_credential(root, &transaction, id)?;
         transaction
             .execute("DELETE FROM biometric_unlock WHERE account_id=?1", [id])
             .map_err(|_| "Could not clear biometric settings")?;
@@ -287,7 +314,7 @@ pub(crate) fn verified_biometric_key(
         key = Some(Zeroizing::new(user_key.to_encoded().as_ref().to_vec()));
         Ok(slot)
     })?;
-    key.ok_or_else(|| "Sync the vault before enabling Touch ID.".into())
+    key.ok_or_else(|| format!("Sync the vault before enabling {}.", crate::biometric::NAME))
 }
 
 pub(crate) fn load_biometric(
@@ -297,7 +324,7 @@ pub(crate) fn load_biometric(
 ) -> Result<Option<(Payload, MasterPasswordUnlockData)>, String> {
     load_with_key(root, config, |_, context| {
         let key = SymmetricCryptoKey::try_from(&BitwardenLegacyKeyBytes::from(key))
-            .map_err(|_| "The Touch ID vault key is invalid. Use your master password.")?;
+            .map_err(|_| "The biometric vault key is invalid. Use your master password.")?;
         Ok(context.add_local_symmetric_key(key))
     })
 }
@@ -618,14 +645,10 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn biometric_key_restores_an_offline_session_without_a_reauthentication_password() {
-        use crate::service::{LoginOutcome, VaultService};
+    const BIOMETRIC_FIXTURE_FOLDER: &str = "Synthetic biometric folder";
 
-        let root = tempfile::tempdir().unwrap();
-        let config = config("https://one.example.invalid");
-        let folder = "Synthetic biometric folder";
-        let envelope = fixture_with_sync(config.clone(), |user| {
+    fn biometric_fixture(config: LoginRequest) -> Envelope {
+        fixture_with_sync(config, |user| {
             let pair = user.make_key_pair().unwrap();
             serde_json::from_value(serde_json::json!({
                 "profile": {
@@ -639,12 +662,21 @@ mod tests {
                 },
                 "folders": [{
                     "id": uuid::Uuid::new_v4(),
-                    "name": folder.encrypt_with_key(&user.0).unwrap().to_string(),
+                    "name": BIOMETRIC_FIXTURE_FOLDER.encrypt_with_key(&user.0).unwrap().to_string(),
                     "revisionDate": "2026-01-01T00:00:00Z"
                 }]
             }))
             .unwrap()
-        });
+        })
+    }
+
+    #[tokio::test]
+    async fn biometric_key_restores_an_offline_session_without_a_reauthentication_password() {
+        use crate::service::{LoginOutcome, VaultService};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config("https://one.example.invalid");
+        let envelope = biometric_fixture(config.clone());
         store(root.path(), &envelope).unwrap();
         let key = verified_biometric_key(root.path(), &config, "synthetic-cache-password").unwrap();
         let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
@@ -660,7 +692,7 @@ mod tests {
             Some(envelope.account.id.as_str())
         );
         assert!(snapshot.offline);
-        assert_eq!(snapshot.folders[0].name, folder);
+        assert_eq!(snapshot.folders[0].name, BIOMETRIC_FIXTURE_FOLDER);
         assert!(
             service
                 .reauthenticate_cached(|_| {})
@@ -671,5 +703,68 @@ mod tests {
         service.lock();
         assert!(service.is_locked());
         assert!(service.snapshot().await.is_err());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "requires an interactive Windows session with Hello configured"]
+    async fn windows_hello_enrollment_unlock_cancellation_and_disable() {
+        use crate::service::{LoginOutcome, VaultService};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config("https://one.example.invalid");
+        store(root.path(), &biometric_fixture(config.clone())).unwrap();
+        let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
+        service
+            .login(
+                config.clone(),
+                Zeroizing::new("synthetic-cache-password".into()),
+            )
+            .await
+            .unwrap();
+        assert!(
+            service
+                .configure_biometric(Some(Zeroizing::new("wrong password".into())))
+                .await
+                .is_err()
+        );
+        assert!(!accounts(root.path()).unwrap()[0].biometric_unlock);
+        println!("Confirm Windows Hello enrollment and signing.");
+        service
+            .configure_biometric(Some(Zeroizing::new("synthetic-cache-password".into())))
+            .await
+            .unwrap();
+        assert!(accounts(root.path()).unwrap()[0].biometric_unlock);
+        drop(service);
+        let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
+        println!("Cancel the next Windows Hello unlock prompt.");
+        assert!(service.unlock_biometric(config.clone()).await.is_err());
+        assert!(service.is_locked());
+        assert!(accounts(root.path()).unwrap()[0].biometric_unlock);
+        let LoginOutcome::Authenticated { snapshot } = service
+            .login(
+                config.clone(),
+                Zeroizing::new("synthetic-cache-password".into()),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("Master password fallback requested online authentication");
+        };
+        assert!(snapshot.offline);
+        service.lock();
+        println!("Confirm the next Windows Hello unlock prompt.");
+        let LoginOutcome::Authenticated { snapshot } =
+            service.unlock_biometric(config.clone()).await.unwrap()
+        else {
+            panic!("Windows Hello requested online authentication");
+        };
+        assert!(snapshot.offline);
+        assert_eq!(snapshot.folders[0].name, BIOMETRIC_FIXTURE_FOLDER);
+        service.configure_biometric(None).await.unwrap();
+        assert!(!accounts(root.path()).unwrap()[0].biometric_unlock);
+        service.lock();
+        assert!(service.unlock_biometric(config).await.is_err());
+        assert!(service.is_locked());
     }
 }

@@ -152,6 +152,137 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
 }
 
 #[test]
+fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request};
+
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.settings_open = true;
+    app.settings_tab = "security".into();
+    app.email = "fixture@example.invalid".into();
+    let config = app.account_configuration();
+    let id = plicowarden_sdk::cache::account_id(&config).unwrap();
+    app.active_account_id = Some(id.clone());
+    app.saved_accounts
+        .push(plicowarden_sdk::cache::SavedAccount {
+            id,
+            config,
+            cached_at: 0,
+            biometric_unlock: false,
+        });
+    let mut ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
+    assert!(
+        !ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|node| { node.label.as_deref() == Some("Master password") })
+    );
+    if plicowarden_sdk::biometric::SUPPORTED {
+        click(
+            &mut ui,
+            &format!("Enable {}…", plicowarden_sdk::biometric::NAME),
+        );
+    } else {
+        ui.update_view(|view| view.0.biometric_modal.open())
+            .unwrap();
+    }
+    let enter = Command::Key {
+        key: "Enter".into(),
+    };
+    let escape = Command::Key {
+        key: "Escape".into(),
+    };
+    let secret = "synthetic-touch-id-password";
+
+    ui.execute(enter.clone()).unwrap();
+    assert!(ui.view().0.pending.is_none());
+    ui.execute(Command::Text {
+        text: secret.into(),
+    })
+    .unwrap();
+    assert!(
+        !ui.view().0.biometric_password.is_empty(),
+        "the password field must autofocus"
+    );
+    assert!(
+        !serde_json::to_string(&ui.declarations())
+            .unwrap()
+            .contains(secret)
+    );
+    ui.execute(escape.clone()).unwrap();
+    assert!(!ui.view().0.biometric_modal.is_open());
+    assert!(ui.view().0.biometric_password.is_empty());
+    assert!(ui.view().0.settings_open);
+
+    ui.update_view(|view| view.0.biometric_modal.open())
+        .unwrap();
+    text(&mut ui, "Master password", secret);
+    ui.execute(enter).unwrap();
+    let ticket = ui
+        .view()
+        .0
+        .pending
+        .expect("Touch ID enrollment in progress");
+    let prompt_hint = if cfg!(windows) {
+        "Complete the Windows Security prompt."
+    } else {
+        "Complete the Touch ID prompt."
+    };
+    assert!(ui.placed_nodes().iter().any(|node| {
+        node.paint
+            .text
+            .as_deref()
+            .is_some_and(|text| text.starts_with(prompt_hint))
+    }));
+    assert!(ui.view().0.commands.iter().any(|command| matches!(
+        command,
+        HostCommand::Account { request, .. }
+            if matches!(request.as_ref(), Request::ConfigureBiometric { password: Some(password) } if password.as_str() == secret)
+    )));
+    assert!(ui.view().0.biometric_password.is_empty());
+    ui.execute(escape).unwrap();
+    assert!(ui.view().0.biometric_modal.is_open());
+
+    let message = "Incorrect master password";
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Err(message.into()),
+        })
+    })
+    .unwrap();
+    assert!(ui.view().0.biometric_modal.is_open());
+    assert!(
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(message))
+    );
+    assert!(!ui.placed_nodes().iter().any(|node| {
+        node.paint
+            .text
+            .as_deref()
+            .is_some_and(|text| text.starts_with(prompt_hint))
+    }));
+    text(&mut ui, "Master password", secret);
+    click(
+        &mut ui,
+        &format!("Enable {}", plicowarden_sdk::biometric::NAME),
+    );
+    let ticket = ui.view().0.pending.unwrap();
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Ok(Reply::BiometricConfigured(true)),
+        })
+    })
+    .unwrap();
+    assert!(!ui.view().0.biometric_modal.is_open());
+    assert!(ui.view().0.settings_open);
+    assert!(ui.view().0.biometric_password.is_empty());
+}
+
+#[test]
 fn preview_forms_and_compact_layout_have_valid_native_trees() {
     for (width, height) in [(1440, 1000), (1000, 720), (820, 640)] {
         for screen in [

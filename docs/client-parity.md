@@ -28,6 +28,7 @@ authorized live sandbox check is recorded in `experiments/live-vault-validation.
 | Tray / notifications | Native menu (open/lock/quit), close-to-tray with fallback, saved close/notification preferences, privacy-safe SSH and device sign-in approval notifications; authenticated SignalR wakeups with reconnect/catch-up and 30-second polling fallback | SignalR MessagePack framing, environment URL, isolated Linux X11/D-Bus smoke and host lock tests; live notification delivery, native macOS/Windows and packaged notification identity pending |
 | Window chrome | App-drawn controls and OS drag/minimize/close/maximize commands; content zoom independent | Command/geometry tests; macOS runtime pending |
 | Security settings | Device-local auto-lock (1–60 minutes), clipboard expiry (10–120 seconds), minimize after successful copy; meaningful input refreshes a live session | Synthetic expiry, persistence/error and copy command tests; no real clipboard expiry or macOS runtime test |
+| Biometric unlock | Touch ID on macOS and Windows Hello on Windows; enrollment requires master password confirmation for the cached account | Windows 11 VM verified enrollment, cancellation, master-password fallback, offline PIN unlock and disable; fingerprint, face and signed macOS runtime checks pending |
 | Appearance | Triwarden-inspired floating shell: 8px window inset, 260px navigation / 320px list columns (220/260 compact), solid white panels over a pastel wash, compact controls, a settings sheet with its own section sidebar, floating sync/lock footer, branded split login (centered card on narrow windows) and persistent interface zoom | Render recipes; native macOS appearance pending |
 
 Bulk writes are not transactions: ownership/reprompt guards run before any write,
@@ -44,7 +45,7 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 
 | Area | Missing capability |
 | --- | --- |
-| Account/session | Simultaneously unlocked accounts, PIN/biometric unlock, timeout action choice, richer session/logout semantics |
+| Account/session | Simultaneously unlocked accounts, app PIN unlock, timeout action choice, richer session/logout semantics |
 | Authentication | SSO, initiating passkey/device login on this device, WebAuthn/Duo native flows, recovery, registration and password hint/change |
 | Vault types | Bank account, passport and driver's license UI/mutations; richer URI matching and master-password reprompt |
 | Vault actions | Remaining official context actions; persistent sort/view preferences |
@@ -54,7 +55,7 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 | Export formats | CSV, organization exports, authenticated export re-prompt and tested restoration compatibility |
 | Send | Text/file Send create/edit/delete, expiration/access count, password and share links |
 | Autofill | Browser/native messaging, system credential provider/passkeys and desktop autotype |
-| OS integration | Touch ID/Windows Hello, keychain storage, launch-at-login, screen-lock/session events, deep links and app shortcuts |
+| OS integration | Launch-at-login, screen-lock/session events, deep links and app shortcuts |
 | Settings | Remaining security/account/app preferences, language/theme, favicon/privacy preferences |
 | Packaging | Signed/notarized macOS bundle, Windows/Linux packaging, updater and application menus |
 | Verification | Broader real-account sandbox coverage (imports/exports, attachments, organizations), native macOS visual/input/window tests, accessibility/platform review |

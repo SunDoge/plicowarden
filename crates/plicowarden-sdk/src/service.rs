@@ -488,7 +488,7 @@ impl VaultService {
         self.authenticate_online(request, password, &progress).await
     }
 
-    pub(crate) fn configure_biometric(
+    pub(crate) async fn configure_biometric(
         &self,
         password: Option<Zeroizing<String>>,
     ) -> Result<(), String> {
@@ -505,7 +505,7 @@ impl VaultService {
         let key = password
             .map(|password| crate::cache::verified_biometric_key(root, config, &password))
             .transpose()?;
-        crate::cache::configure_biometric(root, &id, key)
+        crate::cache::configure_biometric(root, &id, key).await
     }
 
     pub(crate) async fn unlock_biometric(
@@ -522,16 +522,16 @@ impl VaultService {
             .ok_or("No local vault is available.")?;
         let id = crate::cache::account_id(&config)?;
         let credential = crate::cache::biometric_credential(root, &id)?
-            .ok_or("Touch ID is disabled for this account.")?;
-        let key = tokio::task::spawn_blocking({
+            .ok_or("Biometric unlock is disabled for this account.")?;
+        let key = crate::biometric::run_native({
             let credential = credential.clone();
-            move || crate::biometric::read(&credential)
+            let root = root.clone();
+            move || crate::biometric::read(&root, &credential)
         })
         .await
-        .map_err(|_| "Touch ID did not complete. Use your master password.")?
         .map_err(|error| error.to_string())?;
         if crate::cache::biometric_credential(root, &id)?.as_ref() != Some(&credential) {
-            return Err("Touch ID settings changed. Use your master password.".into());
+            return Err("Biometric settings changed. Use your master password.".into());
         }
         self.restore_biometric(config, key).await
     }

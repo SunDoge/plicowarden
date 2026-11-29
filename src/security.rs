@@ -3,6 +3,13 @@ use crate::{
     ui::*,
 };
 use plico::prelude::*;
+use plicowarden_sdk::biometric;
+
+pub(crate) const BIOMETRIC_PROMPT_HINT: &str = if cfg!(windows) {
+    "Complete the Windows Security prompt. If it’s behind this window, select it on the taskbar."
+} else {
+    "Complete the Touch ID prompt."
+};
 pub use plicowarden_sdk::security::SecuritySettings;
 use snafu::{ResultExt, Snafu};
 use std::path::{Path, PathBuf};
@@ -88,7 +95,7 @@ impl Warden {
             }
         };
         };
-        if plicowarden_sdk::biometric::SUPPORTED
+        if biometric::SUPPORTED
             && self.authenticated
             && let Some(account) = self.saved_accounts.iter().find(|account| {
                 self.active_account_id.as_deref() == Some(account.id.as_str())
@@ -96,31 +103,77 @@ impl Warden {
         {
             let enabled = account.biometric_unlock;
             surface(ui).padding(18.).gap(12.) + |ui| {
-                text(ui, "Touch ID").font_size(14).weight(600);
+                text(ui, biometric::NAME).font_size(14).weight(600);
                 if enabled {
-                    text(ui, "Enabled for this account on this Mac.")
+                    text(ui, "Enabled for this account on this device.")
                         .font_size(12).color(MUTED).width_percent(100.);
-                    if button(ui).text("Disable Touch ID").disabled(self.busy).clicked() {
+                    if button(ui).text(format!("Disable {}", biometric::NAME)).disabled(self.busy).clicked() {
                         self.request(plicowarden_sdk::Request::ConfigureBiometric { password: None });
                     }
-                } else {
-                    text(ui, "Confirm your master password to enable Touch ID for this account.")
-                        .font_size(12).color(MUTED).width_percent(100.);
-                    text_input(ui, "Master password", &self.biometric_password)
-                        .width_percent(100.).disabled(self.busy);
-                    if button(ui).text("Enable Touch ID")
-                        .disabled(self.busy || self.biometric_password.is_empty()).clicked()
-                    {
-                        let password = self.biometric_password.take();
-                        self.request(plicowarden_sdk::Request::ConfigureBiometric {
-                            password: Some(password),
-                        });
-                    }
+                } else if button(ui).text(format!("Enable {}…", biometric::NAME)).disabled(self.busy).clicked() {
+                    self.error.clear();
+                    self.biometric_modal.open();
                 }
-                if !self.error.is_empty() {
+                if !self.biometric_modal.is_open() && !self.error.is_empty() {
                     text(ui, &self.error).font_size(12).color(Color::Danger).width_percent(100.);
                 }
             };
         }
+    }
+
+    #[component]
+    #[rustfmt::skip]
+    pub(crate) fn biometric_confirmation(&mut self, ui: &mut UiContext) {
+        if (!self.authenticated || !self.settings_open || self.settings_tab != "security")
+            && self.biometric_modal.is_open()
+        {
+            self.biometric_modal.close();
+            self.biometric_password.clear();
+        }
+        let mut state = std::mem::take(&mut self.biometric_modal);
+        let open = state.is_open();
+        let title = format!("Enable {}", biometric::NAME);
+        let response = modal(ui, &mut state)
+            .title(&title)
+            .width(420.)
+            .header(false)
+            .dismiss_on_escape(!self.busy)
+            .dismiss_on_backdrop(false)
+            .children(|ui| {
+                column(ui).width_percent(100.).gap(12.) + |ui| {
+                    text(ui, &title).font_size(18).weight(650);
+                    text(ui, "Confirm the master password for this account.")
+                        .color(MUTED).width_percent(100.);
+                    let submitted = text_input(ui, "Master password", &self.biometric_password)
+                        .placeholder("Master password").autofocus(true)
+                        .width_percent(100.).disabled(self.busy).response().submitted();
+                    if self.awaiting_biometric {
+                        text(ui, BIOMETRIC_PROMPT_HINT).font_size(13)
+                            .color(MUTED).width_percent(100.);
+                    }
+                    if !self.error.is_empty() {
+                        text(ui, &self.error).color(Color::Danger).width_percent(100.);
+                    }
+                    row(ui).width_percent(100.).gap(8.).wrap(true).justify(Justify::End) + |ui| {
+                        if button(ui).text("Cancel").ghost().disabled(self.busy).clicked() {
+                            ui.close_modal();
+                        }
+                        let ready = open && !self.busy && !self.biometric_password.is_empty();
+                        let confirmed = button(ui)
+                            .text(if self.busy { "Enabling…" } else { &title })
+                            .primary().disabled(!ready).clicked();
+                        if ready && (confirmed || submitted) {
+                            self.request(plicowarden_sdk::Request::ConfigureBiometric {
+                                password: Some(self.biometric_password.take()),
+                            });
+                        }
+                    };
+                };
+            });
+        if response.dismissed() {
+            self.biometric_password.clear();
+            self.error.clear();
+        }
+        self.biometric_modal = state;
     }
 }

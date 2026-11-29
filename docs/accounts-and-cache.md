@@ -56,14 +56,14 @@ consistent database backup/checkpoint, not by copying only its main file while
 it is open: recent commits can live in WAL.
 
 Local unlock cannot discover remote revocation, policy/password changes or
-newer items while disconnected. Offline edits are not queued: mutations still
-require the server. Attachments and multiple simultaneously unlocked accounts
-are not included in this implementation.
+newer items while disconnected. Offline edits are not queued: mutations and
+attachment transfers require the server. Switching accounts locks the previous
+account.
 
 ### Touch ID on macOS
 
-With an unlocked, cached vault, open **Settings → Security** and confirm the
-master password to enable Touch ID for that account. Use **Unlock with Touch ID**
+With an unlocked, cached vault, open **Settings → Security**, choose
+**Enable Touch ID…**, and confirm the master password in the dialog. Use **Unlock with Touch ID**
 on the lock screen. The keychain item is device-only and bound to the current
 fingerprint enrollment. Disable Touch ID in Security or forget the account to
 delete its keychain item. If a fingerprint change invalidates the item, unlock
@@ -75,6 +75,39 @@ uses ad hoc signing, so validate Keychain access with the signed app you plan to
 use. Offline Touch ID unlock can use the cached session tokens to sync. If
 Keychain denies access or the server requires fresh authentication, enter the
 master password. [Apple's macOS Keychain documentation](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
+
+### Windows Hello on Windows
+
+Open **Settings → Security → Enable Windows Hello…** for an unlocked,
+cached account. After re-entering its master password, complete the system
+verification. On the lock screen, choose **Unlock with Windows Hello**.
+The OS can offer a PIN, face or fingerprint according to device settings.
+If the Windows Security prompt opens behind Plicowarden, select its taskbar
+button to continue.
+Disable Windows Hello or forget the account to remove the local credential.
+
+Plicowarden encrypts the saved vault key with a key derived from a Windows
+Hello credential's signature. A successful Hello operation is required to
+regenerate that wrapping key. If the credential is reset or unavailable, use
+the master password. [Microsoft's Windows Hello API documentation](https://learn.microsoft.com/en-us/windows/apps/develop/security/windows-hello)
+
+Cancelling the system prompt leaves the vault locked. If the account locks
+while enrollment is waiting for Windows Hello, the pending request is
+discarded and Plicowarden attempts to remove any credential returned after
+cancellation.
+
+The interactive SDK test uses a disposable cached account. Run it in a Windows
+session with Hello configured. Approve enrollment, cancel the first unlock
+prompt, then approve the second unlock prompt.
+
+```sh
+cargo test --locked -p plicowarden-sdk --lib windows_hello_enrollment_unlock_cancellation_and_disable -- --ignored --nocapture
+```
+
+The test passed in an isolated Windows 11 VM with a virtual TPM, a local account
+and a Windows Hello PIN. A separate app run in the same VM verified the master
+password confirmation, enrollment, cancellation, offline unlock and disabling
+from the UI. Fingerprint and face recognition require hardware verification.
 
 ## Search
 

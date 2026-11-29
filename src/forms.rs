@@ -410,10 +410,14 @@ impl Warden {
                             }
                             if plicowarden_sdk::biometric::SUPPORTED
                                 && self.selected_cached_account().is_some_and(|account| account.biometric_unlock)
-                                && button(ui).text("Unlock with Touch ID").width_percent(100.)
+                                && button(ui).text(format!("Unlock with {}", plicowarden_sdk::biometric::NAME)).width_percent(100.)
                                     .disabled(self.busy).clicked()
                             {
                                 self.unlock_biometric();
+                            }
+                            if self.awaiting_biometric {
+                                text(ui, crate::security::BIOMETRIC_PROMPT_HINT)
+                                    .font_size(13).color(MUTED).width_percent(100.);
                             }
                             if (self.has_cached_account() || !self.error.is_empty())
                                 && button(ui).text("Connect to server instead").ghost().width_percent(100.)

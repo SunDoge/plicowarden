@@ -369,6 +369,7 @@ pub struct Warden {
     pub reveal: bool,
     pub settings_open: bool,
     pub settings_modal: plico::ModalState,
+    pub biometric_modal: ModalState,
     pub settings_tab: String,
     pub security: crate::security::SecuritySettings,
     pub active_security: crate::security::SecuritySettings,
@@ -463,6 +464,7 @@ pub struct Warden {
     pub reveal_list_selection: bool,
     pub sidebar_closed_folders: std::collections::BTreeSet<String>,
     pub login_stage: Option<plicowarden_sdk::service::LoginStage>,
+    pub(crate) awaiting_biometric: bool,
     pub generated: Zeroizing<String>,
     pub history: VecDeque<Zeroizing<String>>,
     pub length: f64,
@@ -513,6 +515,7 @@ impl Default for Warden {
             reveal: false,
             settings_open: false,
             settings_modal: plico::ModalState::default(),
+            biometric_modal: ModalState::default(),
             settings_tab: "appearance".into(),
             security: Default::default(),
             active_security: Default::default(),
@@ -588,6 +591,7 @@ impl Default for Warden {
             reveal_list_selection: false,
             sidebar_closed_folders: Default::default(),
             login_stage: None,
+            awaiting_biometric: false,
             generated: Zeroizing::new(String::new()),
             history: VecDeque::new(),
             generator_mode: generator::Mode::Password,
@@ -808,6 +812,10 @@ impl Warden {
         }
         self.pending = Some(self.ticket);
         self.busy = !matches!(&request, Request::Totp(_));
+        self.awaiting_biometric = matches!(
+            &request,
+            Request::UnlockBiometric(_) | Request::ConfigureBiometric { password: Some(_) }
+        );
         let local_unlock = matches!(&request, Request::UnlockBiometric(_))
             || (matches!(&request, Request::Login { .. }) && self.has_cached_account());
         self.login_stage = if local_unlock {
@@ -984,6 +992,7 @@ impl Warden {
         self.detail_transition_started_at = None;
         self.busy = false;
         self.login_stage = None;
+        self.awaiting_biometric = false;
         self.login_progress = Default::default();
         self.sync_progress_open = false;
         self.compact_sidebar = false;
@@ -1035,6 +1044,7 @@ impl Warden {
         self.open_login();
         self.settings_open = false;
         self.settings_modal.close();
+        self.biometric_modal.close();
         self.folders_modal.close();
         self.confirm_modal.close();
         self.confirm_action = None;
@@ -1135,11 +1145,13 @@ impl Warden {
         self.icons_url = custom.icons.unwrap_or_default();
         self.login_password_step = true;
         self.notice = if account.biometric_unlock {
-            "Unlock the locally cached vault with Touch ID or your master password."
+            format!(
+                "Unlock the locally cached vault with {} or your master password.",
+                plicowarden_sdk::biometric::NAME
+            )
         } else {
-            "Unlock the locally cached vault with your master password."
-        }
-        .into();
+            "Unlock the locally cached vault with your master password.".into()
+        };
     }
     pub fn add_account(&mut self) {
         self.lock();
@@ -1561,6 +1573,9 @@ impl Warden {
                     return;
                 }
                 Ok(Reply::BackgroundLogin(LoginOutcome::Authenticated { snapshot })) => {
+                    if !self.authenticated {
+                        return;
+                    }
                     self.filter = "All Items".into();
                     self.query.clear();
                     self.snapshot(snapshot.clone());
@@ -1568,6 +1583,9 @@ impl Warden {
                     return;
                 }
                 Ok(Reply::BackgroundLogin(LoginOutcome::TwoFactorRequired { providers })) => {
+                    if !self.authenticated {
+                        return;
+                    }
                     self.open_login();
                     self.login_password_step = true;
                     self.login_progress.verification();
@@ -1620,6 +1638,7 @@ impl Warden {
             if let Err(error) = event.result {
                 self.busy = false;
                 self.pending = None;
+                self.awaiting_biometric = false;
                 self.error = error;
                 self.login_focus = self.router.show(Page::Login);
             }
@@ -1635,6 +1654,7 @@ impl Warden {
         }
         self.pending = None;
         self.busy = false;
+        self.awaiting_biometric = false;
         let login_stage = self.login_stage.take();
         match event.result {
             Err(error) => {
@@ -1779,12 +1799,20 @@ impl Warden {
                 }
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
                 Reply::BiometricConfigured(enabled) => {
-                    self.notice = if enabled {
-                        "Touch ID enabled for this account."
-                    } else {
-                        "Touch ID disabled for this account."
+                    if enabled {
+                        self.biometric_modal.close();
                     }
-                    .into();
+                    self.notice = if enabled {
+                        format!(
+                            "{} enabled for this account.",
+                            plicowarden_sdk::biometric::NAME
+                        )
+                    } else {
+                        format!(
+                            "{} disabled for this account.",
+                            plicowarden_sdk::biometric::NAME
+                        )
+                    };
                 }
                 Reply::SavedAccounts(accounts) => {
                     self.lock();

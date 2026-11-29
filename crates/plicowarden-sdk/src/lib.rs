@@ -36,7 +36,7 @@ pub enum Request {
     },
     UnlockBiometric(service::LoginRequest),
     ConfigureBiometric {
-        // A password enables Touch ID. None removes the local credential.
+        // A password enables biometric unlock. None removes the local credential.
         password: Option<Zeroizing<String>>,
     },
     TwoFactor(TwoFactorSubmitRequest),
@@ -292,10 +292,14 @@ impl Client {
                         }, if notifications.is_some() => {
                             if signal.is_none() {
                                 notifications=None;
-                            } else if !service.is_locked()
-                                && let Ok(requests)=service.pending_auth_requests().await
-                            {
-                                notify(Event {ticket:0,result:Ok(Reply::AuthRequests(requests))});
+                            } else if !service.is_locked() {
+                                let requests = tokio::select! { biased;
+                                    _ = closed.changed() => break,
+                                    requests = service.pending_auth_requests() => requests,
+                                };
+                                if let Ok(requests) = requests {
+                                    notify(Event {ticket:0,result:Ok(Reply::AuthRequests(requests))});
+                                }
                             }
                             continue;
                         },
@@ -315,34 +319,40 @@ impl Client {
                         },
                         result = async { (&mut background.as_mut().expect("background task is present").handle).await }, if background.is_some() => {
                             let ticket = background.take().expect("completed background task").ticket;
-                            let result = match result {
-                                Ok(Ok(())) => {
-                                    service.clear_cached_reauth();
-                                    notify(Event {ticket:0,result:Ok(Reply::BackgroundProgress(service::LoginStage::Decrypting))});
-                                    match service.background_snapshot().await {
-                                    Ok(snapshot) => Reply::BackgroundSnapshot(snapshot),
-                                    Err(error) => Reply::BackgroundSyncFailed(error),
-                                    }
-                                },
-                                Ok(Err(error)) if service::is_unauthorized(&error) => {
-                                    match service.reauthenticate_cached(|stage| {
-                                        notify(Event {ticket:0,result:Ok(Reply::BackgroundProgress(stage))});
-                                    }).await {
-                                        Ok(Some(outcome)) => Reply::BackgroundLogin(outcome),
-                                        Ok(None) => Reply::BackgroundSyncFailed(error),
-                                        Err(reauth) => Reply::BackgroundSyncFailed(format!(
-                                            "The saved session expired and automatic sign-in failed: {reauth}"
-                                        )),
-                                    }
-                                },
-                                Ok(Err(error)) => {
-                                    service.clear_cached_reauth();
-                                    Reply::BackgroundSyncFailed(error)
-                                },
-                                Err(_) => {
-                                    service.clear_cached_reauth();
-                                    Reply::BackgroundSyncFailed("Background synchronization was cancelled".into())
-                                },
+                            let finish_sync = async {
+                                match result {
+                                    Ok(Ok(())) => {
+                                        service.clear_cached_reauth();
+                                        notify(Event {ticket:0,result:Ok(Reply::BackgroundProgress(service::LoginStage::Decrypting))});
+                                        match service.background_snapshot().await {
+                                            Ok(snapshot) => Reply::BackgroundSnapshot(snapshot),
+                                            Err(error) => Reply::BackgroundSyncFailed(error),
+                                        }
+                                    },
+                                    Ok(Err(error)) if service::is_unauthorized(&error) => {
+                                        match service.reauthenticate_cached(|stage| {
+                                            notify(Event {ticket:0,result:Ok(Reply::BackgroundProgress(stage))});
+                                        }).await {
+                                            Ok(Some(outcome)) => Reply::BackgroundLogin(outcome),
+                                            Ok(None) => Reply::BackgroundSyncFailed(error),
+                                            Err(reauth) => Reply::BackgroundSyncFailed(format!(
+                                                "The saved session expired and automatic sign-in failed: {reauth}"
+                                            )),
+                                        }
+                                    },
+                                    Ok(Err(error)) => {
+                                        service.clear_cached_reauth();
+                                        Reply::BackgroundSyncFailed(error)
+                                    },
+                                    Err(_) => {
+                                        service.clear_cached_reauth();
+                                        Reply::BackgroundSyncFailed("Background synchronization was cancelled".into())
+                                    },
+                                }
+                            };
+                            let result = tokio::select! { biased;
+                                _ = closed.changed() => break,
+                                result = finish_sync => result,
                             };
                             if authenticated_reply(&result) {
                                 restart_notifications(&service, &mut notifications);
@@ -532,7 +542,7 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
         Request::UnlockBiometric(config) => Reply::Login(service.unlock_biometric(config).await?),
         Request::ConfigureBiometric { password } => {
             let enabled = password.is_some();
-            service.configure_biometric(password)?;
+            service.configure_biometric(password).await?;
             Reply::BiometricConfigured(enabled)
         }
         Request::SendEmail => {

@@ -2,7 +2,7 @@ use plicowarden::Warden;
 use plicowarden::model::{Editor, HostCommand, Page};
 use plicowarden_sdk::{
     Event, Reply, Request,
-    service::{EditData, TotpCode, VaultSnapshot},
+    service::{EditData, LoginOutcome, TotpCode, VaultSnapshot},
 };
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -82,6 +82,46 @@ fn lock_erases_editor_buffers_and_stale_replies_cannot_reveal_values() {
     });
     assert!(app.shown_password.is_none());
     assert!(!app.reveal);
+}
+
+#[test]
+fn lock_discards_late_unlock_and_background_reauthentication() {
+    let mut app = Warden::default();
+    app.pending = Some(7);
+    app.lock();
+
+    let snapshot = VaultSnapshot {
+        email: "synthetic@example.invalid".into(),
+        items: Vec::new(),
+        folders: Vec::new(),
+        decrypt_failures: 0,
+        offline: false,
+        account_id: Some("synthetic-account".into()),
+        cache_warning: None,
+    };
+    app.apply(Event {
+        ticket: 7,
+        result: Ok(Reply::Login(LoginOutcome::Authenticated {
+            snapshot: snapshot.clone(),
+        })),
+    });
+    app.apply(Event {
+        ticket: 0,
+        result: Ok(Reply::BackgroundLogin(LoginOutcome::Authenticated {
+            snapshot,
+        })),
+    });
+    app.apply(Event {
+        ticket: 0,
+        result: Ok(Reply::BackgroundLogin(LoginOutcome::TwoFactorRequired {
+            providers: Vec::new(),
+        })),
+    });
+
+    assert!(!app.authenticated);
+    assert!(app.lock_screen);
+    assert!(app.factors.is_empty());
+    assert_eq!(app.notice, "Vault locked.");
 }
 
 #[test]
