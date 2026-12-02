@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+observe=false
+if [[ ${1:-} == --observe ]]; then
+    observe=true
+    shift
+fi
+
+if (( $# == 0 )); then
+    printf 'Usage: %s [--observe] command [args...]\n' "$0" >&2
+    exit 2
+fi
+
+runtime=$(mktemp -d)
+cleanup() {
+    if [[ -n ${observer_pid:-} ]]; then
+        kill "$observer_pid" 2>/dev/null || true
+        wait "$observer_pid" 2>/dev/null || true
+    fi
+    if [[ -n ${display_pid:-} ]]; then
+        kill "$display_pid" 2>/dev/null || true
+        wait "$display_pid" 2>/dev/null || true
+    fi
+    rm -rf -- "$runtime"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+Xvfb -displayfd 3 -screen 0 1600x1100x24 -nolisten tcp 3>"$runtime/display" &
+display_pid=$!
+for ((attempt = 0; attempt < 100; attempt++)); do
+    [[ -s "$runtime/display" ]] && break
+    kill -0 "$display_pid"
+    sleep 0.05
+done
+if ! read -r display < "$runtime/display"; then
+    printf 'Xvfb did not provide a display number\n' >&2
+    exit 1
+fi
+
+unset WAYLAND_DISPLAY
+export DISPLAY=":$display"
+export XDG_RUNTIME_DIR="$runtime"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$runtime/target}"
+if "$observe"; then
+    observer=${PLICOWARDEN_SELKIES_COMMAND:-/opt/selkies/AppRun}
+    viewer_password=$(openssl rand -hex 24)
+    controller_password=$(openssl rand -hex 24)
+    SELKIES_BASIC_AUTH_USER=viewer \
+    SELKIES_BASIC_AUTH_VIEWONLY_PASSWORD="$viewer_password" \
+    SELKIES_BASIC_AUTH_PASSWORD="$controller_password" \
+    SELKIES_MASTER_TOKEN= \
+    "$observer" --addr 127.0.0.1 --port 19786 --enable-basic-auth=true \
+        --mode websockets --enable-dual-mode=false --enable-collab=false \
+        --enable-sharing=false --enable-clipboard=false --file-transfers=none \
+        --command-enabled=false --printing-enabled=false --audio-enabled=false \
+        --gamepad-enabled=false --webcam-enabled=false --microphone-enabled=false \
+        >"$runtime/selkies.log" 2>&1 &
+    observer_pid=$!
+    http_code=
+    for ((attempt = 0; attempt < 100; attempt++)); do
+        http_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 \
+            http://127.0.0.1:19786/ || true)
+        [[ "$http_code" == 401 ]] && break
+        kill -0 "$observer_pid" 2>/dev/null || break
+        sleep .1
+    done
+    if [[ "$http_code" != 401 ]]; then
+        cat "$runtime/selkies.log" >&2
+        exit 1
+    fi
+    printf 'Desktop viewer on sandbox loopback port 19786\nUser: viewer\nPassword: %s\n' \
+        "$viewer_password" >&2
+fi
+
+dbus_session=(dbus-run-session)
+# Nix supplies the session configuration beside the executable.
+dbus_bin=$(readlink -f "$(command -v dbus-run-session)")
+dbus_config="${dbus_bin%/*}/../share/dbus-1/session.conf"
+if [[ -r "$dbus_config" ]]; then
+    dbus_session+=(--config-file="$dbus_config")
+fi
+"${dbus_session[@]}" -- "$@"

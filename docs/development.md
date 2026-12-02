@@ -82,3 +82,42 @@ target/debug/examples/recipe_probe --manifest scenarios/recipes.json \
 Its `semantic`, `fresh` and `shared` modes are experimental, not a public CLI
 contract. Historical measurements are documented in
 [experiments/recipe-batching.md](experiments/recipe-batching.md).
+
+## Linux GUI development with Nix
+
+Use `--opaque-window` with Xvfb, which can expose only an opaque Vulkan surface.
+The locked development shell includes the Rust toolchain, native libraries, and
+headless X11 tools. To open the demo vault on a private virtual screen:
+
+```sh
+nix develop . --command scripts/with-virtual-desktop cargo run --locked -- --opaque-window
+```
+
+`with-virtual-desktop` also accepts an interactive shell or an agent as its
+command. Programs launched by that command inherit the same `DISPLAY` and
+private D-Bus session. Use `xdotool` to exercise the window and
+`xwd -root -silent -out /tmp/plicowarden.xwd` to capture it. The launcher
+selects Mesa's software Vulkan driver through the development shell and provides
+a temporary Cargo target directory when `CARGO_TARGET_DIR` is unset. Use the
+synthetic demo vault for interaction and screenshots.
+
+For a Shoneys Nix image that contains the locked development environment, start
+an agent from the project directory:
+
+```sh
+shoneys run --desktop --cow-workspace --cow-result --agy-login -- \
+  nix develop . --no-write-lock-file --command scripts/with-virtual-desktop --observe agy
+```
+
+For a new checkout with untracked flake files, add `flake.nix` and `flake.lock`
+to Git before running these examples. The Git flake reference keeps untracked
+build directories out of the Nix store.
+
+The desktop option requires Selkies 2.2.1 in the sandbox image at
+`/opt/selkies/AppRun`. Apply `scripts/selkies-2.2.1-pid-procfs.patch` from the
+root of the extracted bundle with `git apply` before sealing the image.
+Shoneys uses PID-only procfs, so the patch lets video streaming start without
+host resource statistics. Open the host-loopback address printed by Shoneys and
+log in as `viewer` using the per-session password printed by the launcher.
+The browser observes the same X11 screen used by xdotool. Start Plicowarden
+from inside that session with `cargo run --locked -- --opaque-window`.

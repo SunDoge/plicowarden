@@ -1,0 +1,10 @@
+--- a/usr/conda/lib/python3.12/site-packages/selkies/websockets_mode.py
++++ b/usr/conda/lib/python3.12/site-packages/selkies/websockets_mode.py
+@@ -5396,4 +5396,6 @@
+-            if self._resource_monitor is None:
++            # PID-only procfs omits host resource statistics. Screen streaming
++            # remains available without a resource monitor in that environment.
++            if self._resource_monitor is None and os.path.isfile("/proc/meminfo"):
+                 self._resource_monitor = resource_stats.ResourceMonitor(
+                     gpu_id=gpu_id_for_stats, dri_node=dri_node_for_stats,
+                     metrics=getattr(self, 'metrics', None))
