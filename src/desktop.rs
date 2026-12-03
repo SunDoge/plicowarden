@@ -1,7 +1,8 @@
 //! Plicowarden policy and preference persistence over Plico desktop services.
 pub use plico_desktop::desktop::DesktopExtension as TrayExtension;
 use plico_desktop::desktop::{
-    self, DesktopClient, DesktopEvent, DesktopOptions, MenuAction, TrayImage, TrayItem,
+    self, DesktopClient, DesktopEvent, DesktopOptions, MenuAction, SessionEvent, TrayImage,
+    TrayItem,
 };
 use plico_desktop::{NotificationRequest, WakeCallback};
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,9 @@ impl DesktopHost {
     }
     fn process(&mut self, event: DesktopEvent) -> Option<AppEvent> {
         match event {
+            DesktopEvent::Session(SessionEvent::ScreenLocked | SessionEvent::Suspending) => {
+                Some(AppEvent::Lock)
+            }
             DesktopEvent::Menu { id, checked: _ } if id == "lock" => Some(AppEvent::Lock),
             DesktopEvent::Menu {
                 id,
@@ -244,6 +248,17 @@ mod tests {
             Some(AppEvent::Notice(_))
         ));
     }
+    #[test]
+    fn native_session_lock_and_suspend_trigger_vault_lock() {
+        let (mut desktop, _) = integration();
+        for event in [SessionEvent::ScreenLocked, SessionEvent::Suspending] {
+            assert!(matches!(
+                desktop.process(DesktopEvent::Session(event)),
+                Some(AppEvent::Lock)
+            ));
+        }
+    }
+
     #[test]
     fn desktop_preferences_are_small_and_do_not_accept_account_fields() {
         let directory = tempfile::tempdir().unwrap();

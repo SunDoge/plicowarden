@@ -92,6 +92,7 @@ async fn main() -> Result<(), Error> {
                 ),
             ]),
             favorite: None,
+            reprompt: None,
             folder_id: None,
             custom_fields: None,
             expected_revision: None,

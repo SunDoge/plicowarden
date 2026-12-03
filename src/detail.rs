@@ -310,6 +310,16 @@ impl Warden {
         // While details round-trip, keep the pane's shape: same-sized
         // placeholder cards pulse in place of the real fields, so switching items never collapses and
         // re-expands the layout. Screen readers get one Loading status.
+        if details.is_none()
+            && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
+        {
+            surface(ui).padding(16.).gap(8.) + |ui| {
+                text(ui, "This item is protected by your master password.").color(MUTED);
+                if button(ui).text("Confirm master password").disabled(self.busy).clicked() {
+                    self.require_item_confirmation(Box::new(Request::Details(item.id.clone())), None);
+                }
+            };
+        }
         if details.is_none() && self.detail_ticket.is_some() {
             let pulse = ui.loop_progress("detail-pulse", std::time::Duration::from_millis(1200),
                 plico::Easing::EaseInOut);
@@ -668,6 +678,46 @@ impl Warden {
                     });
                 }
             };
+            let can_change_attachments = detail.editable && !detail.deleted;
+            if !detail.attachments.is_empty() || can_change_attachments {
+                surface(ui).padding_x(16).padding_y(12).gap(8.) + |ui| {
+                    row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
+                        text(ui, "Attachments").font_size(13).weight(650).grow(1.);
+                        if can_change_attachments && button(ui).text("Add file…").ghost()
+                            .disabled(self.busy || self.transfer_dialog).clicked()
+                        {
+                            self.begin_attachment_transfer(crate::transfer::TransferIntent::UploadAttachment { id: item.id.clone() });
+                        }
+                    };
+                    for attachment in &detail.attachments {
+                        ui.keyed(crate::model::business_key(&attachment.id), |ui| {
+                            row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
+                                glyph(ui, "file", 16., MUTED);
+                                column(ui).width(0.).grow(1.).min_width(0.) + |ui| {
+                                    text(ui, &attachment.name).width_percent(100.).ellipsis(true);
+                                    if let Some(size) = &attachment.size {
+                                        text(ui, size).font_size(12).color(MUTED);
+                                    }
+                                };
+                                if button(ui).text("Download…").aria_label(format!("Download {}", attachment.name))
+                                    .ghost().disabled(self.busy || self.transfer_dialog).clicked()
+                                {
+                                    self.begin_attachment_transfer(crate::transfer::TransferIntent::DownloadAttachment {
+                                        id: item.id.clone(),
+                                        attachment: attachment.id.clone(),
+                                        filename: attachment.name.clone(),
+                                    });
+                                }
+                                if can_change_attachments && tool(ui, "trash", "Delete attachment", self.busy) {
+                                    self.confirm_action = None;
+                                    self.attachment_delete = Some((item.id.clone(), attachment.id.clone(), attachment.name.clone()));
+                                    self.confirm_modal.open();
+                                }
+                            };
+                        });
+                    }
+                };
+            }
         }
         self.details = details;
         text!(

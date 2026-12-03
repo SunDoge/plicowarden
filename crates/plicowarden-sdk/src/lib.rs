@@ -34,6 +34,7 @@ pub enum Request {
         config: LoginRequest,
         password: Zeroizing<String>,
     },
+    LoginWithDevice(LoginRequest),
     UnlockBiometric(service::LoginRequest),
     ConfigureBiometric {
         // A password enables biometric unlock. None removes the local credential.
@@ -55,6 +56,10 @@ pub enum Request {
         allow: bool,
     },
     ClearSshHistory,
+    ConfirmItem {
+        operation: Box<Request>,
+        password: Zeroizing<String>,
+    },
     Details(String),
     Search(String),
     Reveal(String),
@@ -81,6 +86,23 @@ pub enum Request {
         password: Zeroizing<String>,
         key_file: Option<std::path::PathBuf>,
     },
+    ImportBackup {
+        path: std::path::PathBuf,
+        password: Zeroizing<String>,
+    },
+    DownloadAttachment {
+        id: String,
+        attachment: String,
+        path: std::path::PathBuf,
+    },
+    UploadAttachment {
+        id: String,
+        path: std::path::PathBuf,
+    },
+    DeleteAttachment {
+        id: String,
+        attachment: String,
+    },
     MoveToFolder {
         ids: Vec<String>,
         folder_id: Option<String>,
@@ -103,6 +125,7 @@ pub enum Reply {
     SecurityConfigured(security::SecuritySettings),
     Login(LoginOutcome),
     LoginProgress(service::LoginStage),
+    DeviceLoginFingerprint(String),
     Snapshot(VaultSnapshot),
     BackgroundSnapshot(VaultSnapshot),
     BackgroundLogin(LoginOutcome),
@@ -116,6 +139,10 @@ pub enum Reply {
     },
     SavedAccounts(Vec<cache::SavedAccount>),
     BiometricConfigured(bool),
+    RepromptRequired {
+        operation: Box<Request>,
+        message: Option<String>,
+    },
     Details(Box<ItemDetails>),
     SearchResults {
         query: String,
@@ -164,6 +191,9 @@ struct Work {
 /// longer than an arbitrary wall-clock deadline. Other actor operations retain
 /// a defensive total deadline.
 fn operation_timeout(request: &Request) -> Option<Duration> {
+    if matches!(request, Request::LoginWithDevice(_)) {
+        return Some(Duration::from_secs(180));
+    }
     (!matches!(
         request,
         Request::Login { .. } | Request::Reconnect { .. } | Request::TwoFactor(_)
@@ -362,7 +392,7 @@ impl Client {
                         },
                         work = incoming.recv() => match work { Some(work) => work, None => break },
                     };
-                    let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::UnlockBiometric(_));
+                    let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::LoginWithDevice(_) | Request::UnlockBiometric(_));
                     if replacing_session || matches!(&work.request, Request::ForgetAccount(_)) {
                         cancel_background(&mut background).await;
                         stop_agent(&access, &mut agent, &mut broker, &notify);
@@ -443,6 +473,11 @@ impl Client {
                                     }).await.map(Reply::Login)
                                 }
                             }
+                            Request::LoginWithDevice(config) => service.login_with_device(config, |phrase| {
+                                notify(Event {ticket:work.ticket,result:Ok(Reply::DeviceLoginFingerprint(phrase))});
+                            }, |stage| {
+                                notify(Event {ticket:work.ticket,result:Ok(Reply::LoginProgress(stage))});
+                            }).await.map(Reply::Login),
                             Request::TwoFactor(request) => service.submit_two_factor_with_progress(request, |stage| {
                                 notify(Event {ticket:work.ticket,result:Ok(Reply::LoginProgress(stage))});
                             }).await.map(Reply::Login),
@@ -521,7 +556,62 @@ impl Drop for Client {
         let _ = self.close.send(true);
     }
 }
+impl Request {
+    fn reprompt_items(&self) -> Option<Vec<&str>> {
+        match self {
+            Self::Details(id)
+            | Self::Reveal(id)
+            | Self::RevealCardNumber(id)
+            | Self::PasswordHistory(id)
+            | Self::Totp(id)
+            | Self::Edit(id)
+            | Self::CopyField { id, .. }
+            | Self::DownloadAttachment { id, .. }
+            | Self::UploadAttachment { id, .. }
+            | Self::DeleteAttachment { id, .. }
+            | Self::Save { id: Some(id), .. }
+            | Self::Action { id, .. } => Some(vec![id]),
+            Self::BatchAction { ids, .. } | Self::MoveToFolder { ids, .. } => {
+                Some(ids.iter().map(String::as_str).collect())
+            }
+            _ => None,
+        }
+    }
+}
+
 async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, String> {
+    if let Request::ConfirmItem {
+        operation,
+        password,
+    } = request
+    {
+        let ids = operation
+            .reprompt_items()
+            .ok_or("This operation does not support item confirmation.")?;
+        if let Err(message) = service.verify_item_password(&password).await {
+            return Ok(Reply::RepromptRequired {
+                operation,
+                message: Some(message),
+            });
+        }
+        drop(password);
+        service.reprompt_items = ids.into_iter().map(str::to_owned).collect();
+        let reply = execute_inner(service, *operation).await;
+        service.reprompt_items.clear();
+        return reply;
+    }
+    if let Some(ids) = request.reprompt_items()
+        && service.requires_reprompt(&ids).await
+    {
+        return Ok(Reply::RepromptRequired {
+            operation: Box::new(request),
+            message: None,
+        });
+    }
+    execute_inner(service, request).await
+}
+
+async fn execute_inner(service: &mut VaultService, request: Request) -> Result<Reply, String> {
     Ok(match request {
         Request::ConfigureSecurity(settings) => {
             let settings = settings.validated();
@@ -539,6 +629,7 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
             Reply::Login(service.login(config, password).await?)
         }
         Request::TwoFactor(input) => Reply::Login(service.submit_two_factor(input).await?),
+        Request::LoginWithDevice(_) => unreachable!("handled by the worker"),
         Request::UnlockBiometric(config) => Reply::Login(service.unlock_biometric(config).await?),
         Request::ConfigureBiometric { password } => {
             let enabled = password.is_some();
@@ -549,8 +640,11 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
             service.send_two_factor_email().await?;
             Reply::EmailSent
         }
-        Request::SshAgent(_) | Request::SshDecision { .. } | Request::ClearSshHistory => {
-            return Err("SSH command must be handled by the account actor.".into());
+        Request::SshAgent(_)
+        | Request::SshDecision { .. }
+        | Request::ClearSshHistory
+        | Request::ConfirmItem { .. } => {
+            return Err("This command must be handled by the account actor.".into());
         }
         Request::Sync => Reply::Snapshot(service.refresh().await?),
         Request::BackgroundSync => match service.refresh().await {
@@ -614,6 +708,20 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
                 .import_kdbx_file(&path, password, key_file.as_deref())
                 .await?,
         ),
+        Request::ImportBackup { path, password } => {
+            Reply::Transfer(service.import_backup_file(&path, password).await?)
+        }
+        Request::DownloadAttachment {
+            id,
+            attachment,
+            path,
+        } => Reply::Transfer(service.download_attachment(&id, &attachment, &path).await?),
+        Request::UploadAttachment { id, path } => {
+            Reply::Transfer(service.upload_attachment(&id, &path).await?)
+        }
+        Request::DeleteAttachment { id, attachment } => {
+            Reply::Transfer(service.delete_attachment(&id, &attachment).await?)
+        }
         Request::MoveToFolder { ids, folder_id } => {
             Reply::BatchMutation(service.move_to_folder(ids, folder_id.as_deref()).await?)
         }

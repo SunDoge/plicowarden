@@ -81,3 +81,20 @@ create uniquely named synthetic fixtures, verify fresh sync/decryption after
 writes, then delete only those fixtures. Do not change pre-existing 2FA. If
 exercising temporary 2FA, save private recovery material before enabling it and
 require a fresh password-only login after removal before deleting that material.
+
+## Local backup and attachment verification on 2026-11-29
+
+A disposable account on the local Edgewarden checkout (base revision
+`7c2f2b3`) used isolated persistence and synthetic vault data. The Plicowarden
+SDK worker exported a password-protected JSON backup and restored it after
+deleting the original item. An incorrect password left the vault unchanged.
+The restored item retained its account fields, favorite status and folder
+assignment. Official Bitwarden CLI 2026.10.0 imported the Plicowarden export,
+then Plicowarden imported a password-protected export produced by the CLI.
+
+The worker uploaded an encrypted attachment, downloaded the original bytes
+and deleted the attachment. A fresh sync confirmed it was gone. Edgewarden's
+HTTP 204 deletion response exposed a JSON decoding assumption in the generated
+SDK endpoint. Plicowarden now accepts successful deletion responses with or
+without a body and syncs the item afterwards. This local run exercised direct
+storage. Azure upload format is covered by a local protocol test.

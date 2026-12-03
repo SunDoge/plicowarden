@@ -1,0 +1,404 @@
+use super::*;
+use bitwarden_api_api::models::{
+    AuthRequestCreateRequestModel, AuthRequestType, PrivateKeysResponseModel,
+    TwoFactorEmailLoginRequestModel,
+};
+use bitwarden_core::{
+    client::{
+        login_method::UserLoginMethod,
+        persisted_state::{AUTHENTICATION_TOKENS, AuthenticationTokens, USER_LOGIN_METHOD},
+    },
+    key_management::{
+        account_cryptographic_state::WrappedAccountCryptographicState,
+        crypto::{AuthRequestMethod, InitUserCryptoMethod, InitUserCryptoRequest},
+    },
+};
+
+const DEVICE_CLIENT_ID: &str = "desktop";
+const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
+const POLL_INTERVAL: Duration = Duration::from_secs(3);
+
+pub(super) struct ApprovedDeviceLogin {
+    client: PasswordManagerClient,
+    tokens: bitwarden_state::settings::Setting<AuthenticationTokens>,
+    login_method: bitwarden_state::settings::Setting<UserLoginMethod>,
+    email: String,
+    icon_base_url: String,
+    id: uuid::Uuid,
+    code: Zeroizing<String>,
+    private_key: Zeroizing<Vec<u8>>,
+    protected_key: String,
+    wraps_master_key: bool,
+    pub(super) expires: Instant,
+}
+
+#[derive(Deserialize)]
+struct DeviceToken {
+    access_token: Zeroizing<String>,
+    refresh_token: Option<Zeroizing<String>>,
+    expires_in: u64,
+    #[serde(rename = "privateKey", alias = "PrivateKey")]
+    private_key: Option<String>,
+    #[serde(rename = "accountKeys")]
+    account_keys: Option<PrivateKeysResponseModel>,
+    #[serde(rename = "AccountKeys")]
+    legacy_account_keys: Option<PrivateKeysResponseModel>,
+    #[serde(alias = "Key")]
+    key: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DeviceVerification {
+    #[serde(rename = "twoFactorProviders2", alias = "TwoFactorProviders2")]
+    providers: HashMap<String, serde_json::Value>,
+}
+
+impl DeviceVerification {
+    fn options(&self) -> Vec<TwoFactorOption> {
+        use TwoFactorProviderId::*;
+        [
+            (&["0"][..], Authenticator, "Authenticator app", true),
+            (&["1"][..], Email, "Email", true),
+            (&["3"][..], Yubikey, "YubiKey OTP", true),
+            (&["2", "6"][..], Duo, "Duo", false),
+            (&["7"][..], Webauthn, "WebAuthn", false),
+        ]
+        .into_iter()
+        .filter_map(|(codes, id, label, supported)| {
+            let data = codes.iter().find_map(|code| self.providers.get(*code))?;
+            let hint = matches!(id, Email)
+                .then(|| {
+                    data.get("Email")
+                        .or_else(|| data.get("email"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
+                .flatten();
+            Some(TwoFactorOption {
+                id,
+                label,
+                hint,
+                supported,
+            })
+        })
+        .collect()
+    }
+}
+
+impl VaultService {
+    // The pinned SDK's completion consumes the request even before approval
+    // and drops identity 2FA challenges. Keep the request in this worker and
+    // use the SDK for key generation, decryption and vault synchronization.
+    pub(crate) async fn login_with_device(
+        &mut self,
+        mut config: LoginRequest,
+        fingerprint: impl FnOnce(String) + Send,
+        progress: impl Fn(LoginStage) + Send + Sync,
+    ) -> Result<LoginOutcome, String> {
+        self.lock();
+        config.email = config.email.trim().to_lowercase();
+        if config.email.is_empty() {
+            return Err("Enter your email address.".into());
+        }
+        let (settings, icon_base_url) = login_configuration(&config)?;
+        let registry = bitwarden_state::registry::StateRegistry::new_with_memory_db();
+        let state = Arc::new(crate::cache::State::new(&registry));
+        let tokens = registry
+            .setting(AUTHENTICATION_TOKENS)
+            .map_err(|_| "Could not prepare device sign-in.")?;
+        let login_method = registry
+            .setting(USER_LOGIN_METHOD)
+            .map_err(|_| "Could not prepare device sign-in.")?;
+        let client = diagnostics::client_with_state(settings, registry);
+        client
+            .0
+            .flags()
+            .load(HashMap::from([("strict-cipher-decryption".into(), true)]))
+            .await;
+        let auth = client
+            .0
+            .auth()
+            .new_auth_request(&config.email)
+            .map_err(|_| "Could not create the device sign-in keys.")?;
+        let code = Zeroizing::new(auth.access_code);
+        let private_key = Zeroizing::new(Vec::from(auth.private_key));
+        let api = client.0.internal.get_api_configurations();
+        let requests = api.api_client.auth_requests_api();
+        let expires = Instant::now() + APPROVAL_TIMEOUT;
+        let request = requests.post(Some(AuthRequestCreateRequestModel {
+            email: config.email.clone(),
+            public_key: auth.public_key.to_string(),
+            device_identifier: PASSWORD_LOGIN_DEVICE_IDENTIFIER.into(),
+            access_code: code.to_string(),
+            r#type: AuthRequestType::AuthenticateAndUnlock,
+        })).await.map_err(|_| "Could not send the device request. Check the server or sign in with your master password.")?;
+        let id = request
+            .id
+            .ok_or("The server did not return a device request ID.")?;
+        fingerprint(auth.fingerprint);
+        let approval = tokio::time::timeout_at(tokio::time::Instant::from_std(expires), async {
+            loop {
+                tokio::time::sleep(POLL_INTERVAL).await;
+                let response = requests
+                    .get_response(id, Some(&code))
+                    .await
+                    .map_err(|_| "Could not check the device request. Start a new sign-in.")?;
+                if response.id != Some(id) {
+                    return Err("The server returned a different device request.");
+                }
+                if response.request_approved == Some(true) {
+                    return Ok(response);
+                }
+                if response.response_date.is_some() {
+                    return Err("The other device declined the sign-in request.");
+                }
+            }
+        })
+        .await
+        .map_err(|_| "The device sign-in request expired. Try again.")??;
+        let pending = ApprovedDeviceLogin {
+            client,
+            tokens,
+            login_method,
+            email: config.email.clone(),
+            icon_base_url,
+            id,
+            code,
+            private_key,
+            protected_key: approval
+                .key
+                .ok_or("The approval did not contain a vault key.")?,
+            wraps_master_key: approval.master_password_hash.is_some(),
+            expires,
+        };
+        self.cache_state = Some(state);
+        self.cache_config = Some(config);
+        self.finish_device_login(pending, None, &progress).await
+    }
+
+    pub(super) async fn submit_device_verification(
+        &mut self,
+        request: TwoFactorSubmitRequest,
+        progress: &(dyn Fn(LoginStage) + Sync),
+    ) -> Result<LoginOutcome, String> {
+        let provider = parse_two_factor_provider(&request.provider)?;
+        if request.token.trim().is_empty() {
+            return Err("Enter the verification code.".into());
+        }
+        let pending = self
+            .pending_device_login
+            .take()
+            .ok_or("Start a new device sign-in.")?;
+        self.finish_device_login(pending, Some((provider, request.token.trim())), progress)
+            .await
+    }
+
+    pub(super) async fn send_device_verification_email(
+        &self,
+        pending: &ApprovedDeviceLogin,
+    ) -> Result<(), String> {
+        pending
+            .client
+            .0
+            .internal
+            .get_api_configurations()
+            .api_client
+            .two_factor_api()
+            .send_email_login(Some(TwoFactorEmailLoginRequestModel {
+                master_password_hash: None,
+                otp: None,
+                auth_request_access_code: Some(pending.code.to_string()),
+                secret: None,
+                email: pending.email.clone(),
+                auth_request_id: Some(pending.id.to_string()),
+                sso_email2_fa_session_token: None,
+            }))
+            .await
+            .map_err(|_| "Could not send the email verification code.".into())
+    }
+
+    async fn finish_device_login(
+        &mut self,
+        pending: ApprovedDeviceLogin,
+        verification: Option<(TwoFactorProvider, &str)>,
+        progress: &(dyn Fn(LoginStage) + Sync),
+    ) -> Result<LoginOutcome, String> {
+        if pending.expires <= Instant::now() {
+            return Err("The device sign-in request expired. Start a new sign-in.".into());
+        }
+        progress(LoginStage::Authenticating);
+        let api = pending.client.0.internal.get_api_configurations();
+        let body = {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            form.extend_pairs([
+                ("grant_type", "password"),
+                ("scope", "api offline_access"),
+                ("username", &pending.email),
+                ("password", &pending.code),
+                ("authRequest", &pending.id.to_string()),
+                ("client_id", DEVICE_CLIENT_ID),
+                ("deviceIdentifier", PASSWORD_LOGIN_DEVICE_IDENTIFIER),
+                ("deviceName", "Plicowarden"),
+                ("deviceType", &(api.device_type as u8).to_string()),
+            ]);
+            if let Some((provider, token)) = &verification {
+                form.append_pair("twoFactorProvider", &(provider.clone() as u8).to_string());
+                form.append_pair("twoFactorToken", token);
+            }
+            form.finish()
+        };
+        let response = api
+            .identity_config
+            .client
+            .post(format!("{}/connect/token", api.identity_config.base_path))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(body)
+            .send()
+            .await
+            .map_err(|_| "Could not contact the identity server.")?;
+        let status = response.status();
+        let payload = Zeroizing::new(
+            response
+                .bytes()
+                .await
+                .map_err(|_| "Could not read the device sign-in response.")?
+                .to_vec(),
+        );
+        if !status.is_success() {
+            if let Ok(challenge) = serde_json::from_slice::<DeviceVerification>(&payload) {
+                let providers = challenge.options();
+                if !providers.is_empty() {
+                    self.pending_device_login = Some(pending);
+                    return if verification.is_some() {
+                        Err("Verification failed. Check the code and try again.".into())
+                    } else {
+                        Ok(LoginOutcome::TwoFactorRequired { providers })
+                    };
+                }
+            }
+            if verification.is_some() && status == http::StatusCode::BAD_REQUEST {
+                self.pending_device_login = Some(pending);
+                return Err("Verification failed. Check the code and try again.".into());
+            }
+            return Err("The server rejected device sign-in. Start a new request or use your master password.".into());
+        }
+        let token: DeviceToken = serde_json::from_slice(&payload)
+            .map_err(|_| "The server returned an invalid device sign-in response.")?;
+        let subject = token
+            .access_token
+            .parse::<bitwarden_core::auth::JwtToken>()
+            .map_err(|_| "The identity server returned an invalid access token.")?;
+        let user_id = uuid::Uuid::parse_str(&subject.sub)
+            .map(bitwarden_core::UserId::new)
+            .map_err(|_| "The access token did not identify the signed-in user.")?;
+        let method = if pending.wraps_master_key {
+            AuthRequestMethod::MasterKey {
+                protected_master_key: pending
+                    .protected_key
+                    .parse()
+                    .map_err(|_| "Invalid protected master key.")?,
+                auth_request_key: token
+                    .key
+                    .ok_or("The identity server did not return a protected user key.")?
+                    .parse()
+                    .map_err(|_| "Invalid protected user key.")?,
+            }
+        } else {
+            AuthRequestMethod::UserKey {
+                protected_user_key: pending
+                    .protected_key
+                    .parse()
+                    .map_err(|_| "Invalid approved vault key.")?,
+            }
+        };
+        let kdf = pending
+            .client
+            .0
+            .auth()
+            .prelogin(pending.email.clone())
+            .await
+            .map_err(|_| "Could not read the account key settings. Start a new sign-in.")?;
+        let account_cryptographic_state = if let Some(keys) = token
+            .account_keys
+            .as_ref()
+            .or(token.legacy_account_keys.as_ref())
+        {
+            WrappedAccountCryptographicState::try_from(keys)
+                .map_err(|_| "Invalid encrypted account keys.")?
+        } else {
+            WrappedAccountCryptographicState::V1 {
+                private_key: token
+                    .private_key
+                    .ok_or("The identity server did not return encrypted account keys.")?
+                    .parse()
+                    .map_err(|_| "Invalid encrypted account private key.")?,
+            }
+        };
+        pending
+            .client
+            .0
+            .crypto()
+            .initialize_user_crypto(InitUserCryptoRequest {
+                user_id: Some(user_id),
+                kdf_params: kdf.clone(),
+                email: pending.email.clone(),
+                account_cryptographic_state,
+                method: InitUserCryptoMethod::AuthRequest {
+                    request_private_key: B64::from(pending.private_key.as_slice()),
+                    method,
+                },
+                upgrade_token: None,
+            })
+            .await
+            .map_err(|_| "Could not decrypt the vault key from the approved request.")?;
+        pending
+            .login_method
+            .update(UserLoginMethod::Username {
+                client_id: DEVICE_CLIENT_ID.into(),
+                email: pending.email.clone(),
+                kdf,
+            })
+            .await
+            .map_err(|_| "Could not save the device login method.")?;
+        pending
+            .tokens
+            .update(AuthenticationTokens {
+                access_token: token.access_token.to_string(),
+                refresh_token: token.refresh_token.map(|value| value.to_string()),
+                expires_on: Utc::now().timestamp().saturating_add(
+                    i64::try_from(token.expires_in).map_err(|_| "Invalid session lifetime.")?,
+                ),
+            })
+            .await
+            .map_err(|_| "Could not store the device sign-in session.")?;
+        let snapshot = self
+            .establish_session(
+                pending.email,
+                pending.client,
+                pending.icon_base_url,
+                progress,
+            )
+            .await?;
+        Ok(LoginOutcome::Authenticated { snapshot })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_login_challenge_recognizes_authenticator_without_metadata() {
+        let challenge: DeviceVerification =
+            serde_json::from_str(r#"{"error":"invalid_grant","TwoFactorProviders2":{"0":null}}"#)
+                .unwrap();
+        assert!(matches!(
+            challenge.options().as_slice(),
+            [TwoFactorOption {
+                id: TwoFactorProviderId::Authenticator,
+                supported: true,
+                ..
+            }]
+        ));
+    }
+}

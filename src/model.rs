@@ -206,6 +206,7 @@ pub struct Editor {
     pub fields: BTreeMap<String, TextBuffer>,
     pub original: BTreeMap<String, Zeroizing<String>>,
     pub favorite: bool,
+    pub reprompt: bool,
     pub folder: String,
     pub custom: Vec<plicowarden_sdk::FieldView>,
     pub custom_keys: Vec<u64>,
@@ -221,6 +222,7 @@ impl Editor {
             fields: BTreeMap::new(),
             original: BTreeMap::new(),
             favorite: false,
+            reprompt: false,
             folder: String::new(),
             custom: Vec::new(),
             custom_keys: Vec::new(),
@@ -248,6 +250,7 @@ impl Editor {
         result.kind = edit.kind.into();
         result.revision = Some(edit.revision);
         result.favorite = edit.favorite;
+        result.reprompt = edit.reprompt;
         result.folder = edit.folder_id.unwrap_or_default();
         result.custom = edit.custom_fields;
         result.custom_keys = (1..=result.custom.len() as u64).collect();
@@ -282,6 +285,7 @@ impl Editor {
             kind: Some(self.kind.clone()),
             fields,
             favorite: Some(self.favorite),
+            reprompt: Some(self.reprompt),
             folder_id: Some(self.folder.clone()),
             custom_fields: Some(self.custom.clone()),
             expected_revision: self.revision.clone(),
@@ -370,6 +374,7 @@ pub struct Warden {
     pub settings_open: bool,
     pub settings_modal: plico::ModalState,
     pub biometric_modal: ModalState,
+    pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
     pub settings_tab: String,
     pub security: crate::security::SecuritySettings,
     pub active_security: crate::security::SecuritySettings,
@@ -415,11 +420,13 @@ pub struct Warden {
     pub folders_modal: ModalState,
     pub confirm_modal: ModalState,
     pub confirm_action: Option<(String, String)>,
+    pub(crate) attachment_delete: Option<(String, String, String)>,
     pub folder_name: String,
     pub folder_names: BTreeMap<String, String>,
     pub popups: BTreeMap<String, plico::PopoverState>,
     pub lock_screen: bool,
     pub login_password_step: bool,
+    pub(crate) device_login_phrase: Option<String>,
     pub login_show_password: bool,
     pub environment_open: bool,
     pub environment_error: String,
@@ -488,7 +495,7 @@ pub struct Warden {
     pub auth_requests: VecDeque<plicowarden_sdk::service::AuthRequest>,
     pub auth_request_modal: ModalState,
     ticket: u64,
-    save_in_flight: bool,
+    pub(crate) save_in_flight: bool,
 }
 impl Default for Warden {
     fn default() -> Self {
@@ -516,6 +523,7 @@ impl Default for Warden {
             settings_open: false,
             settings_modal: plico::ModalState::default(),
             biometric_modal: ModalState::default(),
+            item_confirmation: Default::default(),
             settings_tab: "appearance".into(),
             security: Default::default(),
             active_security: Default::default(),
@@ -551,11 +559,13 @@ impl Default for Warden {
             folders_modal: ModalState::default(),
             confirm_modal: ModalState::default(),
             confirm_action: None,
+            attachment_delete: None,
             folder_name: String::new(),
             folder_names: BTreeMap::new(),
             popups: BTreeMap::new(),
             lock_screen: false,
             login_password_step: false,
+            device_login_phrase: None,
             login_show_password: false,
             environment_open: false,
             environment_error: String::new(),
@@ -877,6 +887,10 @@ impl Warden {
             return;
         }
         self.selected = id.into();
+        if self.item_confirmation.revealed_item.is_some() {
+            self.details = None;
+        }
+        self.item_confirmation = Default::default();
         // A cache hit swaps immediately; on a first visit the previous complete
         // pane stays mounted until the new details arrive, rather than flashing
         // a structurally different skeleton tree for one or two frames.
@@ -987,6 +1001,7 @@ impl Warden {
         self.bulk_modal.close();
         self.commands.push(HostCommand::Disconnect);
         self.pending = None;
+        self.device_login_phrase = None;
         self.detail_ticket = None;
         self.detail_loading_started_at = None;
         self.detail_transition_started_at = None;
@@ -1045,9 +1060,11 @@ impl Warden {
         self.settings_open = false;
         self.settings_modal.close();
         self.biometric_modal.close();
+        self.item_confirmation = Default::default();
         self.folders_modal.close();
         self.confirm_modal.close();
         self.confirm_action = None;
+        self.attachment_delete = None;
         self.error.clear();
         self.lock_screen = true;
         self.notice = "Vault locked.".into();
@@ -1188,6 +1205,19 @@ impl Warden {
         self.password.clear();
         self.request(Request::UnlockBiometric(self.account_configuration()));
     }
+    pub(crate) fn login_with_device(&mut self) {
+        if self.busy || !self.login_password_step || !self.validate_login_server() {
+            return;
+        }
+        self.commands.push(HostCommand::Disconnect);
+        self.password.clear();
+        self.factors.clear();
+        self.notice.clear();
+        self.login_progress = Default::default();
+        self.device_login_phrase = Some(String::new());
+        self.request(Request::LoginWithDevice(self.account_configuration()));
+    }
+
     pub fn reconnect(&mut self) {
         self.start_login(true);
     }
@@ -1467,6 +1497,8 @@ impl Warden {
                 self.code = None;
                 self.code_received_at = None;
                 if self.authenticated
+                    && self.item_confirmation.revealed_item.as_deref()
+                        != Some(self.selected.as_str())
                     && self
                         .items
                         .iter()
@@ -1533,6 +1565,14 @@ impl Warden {
                     self.detail_cache.insert(details.id.clone(), details);
                     if generate_totp {
                         self.request(Request::Totp(detail_id));
+                    }
+                }
+                Ok(Reply::RepromptRequired { operation, .. }) => {
+                    if let Request::Details(id) = *operation
+                        && self.selected == id
+                    {
+                        self.details = None;
+                        self.item_confirmation.locked_details = Some(id);
                     }
                 }
                 Err(error) => {
@@ -1647,14 +1687,27 @@ impl Warden {
         if self.pending != Some(event.ticket) {
             return;
         }
+        if let Ok(Reply::DeviceLoginFingerprint(phrase)) = event.result {
+            if let Some(current) = &mut self.device_login_phrase {
+                *current = phrase;
+            }
+            return;
+        }
         if let Ok(Reply::LoginProgress(stage)) = &event.result {
+            if self.device_login_phrase.take().is_some() {
+                self.login_progress.begin(false);
+            }
             self.login_stage = Some(*stage);
             self.login_progress.activate(*stage);
             return;
         }
         self.pending = None;
+        self.device_login_phrase = None;
         self.busy = false;
         self.awaiting_biometric = false;
+        if !matches!(&event.result, Ok(Reply::RepromptRequired { .. })) {
+            self.item_confirmation.dialog.close();
+        }
         let login_stage = self.login_stage.take();
         match event.result {
             Err(error) => {
@@ -1668,7 +1721,10 @@ impl Warden {
                 self.save_in_flight = false;
             }
             Ok(reply) => match reply {
-                Reply::LoginProgress(_) => {
+                Reply::RepromptRequired { operation, message } => {
+                    self.require_item_confirmation(operation, message);
+                }
+                Reply::LoginProgress(_) | Reply::DeviceLoginFingerprint(_) => {
                     unreachable!("progress is handled without completing the request")
                 }
                 Reply::SecurityConfigured(_) => {}
@@ -1758,8 +1814,13 @@ impl Warden {
                     }
                     self.history_ticket = None;
                 }
-                Reply::Details(_) => {
-                    unreachable!("detail replies use the independent detail ticket")
+                Reply::Details(details) => {
+                    if self.selected == details.id {
+                        self.item_confirmation.revealed_item = Some(details.id.clone());
+                        self.item_confirmation.locked_details = None;
+                        self.detail_transition_started_at = Some(self.frame_time.now);
+                        self.details = Some(*details);
+                    }
                 }
                 Reply::Revealed(password) => {
                     self.shown_password = Some(password);
@@ -1895,6 +1956,32 @@ impl Warden {
 
     pub fn copy_text(&mut self, value: Zeroizing<String>) {
         self.request(Request::CopyText(value));
+    }
+
+    pub fn copy_selected_login_field(&mut self, field: &str) -> bool {
+        if !self.authenticated
+            || self.busy
+            || self.editor.is_some()
+            || self.settings_open
+            || !self.router.show(Page::Vault)
+        {
+            return false;
+        }
+        let Some(item) = self
+            .items
+            .iter()
+            .find(|item| item.id == self.selected && item.kind == "login" && !item.deleted)
+        else {
+            return false;
+        };
+        if field == "totp" && !item.has_totp {
+            return false;
+        }
+        self.request(Request::CopyField {
+            id: item.id.clone(),
+            field: field.into(),
+        });
+        true
     }
 }
 fn optional(s: &str) -> Option<String> {

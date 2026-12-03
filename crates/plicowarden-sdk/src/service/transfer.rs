@@ -16,18 +16,21 @@ pub struct TransferResult {
     pub snapshot: Option<VaultSnapshot>,
 }
 
-fn read_limited(path: &Path, limit: u64) -> Result<Zeroizing<Vec<u8>>, String> {
+pub(super) fn read_limited(path: &Path, limit: u64) -> Result<Zeroizing<Vec<u8>>, String> {
     let file = std::fs::File::open(path).map_err(|_| "Could not open the selected file.")?;
     let mut bytes = Zeroizing::new(Vec::new());
     file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "Could not read the selected file.")?;
     if bytes.len() as u64 > limit {
-        return Err("The selected file is too large (maximum 10 MiB).".into());
+        return Err(format!(
+            "The selected file is too large (maximum {} MiB).",
+            limit / (1024 * 1024)
+        ));
     }
     Ok(bytes)
 }
-fn write_new_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn write_new_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

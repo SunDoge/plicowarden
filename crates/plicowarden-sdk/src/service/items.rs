@@ -12,6 +12,7 @@ pub struct ItemPatch {
     #[serde(default)]
     pub fields: BTreeMap<String, Zeroizing<String>>,
     pub favorite: Option<bool>,
+    pub reprompt: Option<bool>,
     /// Empty string clears the folder; omission preserves it.
     pub folder_id: Option<String>,
     pub custom_fields: Option<Vec<FieldView>>,
@@ -40,6 +41,7 @@ pub struct EditData {
     pub revision: String,
     pub fields: BTreeMap<String, String>,
     pub favorite: bool,
+    pub reprompt: bool,
     pub folder_id: Option<String>,
     pub custom_fields: Vec<FieldView>,
 }
@@ -99,9 +101,6 @@ fn set_folder_preserving_item(
     if view.deleted_date.is_some() {
         return Err("Restore this item before moving it.".into());
     }
-    if view.reprompt != CipherRepromptType::None {
-        return Err("This item requires a master-password reprompt.".into());
-    }
     let changed = view.folder_id != folder;
     view.folder_id = folder;
     Ok(changed)
@@ -132,6 +131,13 @@ fn apply_patch(view: &mut CipherView, input: &ItemPatch) -> Result<(), String> {
     }
     if let Some(favorite) = input.favorite {
         view.favorite = favorite;
+    }
+    if let Some(reprompt) = input.reprompt {
+        view.reprompt = if reprompt {
+            CipherRepromptType::Password
+        } else {
+            CipherRepromptType::None
+        };
     }
     if let Some(folder) = &input.folder_id {
         view.folder_id = if folder.is_empty() {
@@ -253,6 +259,7 @@ impl VaultService {
             revision: view.revision_date.to_rfc3339(),
             fields,
             favorite: view.favorite,
+            reprompt: view.reprompt != CipherRepromptType::None,
             folder_id: view.folder_id.map(|id| id.to_string()),
             custom_fields: view.fields.unwrap_or_default(),
         })
@@ -260,6 +267,10 @@ impl VaultService {
     pub async fn save_item(&self, id: Option<&str>, input: ItemPatch) -> Result<Mutation, String> {
         let session = self.session.as_ref().ok_or_else(locked)?;
         touch(session);
+        if input.reprompt == Some(true) && session.capture.0.read().await.password_unlock.is_none()
+        {
+            return Err("This account cannot verify a master password. Sync and try again.".into());
+        }
         let mut view = if let Some(id) = id {
             let view = self.decrypt_one(id).await?;
             editable(&view)?;
@@ -559,6 +570,7 @@ mod tests {
                 .map(|(key, value)| ((*key).into(), Zeroizing::new((*value).into())))
                 .collect(),
             favorite: None,
+            reprompt: None,
             folder_id: None,
             custom_fields: None,
             expected_revision: None,

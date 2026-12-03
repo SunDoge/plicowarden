@@ -1,3 +1,6 @@
+mod attachments;
+mod backup;
+mod device_login;
 mod diagnostics;
 mod items;
 mod transfer;
@@ -13,6 +16,7 @@ use bitwarden_core::auth::login::{
     LoginError, PasswordLoginRequest, PasswordLoginResponse, TwoFactorEmailRequest,
     TwoFactorProvider, TwoFactorRequest, response::two_factor::TwoFactorProviders,
 };
+use bitwarden_core::key_management::{MasterPasswordUnlockData, SymmetricKeySlotId};
 use bitwarden_core::{ClientSettings, DeviceType, FromClient};
 use bitwarden_crypto_sync_handler::CryptoSyncHandler;
 use bitwarden_encoding::B64;
@@ -220,6 +224,8 @@ pub struct ItemDetails {
     pub folder_id: Option<String>,
     pub deleted: bool,
     pub fields: Vec<DetailField>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<AttachmentDetails>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ssh_public_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,6 +271,14 @@ pub struct ItemDetails {
     pub password_history: Vec<PasswordHistoryEntry>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentDetails {
+    pub id: String,
+    pub name: String,
+    pub size: Option<String>,
+}
+
 #[derive(Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordHistoryEntry {
@@ -291,6 +305,7 @@ struct CapturedVault {
     parse_failures: usize,
     user_id: Option<uuid::Uuid>,
     organization_keys: Vec<(uuid::Uuid, String)>,
+    password_unlock: Option<MasterPasswordUnlockData>,
 }
 
 #[derive(Default)]
@@ -319,6 +334,11 @@ impl SyncHandler for CipherCapture {
             folders,
             parse_failures,
             user_id: response.profile.as_ref().and_then(|profile| profile.id),
+            password_unlock: response
+                .user_decryption
+                .as_deref()
+                .and_then(|decryption| decryption.master_password_unlock.as_deref())
+                .and_then(|unlock| MasterPasswordUnlockData::try_from(unlock).ok()),
             organization_keys: response
                 .profile
                 .as_ref()
@@ -384,6 +404,7 @@ struct CachedReauth {
 pub struct VaultService {
     session: Option<Session>,
     pending_login: Option<PendingLogin>,
+    pending_device_login: Option<device_login::ApprovedDeviceLogin>,
     cached_reauth: StdMutex<Option<CachedReauth>>,
     auto_lock_after: Duration,
     clipboard_seconds: u32,
@@ -396,6 +417,7 @@ pub struct VaultService {
     offline: std::sync::atomic::AtomicBool,
     clipboard: std::sync::OnceLock<crate::clipboard::ClipboardService>,
     auth_requests: HashMap<uuid::Uuid, String>,
+    pub(crate) reprompt_items: std::collections::HashSet<String>,
 }
 
 impl Default for VaultService {
@@ -403,6 +425,7 @@ impl Default for VaultService {
         Self {
             session: None,
             pending_login: None,
+            pending_device_login: None,
             cached_reauth: StdMutex::new(None),
             auto_lock_after: DEFAULT_AUTO_LOCK_AFTER,
             clipboard_seconds: 30,
@@ -415,6 +438,7 @@ impl Default for VaultService {
             offline: std::sync::atomic::AtomicBool::new(false),
             clipboard: std::sync::OnceLock::new(),
             auth_requests: HashMap::new(),
+            reprompt_items: Default::default(),
         }
     }
 }
@@ -640,7 +664,7 @@ impl VaultService {
             let (Some(id), Some(public_key)) = (request.id, request.public_key) else {
                 continue;
             };
-            if request.request_approved.is_some() {
+            if request.request_approved == Some(true) || request.response_date.is_some() {
                 continue;
             }
             let encoded = B64::from_str(&public_key)
@@ -762,6 +786,9 @@ impl VaultService {
         progress: impl Fn(LoginStage) + Send + Sync,
     ) -> Result<LoginOutcome, String> {
         progress(LoginStage::Authenticating);
+        if self.pending_device_login.is_some() {
+            return self.submit_device_verification(request, &progress).await;
+        }
         let mut pending = self
             .pending_login
             .take()
@@ -811,6 +838,9 @@ impl VaultService {
     }
 
     pub async fn send_two_factor_email(&self) -> Result<(), String> {
+        if let Some(pending) = &self.pending_device_login {
+            return self.send_device_verification_email(pending).await;
+        }
         let pending = self
             .pending_login
             .as_ref()
@@ -895,6 +925,7 @@ impl VaultService {
         self.offline
             .store(false, std::sync::atomic::Ordering::Relaxed);
         self.pending_login = None;
+        self.pending_device_login = None;
         self.snapshot().await
     }
 
@@ -1249,9 +1280,56 @@ impl VaultService {
         Ok(item_details_from_view(view, include_secrets, passkeys))
     }
 
-    async fn decrypt_one(&self, id: &str) -> Result<CipherView, String> {
+    pub(crate) async fn requires_reprompt(&self, ids: &[&str]) -> bool {
+        let Some(session) = &self.session else {
+            return false;
+        };
+        let ids: std::collections::HashSet<_> = ids
+            .iter()
+            .filter_map(|id| id.parse::<bitwarden_vault::CipherId>().ok())
+            .collect();
+        session.capture.0.read().await.ciphers.iter().any(|cipher| {
+            cipher.reprompt != CipherRepromptType::None
+                && cipher.id.is_some_and(|id| ids.contains(&id))
+        })
+    }
+
+    pub(crate) async fn verify_item_password(&self, password: &str) -> Result<(), String> {
         let session = self.session.as_ref().ok_or_else(locked)?;
-        let cipher = session
+        let unlock = session
+            .capture
+            .0
+            .read()
+            .await
+            .password_unlock
+            .clone()
+            .ok_or(
+                "This account does not provide master password verification. Sync and try again.",
+            )?;
+        let store = session.client.0.internal.get_key_store();
+        let mut context = store.context();
+        let candidate = unlock
+            .unwrap_to_context(password, &mut context)
+            .map_err(|_| "Incorrect master password.")?;
+        #[allow(deprecated)]
+        let verified = context
+            .dangerous_get_symmetric_key(candidate)
+            .ok()
+            .zip(
+                context
+                    .dangerous_get_symmetric_key(SymmetricKeySlotId::User)
+                    .ok(),
+            )
+            .is_some_and(|(candidate, active)| candidate == active);
+        if !verified {
+            return Err("Incorrect master password.".into());
+        }
+        Ok(())
+    }
+
+    async fn captured_cipher(&self, id: &str) -> Result<Cipher, String> {
+        let session = self.session.as_ref().ok_or_else(locked)?;
+        session
             .capture
             .0
             .read()
@@ -1264,7 +1342,12 @@ impl VaultService {
                     .is_some_and(|cipher_id| cipher_id.to_string() == id)
             })
             .cloned()
-            .ok_or_else(|| "Vault item not found.".to_string())?;
+            .ok_or_else(|| "Vault item not found.".to_string())
+    }
+
+    async fn decrypt_one(&self, id: &str) -> Result<CipherView, String> {
+        let session = self.session.as_ref().ok_or_else(locked)?;
+        let cipher = self.captured_cipher(id).await?;
         let view = session
             .client
             .vault()
@@ -1272,8 +1355,8 @@ impl VaultService {
             .decrypt(cipher)
             .await
             .map_err(|_| "The SDK could not decrypt this item.".to_string())?;
-        if view.reprompt != CipherRepromptType::None {
-            return Err("This item requires a master-password reprompt, which this reader does not support yet.".into());
+        if view.reprompt != CipherRepromptType::None && !self.reprompt_items.contains(id) {
+            return Err("Confirm the master password to access this item.".into());
         }
         Ok(view)
     }
@@ -1291,6 +1374,8 @@ impl VaultService {
     pub async fn copy_field(&self, id: &str, field: &str) -> Result<(), String> {
         let text = if field == "password" {
             self.reveal_password(id).await?
+        } else if field == "totp" {
+            Zeroizing::new(self.totp_code(id).await?.code)
         } else {
             let view = self.decrypt_one(id).await?;
             if field == "cardNumber" && !view.view_password {
@@ -1318,7 +1403,9 @@ impl VaultService {
         *self.cache_warning.lock().unwrap() = None;
         self.session = None;
         self.pending_login = None;
+        self.pending_device_login = None;
         self.auth_requests.clear();
+        self.reprompt_items.clear();
         self.clear_cached_reauth();
         if let Some(clipboard) = self.clipboard.get() {
             clipboard.clear();
@@ -1335,7 +1422,11 @@ impl VaultService {
         }) || self
             .pending_login
             .as_ref()
-            .is_some_and(|pending| pending.created_at.elapsed() >= DEFAULT_AUTO_LOCK_AFTER);
+            .is_some_and(|pending| pending.created_at.elapsed() >= DEFAULT_AUTO_LOCK_AFTER)
+            || self
+                .pending_device_login
+                .as_ref()
+                .is_some_and(|pending| Instant::now() >= pending.expires);
         if expired {
             self.lock();
         }
@@ -1450,6 +1541,18 @@ fn item_details_from_view(
     include_secrets: bool,
     passkeys: Vec<PasskeyDetails>,
 ) -> ItemDetails {
+    let attachments = view
+        .attachments
+        .iter()
+        .flatten()
+        .filter_map(|attachment| {
+            Some(AttachmentDetails {
+                id: attachment.id.clone()?,
+                name: attachment.file_name.clone()?,
+                size: attachment.size_name.clone(),
+            })
+        })
+        .collect();
     let login = view.login.as_ref();
     let card = view.card.as_ref();
     let identity = view.identity.as_ref();
@@ -1496,6 +1599,7 @@ fn item_details_from_view(
         has_password: login.and_then(|login| login.password.as_ref()).is_some(),
         has_totp: login.and_then(|login| login.totp.as_ref()).is_some(),
         passkeys,
+        attachments,
         has_card_number: card
             .and_then(|card| card.number.as_ref())
             .is_some_and(|number| !number.is_empty()),
@@ -1862,6 +1966,90 @@ impl crate::ssh_agent::VaultKeys for VaultService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn item_password_confirmation_authorizes_only_the_requested_operation() {
+        use bitwarden_crypto::{Kdf, MasterKey};
+        use std::num::NonZeroU32;
+
+        let email = "fixture@example.invalid";
+        let password = "synthetic vault password";
+        let kdf = Kdf::PBKDF2 {
+            iterations: NonZeroU32::new(5_000).unwrap(),
+        };
+        let (user_key, wrapped) = MasterKey::derive(password, email, &kdf)
+            .unwrap()
+            .make_user_key()
+            .unwrap();
+        let client = PasswordManagerClient::new(None);
+        client
+            .0
+            .internal
+            .init_user_id(bitwarden_core::UserId::new(uuid::Uuid::new_v4()))
+            .await
+            .unwrap();
+        #[allow(deprecated)]
+        client
+            .0
+            .internal
+            .get_key_store()
+            .context_mut()
+            .set_symmetric_key(SymmetricKeySlotId::User, user_key.0)
+            .unwrap();
+        let mut view = writes::new_login();
+        let item_id = uuid::Uuid::new_v4().to_string();
+        view.id = Some(item_id.parse().unwrap());
+        view.name = "Protected fixture".into();
+        view.reprompt = CipherRepromptType::Password;
+        let cipher = client.vault().ciphers().encrypt(view).await.unwrap().cipher;
+        let mut service = VaultService {
+            session: Some(Session {
+                email: email.into(),
+                sync: Arc::new(client.sync()),
+                client,
+                capture: Arc::new(CipherCapture(RwLock::new(CapturedVault {
+                    ciphers: vec![cipher],
+                    password_unlock: Some(MasterPasswordUnlockData {
+                        kdf,
+                        salt: email.into(),
+                        master_key_wrapped_user_key: wrapped,
+                    }),
+                    ..Default::default()
+                }))),
+                last_activity: StdMutex::new(Instant::now()),
+                icon_base_url: String::new(),
+            }),
+            ..Default::default()
+        };
+        let details = || crate::Request::Details(item_id.clone());
+        let confirm = |password: &str| crate::Request::ConfirmItem {
+            operation: Box::new(details()),
+            password: Zeroizing::new(password.into()),
+        };
+        assert!(matches!(
+            crate::execute(&mut service, details()).await.unwrap(),
+            crate::Reply::RepromptRequired { message: None, .. }
+        ));
+        assert!(matches!(
+            crate::execute(&mut service, confirm("wrong fixture password"))
+                .await
+                .unwrap(),
+            crate::Reply::RepromptRequired {
+                message: Some(_),
+                ..
+            }
+        ));
+        assert!(service.decrypt_one(&item_id).await.is_err());
+        assert!(matches!(
+            crate::execute(&mut service, confirm(password))
+                .await
+                .unwrap(),
+            crate::Reply::Details(_)
+        ));
+        assert!(service.reprompt_items.is_empty());
+        assert!(service.decrypt_one(&item_id).await.is_err());
+    }
+
     #[tokio::test]
     async fn background_completion_does_not_keep_an_inactive_vault_unlocked() {
         let client = PasswordManagerClient::new(None);

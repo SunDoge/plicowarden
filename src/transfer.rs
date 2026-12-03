@@ -9,6 +9,7 @@ use zeroize::Zeroizing;
 pub struct TransferForm {
     pub format: String,
     pub import: bool,
+    pub import_format: String,
     pub export_password: TextBuffer,
     pub confirmation: TextBuffer,
     pub import_password: TextBuffer,
@@ -21,6 +22,7 @@ impl Default for TransferForm {
         Self {
             format: "encrypted".into(),
             import: false,
+            import_format: "backup".into(),
             export_password: TextBuffer::secret(),
             confirmation: TextBuffer::secret(),
             import_password: TextBuffer::secret(),
@@ -59,6 +61,17 @@ pub enum TransferIntent {
         password: Zeroizing<String>,
         key_file: Option<std::path::PathBuf>,
     },
+    ImportBackup {
+        password: Zeroizing<String>,
+    },
+    DownloadAttachment {
+        id: String,
+        attachment: String,
+        filename: String,
+    },
+    UploadAttachment {
+        id: String,
+    },
 }
 impl TransferIntent {
     /// Host-only file selection. No UI state is captured by the dialog worker.
@@ -87,10 +100,52 @@ impl TransferIntent {
                     key_file,
                 })
             }
+            Self::ImportBackup { password } => {
+                let path = rfd::FileDialog::new()
+                    .set_title("Restore Bitwarden backup")
+                    .add_filter("Bitwarden JSON backup", &["json"])
+                    .pick_file()?;
+                Some(Request::ImportBackup { path, password })
+            }
+            Self::DownloadAttachment {
+                id,
+                attachment,
+                filename,
+            } => {
+                let suggested = filename
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .filter(|segment| !segment.is_empty() && !matches!(*segment, "." | ".."))
+                    .unwrap_or("attachment");
+                let path = rfd::FileDialog::new()
+                    .set_title("Save attachment")
+                    .set_file_name(suggested)
+                    .save_file()?;
+                Some(Request::DownloadAttachment {
+                    id,
+                    attachment,
+                    path,
+                })
+            }
+            Self::UploadAttachment { id } => {
+                let path = rfd::FileDialog::new()
+                    .set_title("Choose an attachment")
+                    .pick_file()?;
+                Some(Request::UploadAttachment { id, path })
+            }
         }
     }
 }
 impl Warden {
+    pub(crate) fn begin_attachment_transfer(&mut self, intent: TransferIntent) {
+        if self.authenticated && !self.busy && !self.transfer_dialog {
+            self.transfer_dialog = true;
+            self.error.clear();
+            self.notice.clear();
+            self.commands.push(HostCommand::Transfer(intent));
+        }
+    }
+
     pub fn begin_export(&mut self) {
         if !self.authenticated || self.busy || self.transfer_dialog || !self.transfer.export_ready()
         {
@@ -113,7 +168,12 @@ impl Warden {
             }));
     }
     pub fn begin_import(&mut self) {
-        if !self.authenticated || self.busy || self.transfer_dialog || !self.transfer.import_ack {
+        if !self.authenticated
+            || self.busy
+            || self.transfer_dialog
+            || !self.transfer.import_ack
+            || (self.transfer.import_format == "backup" && self.transfer.import_password.is_empty())
+        {
             return;
         }
         let password = self.transfer.import_password.take();
@@ -122,11 +182,12 @@ impl Warden {
         self.transfer_dialog = true;
         self.error.clear();
         self.notice.clear();
-        self.commands
-            .push(HostCommand::Transfer(TransferIntent::ImportKdbx {
-                password,
-                key_file,
-            }));
+        let intent = if self.transfer.import_format == "backup" {
+            TransferIntent::ImportBackup { password }
+        } else {
+            TransferIntent::ImportKdbx { password, key_file }
+        };
+        self.commands.push(HostCommand::Transfer(intent));
     }
     #[component]
     #[rustfmt::skip]
@@ -191,18 +252,35 @@ impl Warden {
                     self.begin_export();
                 }
             } else {
-                text(ui, "Import KeePass database").font_size(18).weight(650);
-                text(ui, "Choose a .kdbx file up to 10 MiB. Imported items are added to your personal vault; importing twice creates duplicates.")
+                text(ui, "Import into personal vault").font_size(18).weight(650);
+                text(ui, "Choose a file up to 10 MiB. Importing the same file twice creates duplicates.")
                     .font_size(13).color(MUTED).width_percent(100.);
-                text(ui, "Database password").font_size(13).weight(600);
-                text_input(ui, "Database password", &self.transfer.import_password)
+                let options = [
+                    ("backup".into(), "Bitwarden password-protected JSON".into()),
+                    ("kdbx".into(), "KeePass database".into()),
+                ];
+                column(ui).width_percent(100.).disabled(disabled) + |ui| {
+                    let format = self.transfer.import_format.clone();
+                    crate::forms::picker(ui, "Import format", &mut self.transfer.import_format,
+                        self.popups.entry("import-format".into()).or_default(), &options);
+                    if self.transfer.import_format != format {
+                        self.transfer.import_password.clear();
+                    }
+                };
+                let backup = self.transfer.import_format == "backup";
+                let password_label = if backup { "Backup password" } else { "Database password" };
+                text(ui, password_label).font_size(13).weight(600);
+                text_input(ui, password_label, &self.transfer.import_password)
                     .width_percent(100.).disabled(disabled);
-                text(ui, "Key file path (optional)").font_size(13).weight(600);
-                text_input_string(ui, "Key file path", &mut self.transfer.key_file)
-                    .width_percent(100.).disabled(disabled);
+                if !backup {
+                    text(ui, "Key file path (optional)").font_size(13).weight(600);
+                    text_input_string(ui, "Key file path", &mut self.transfer.key_file)
+                        .width_percent(100.).disabled(disabled);
+                }
                 checkbox(ui, "Import into my personal vault", &mut self.transfer.import_ack).disabled(disabled);
-                if button(ui).text("Choose database and import").icon(crate::icons::get("plus")).primary()
-                    .radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.import_ack)
+                if button(ui).text("Choose file and import").icon(crate::icons::get("plus")).primary()
+                    .radius(RADIUS).elevation(Elevation::CONTROL)
+                    .disabled(disabled || !self.transfer.import_ack || (backup && self.transfer.import_password.is_empty()))
                     .clicked()
                 {
                     self.begin_import();

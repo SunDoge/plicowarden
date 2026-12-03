@@ -11,6 +11,7 @@ mod icons;
 pub mod login_progress;
 mod lucide_icons;
 pub mod model;
+mod reprompt;
 pub mod security;
 pub mod transfer;
 mod ui;
@@ -82,6 +83,9 @@ impl plico_dev::App for Warden {
                     self.lock();
                     return true;
                 }
+                "u" | "U" if self.copy_selected_login_field("username") => return true,
+                "p" | "P" if self.copy_selected_login_field("password") => return true,
+                "t" | "T" if self.copy_selected_login_field("totp") => return true,
                 _ => {}
             }
         }
@@ -425,6 +429,7 @@ impl PreviewConfig {
 // Synthetic UI fixture only; never constructed by the real account host.
 fn synthetic_folder_details() -> plicowarden_sdk::service::ItemDetails {
     plicowarden_sdk::service::ItemDetails {
+        attachments: vec![],
         id: "github".into(),
         name: "GitHub".into(),
         kind: "login",

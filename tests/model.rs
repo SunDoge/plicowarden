@@ -18,6 +18,7 @@ fn edit_patches_preserve_untouched_and_missing_fields_and_revisions() {
         revision: "revision-1".into(),
         fields,
         favorite: true,
+        reprompt: false,
         folder_id: None,
         custom_fields: Vec::new(),
     });

@@ -33,6 +33,11 @@ development releases. Public downloads still need a Developer ID certificate
 and Apple notarization. Windows packages are currently unsigned and can trigger
 SmartScreen until a signing certificate is configured.
 
+On Windows, launching the desktop executable opens the app directly. Commands
+with arguments can write to the console that launched them. Use
+`start /wait "" plicowarden.exe --help` from an interactive Command Prompt
+when the prompt should wait for the command to finish.
+
 The release workflow keeps the portable archives alongside the `.deb`,
 AppImage and native platform installers. Run an AppImage after making it
 executable with `chmod +x Plicowarden*.AppImage`. RPM is intentionally outside

@@ -14,15 +14,16 @@ authorized live sandbox check is recorded in `experiments/live-vault-validation.
 | Command palette | Header trigger (search icon on narrow windows) opens six global commands and up to eight matching vault items; choosing an item selects it and closes the palette | Recipe and focus tests |
 | Search and filters | Active-account in-memory SQLite FTS5 for names/usernames/URIs/notes/text fields, plus type/favorites/folder/archive/trash/TOTP/passkey filters | Multi-term/CJK/literal matching and stale response tests; live cached-note search checked; advanced Lunr syntax pending |
 | Login | Saved-account local master-password unlock, account switching/add/remove, Email → password, a persistent target-server identity through password/2FA/progress/error states, US/EU/self-hosted endpoints, supported 2FA, cancel, retry, animated busy indicator and worker-driven authentication/sync/unlock stages | Synthetic replies/configuration and desktop/compact login captures; authorized Edgewarden account login via SDK and UI host, authenticator challenge/invalid-code/valid-code paths checked |
-| Sign-in approval | Receives authenticated SignalR wakeups while unlocked, with reconnect/catch-up and 30-second polling fallback; shows account, server, device, IP/location/time and a selectable fingerprint phrase; approval wraps the user key through the official SDK and deny/close never releases it | Official Server request/device validation and local Triwarden flow reviewed; SignalR framing plus SDK/UI/recipe tests use synthetic requests; live two-device roundtrip pending |
+| Device sign-in and approval | Starts a request from the password step, displays the fingerprint phrase and polls until approval, denial or expiry. The approving vault receives authenticated SignalR wakeups while unlocked, with reconnect/catch-up and 30-second polling fallback; shows account, server, device, IP/location/time and a selectable fingerprint phrase; approval wraps the user key through the official SDK and deny/close never releases it | Two SDK workers against a local protocol fixture matched fingerprints, approved and decrypted the vault after authenticator verification, and rejected a separate request. A compact UI test covers cancellation. Official desktop/mobile interoperability remains unverified. |
 | Item operations | Personal login/card/identity/note/SSH create/edit, revision patches, favorites, clone, archive, trash, restore/purge | SDK guards/synthetic forms; authorized live personal login/card/identity/SSH CRUD checked; note delete required cleanup after transport failure (see live validation); organization items remain read-only |
 | Bulk actions | Multi-select/select all, favorite/unfavorite, archive/unarchive, trash, restore/purge, move to/from personal folders; destructive confirmation; per-item failures | SDK locked/ownership guards and UI command tests; no real server mutation |
 | Folders | Create/rename/delete, single/bulk move, folder/no-folder filtering | Authorized live create/rename/delete and single-item move in/out; bulk/filter tests remain synthetic |
-| Secrets | Explicit reveal/copy, password history, TOTP generation/expiry | Synthetic tests and worker boundaries |
+| Secrets | Explicit reveal/copy, password history, TOTP generation/expiry, quick copy of username/password/TOTP from the selected login, and operation-specific master password confirmation for protected items | Synthetic SDK and UI tests |
 | Vault passkeys | SDK `has_fido2` presence, sidebar filtering, list indicator and decrypted RP/account/creation metadata in item details; credential IDs and private key material stay behind the service boundary | Synthetic UI metadata test; prior live storage roundtrip; registration, assertion and autofill remain out of scope |
 | Site icons | SDK icon URLs retained; host downloads images asynchronously from the configured icon service, with first-letter fallback | Public Edgewarden icon endpoint checked; bounded worker/cache and dimension guards; no vault tokens attached |
-| Export | Personal non-trashed items/folders, official JSON or password-protected JSON; item count checked before writing; no overwrite; Unix file mode 0600 | File privacy/guard tests; no real-account export/restore roundtrip |
-| Import | Official SDK KDBX parser/encryption/upload, optional key file path, personal destination, 10 MiB bound, refresh after upload | Locked/size guards and form tests; no real-account import |
+| Export | Personal non-trashed items/folders, official JSON or password-protected JSON; item count checked before writing; no overwrite; Unix file mode 0600 | Bitwarden CLI restored a Plicowarden encrypted export using a disposable local Edgewarden account |
+| Import | KDBX with optional key file and Bitwarden password-protected JSON; restores to the personal vault and refreshes after upload | Synthetic cross-account encryption test and local restoration of Bitwarden CLI encrypted JSON |
+| Attachments | Download; upload and delete on editable personal items; worker-side encryption and decryption, with a 64 MiB file limit | Local Edgewarden upload, byte-for-byte download and deletion; direct and Azure upload request tests; deployed server verification pending |
 | Generator | Password, passphrase, username, copy and in-memory history | OS randomness and native-input tests |
 | SSH agent | Unix signing approval, per-signature timeout/lock revocation, and an in-memory access history (last 200 outcomes with key name, fingerprint and peer PID) under Settings › SSH agent › History | Local synthetic agent tests; no real vault integration |
 | Tray / notifications | Native menu (open/lock/quit), close-to-tray with fallback, saved close/notification preferences, privacy-safe SSH and device sign-in approval notifications; authenticated SignalR wakeups with reconnect/catch-up and 30-second polling fallback | SignalR MessagePack framing, environment URL, isolated Linux X11/D-Bus smoke and host lock tests; live notification delivery, native macOS/Windows and packaged notification identity pending |
@@ -46,16 +47,16 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 | Area | Missing capability |
 | --- | --- |
 | Account/session | Simultaneously unlocked accounts, app PIN unlock, timeout action choice, richer session/logout semantics |
-| Authentication | SSO, initiating passkey/device login on this device, WebAuthn/Duo native flows, recovery, registration and password hint/change |
-| Vault types | Bank account, passport and driver's license UI/mutations; richer URI matching and master-password reprompt |
+| Authentication | SSO, initiating passkey login on this device, WebAuthn/Duo native flows, recovery, registration and password hint/change |
+| Vault types | Bank account, passport and driver's license UI/mutations; richer URI matching |
 | Vault actions | Remaining official context actions; persistent sort/view preferences |
 | Organizations | Vault/collection scope, shared folder membership and permissions, assignment, ownership transfer and org-specific policies |
-| Attachments | Upload/download/delete and file encryption, account storage/quota feedback |
-| Import formats | Bitwarden JSON/encrypted JSON/CSV, browser/other manager parsers, destination/review/duplicate controls |
+| Attachments | Account storage/quota feedback, attachment backup and restoration |
+| Import formats | Unencrypted and account-restricted Bitwarden JSON, CSV, browser/other manager parsers, destination/review/duplicate controls |
 | Export formats | CSV, organization exports, authenticated export re-prompt and tested restoration compatibility |
 | Send | Text/file Send create/edit/delete, expiration/access count, password and share links |
 | Autofill | Browser/native messaging, system credential provider/passkeys and desktop autotype |
-| OS integration | Launch-at-login, screen-lock/session events, deep links and app shortcuts |
+| OS integration | Launch-at-login, deep links and app shortcuts |
 | Settings | Remaining security/account/app preferences, language/theme, favicon/privacy preferences |
 | Packaging | Signed/notarized macOS bundle, Windows/Linux packaging, updater and application menus |
 | Verification | Broader real-account sandbox coverage (imports/exports, attachments, organizations), native macOS visual/input/window tests, accessibility/platform review |

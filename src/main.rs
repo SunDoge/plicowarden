@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use plicowarden::{PreviewConfig, Warden, host::Host};
 use snafu::{ResultExt, Snafu};
 use std::path::PathBuf;
@@ -28,7 +30,16 @@ enum Error {
     Desktop { source: plico_desktop::DesktopError },
 }
 fn main() -> Result<(), Error> {
-    if std::env::var_os("PLICOWARDEN_AUTH_TRACE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+    let auth_trace =
+        std::env::var_os("PLICOWARDEN_AUTH_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"));
+    #[cfg(windows)]
+    if auth_trace || std::env::args_os().nth(1).is_some() {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: Attaches only to an existing parent console. Invocations from
+        // Explorer and processes with redirected handles need no new console.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+    if auth_trace {
         // Deliberately exclude SDK request tracing, which can log auth bodies.
         let _ = tracing_subscriber::fmt()
             .with_env_filter("off,plicowarden_sdk::service::diagnostics=info")

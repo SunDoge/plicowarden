@@ -339,7 +339,19 @@ impl Warden {
                     ) {
                         self.edit_login_server();
                     }
-                    if self.factors.is_empty() {
+                    if let Some(phrase) = &self.device_login_phrase {
+                        if phrase.is_empty() {
+                            text(ui, "Sending sign-in request…").width_percent(100.);
+                        } else {
+                            text(ui, "Check the fingerprint phrase on your other device, then approve the request there.")
+                                .width_percent(100.).color(MUTED);
+                            text(ui, "Fingerprint phrase").weight(600);
+                            column(ui).width_percent(100.).selectable(true) + |ui| {
+                                text(ui, phrase).width_percent(100.).font_size(16);
+                            };
+                            text(ui, "Waiting for approval…").width_percent(100.).color(MUTED);
+                        }
+                    } else if self.factors.is_empty() {
                         if locked && !self.login_password_step {
                             if button(ui).text("Sign in").primary().width_percent(100.).clicked() {
                                 self.back_to_email();
@@ -407,6 +419,11 @@ impl Warden {
                                 .disabled(self.busy || self.password.is_empty()).clicked()
                             {
                                 self.login();
+                            }
+                            if button(ui).text("Log in with another device").ghost().width_percent(100.)
+                                .disabled(self.busy).clicked()
+                            {
+                                self.login_with_device();
                             }
                             if plicowarden_sdk::biometric::SUPPORTED
                                 && self.selected_cached_account().is_some_and(|account| account.biometric_unlock)
@@ -682,6 +699,8 @@ impl Warden {
                     picker(ui, "Folder", &mut draft.folder, self.popups.entry("folder".into()).or_default(),
                         &folders);
                 };
+                checkbox(ui, "Require master password to open or change this item", &mut draft.reprompt)
+                    .disabled(self.busy);
             };
             surface(ui).padding(18.).gap(12.) + |ui| {
                 text(ui, "Fields").font_size(13).weight(650);
@@ -896,11 +915,20 @@ impl Warden {
     #[rustfmt::skip]
     pub fn confirm_ui(&mut self, ui: &mut UiContext) {
         let (id, action) = self.confirm_action.clone().unwrap_or_default();
+        let attachment = self.attachment_delete.clone();
         let mut state = std::mem::take(&mut self.confirm_modal);
-        if self.confirm_action.is_none() {
+        if self.confirm_action.is_none() && attachment.is_none() {
             state.close();
         }
+        let attachment_message = attachment.as_ref().map(|(_, _, name)| {
+            format!("Remove {name} from this item? This cannot be undone.")
+        });
         let (title, message, label) = match action.as_str() {
+            _ if attachment.is_some() => (
+                "Delete attachment?",
+                attachment_message.as_deref().unwrap_or_default(),
+                "Delete attachment permanently",
+            ),
             "purge" => (
                 "Delete permanently?",
                 "This removes the encrypted item from your server. This cannot be undone.",
@@ -925,9 +953,11 @@ impl Warden {
                 if button(ui).icon(crate::icons::get("close")).text("Cancel").ghost().clicked() {
                     ui.close_modal();
                 }
-                if button(ui).icon(crate::icons::get("trash")).text(label).primary().clicked() {
+                if button(ui).icon(crate::icons::get("trash")).text(label).primary().disabled(self.busy).clicked() {
                     ui.close_modal();
-                    if action == "deleteFolder" {
+                    if let Some((id, attachment, _)) = &attachment {
+                        self.request(Request::DeleteAttachment { id: id.clone(), attachment: attachment.clone() });
+                    } else if action == "deleteFolder" {
                         self.request(Request::Folder {
                             id: Some(id.clone()),
                             name: String::new(),
@@ -939,6 +969,9 @@ impl Warden {
                 }
             };
         });
+        if !state.is_open() {
+            self.attachment_delete = None;
+        }
         self.confirm_modal = state;
     }
 }

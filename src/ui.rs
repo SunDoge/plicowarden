@@ -10,6 +10,9 @@ use plicowarden_sdk::{
 };
 
 pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
+const VAULT_EDGE_INSET: f32 = 8.;
+const VAULT_ROW_FONT: u16 = 14;
+const VAULT_SECONDARY_FONT: u16 = 12;
 
 pub const INK: Color = Color::Foreground;
 pub const MUTED: Color = Color::Muted;
@@ -99,6 +102,32 @@ pub fn toolbar_tool(ui: &mut UiContext, name: &str, label: &str, disabled: bool)
             glyph(ui, name, 16., ICON);
         }).response.clicked()
     }).inner
+}
+/// Compact list-header icon toggle. Keeps the search input unclipped at the
+/// 300 px compact list width and surfaces active sort/bulk state clearly.
+#[component]
+#[rustfmt::skip]
+fn list_tool(ui: &mut UiContext, name: &str, label: &str, active: bool, disabled: bool) -> bool {
+    tooltip(ui, label).children(|ui| {
+        (button_base(ui, label).width(28.).min_width(28.).max_width(28.).height(28.).min_height(28.).max_height(28.)
+            .shrink(0.).padding(6.).radius(RADIUS).corner_smoothing(1.)
+            .background(if active { Color::ControlPressed } else { Color::Panel })
+            .background_alpha(if active { 1. } else { 0. })
+            .hover_background(if active { Color::ControlPressed } else { Color::ControlHover })
+            .disabled(disabled) + |ui|
+        {
+            glyph(ui, name, 15., if active { INK } else { ICON });
+        }).response.clicked()
+    }).inner
+}
+fn display_filter_label(filter: &str) -> String {
+    filter
+        .strip_prefix("path:")
+        .unwrap_or(filter)
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" › ")
 }
 #[component]
 #[rustfmt::skip]
@@ -205,9 +234,10 @@ fn nav(
         .transition(160) + |ui|
     {
         glyph(ui, name, 16., ICON);
-        text(ui, label).grow(1.).font_size(13).weight(if selected { 650 } else { 500 });
+        text(ui, label).width(0.).grow(1.).min_width(0.).ellipsis(true)
+            .font_size(VAULT_ROW_FONT).weight(if selected { 650 } else { 500 });
         if let Some(count) = count {
-            text!(ui, "{count}").font_size(12).color(MUTED);
+            text!(ui, "{count}").font_size(VAULT_SECONDARY_FONT).color(MUTED);
         }
     }).response.clicked()
 }
@@ -233,7 +263,7 @@ fn sidebar_section(ui: &mut UiContext, label: &str, open: bool) -> bool {
         .gap(6.).radius(RADIUS).justify(Justify::Start).border(0., EDGE)
         .hover_background(Color::ControlHover) + |ui| {
         glyph(ui, if open { "chevron-down" } else { "chevron" }, 10., MUTED);
-        text(ui, label).font_size(11).weight(650).color(MUTED);
+        text(ui, label).font_size(VAULT_SECONDARY_FONT).weight(650).color(MUTED);
     }).response.clicked()
 }
 fn sidebar_rows_height(rows: usize) -> f32 {
@@ -386,9 +416,10 @@ fn folder_row(ui: &mut UiContext, row: &FolderRow, selected: bool, disabled: boo
                 glyph(ui, "folder", 14., MUTED);
             }
         };
-        text(ui, &row.name).grow(1.).font_size(13).width(0.).min_width(0.).ellipsis(true);
+        text(ui, &row.name).grow(1.).font_size(VAULT_ROW_FONT)
+            .weight(if selected { 650 } else { 500 }).width(0.).min_width(0.).ellipsis(true);
         if row.count > 0 {
-            text!(ui, "{}", row.count).font_size(12).color(MUTED);
+            text!(ui, "{}", row.count).font_size(VAULT_SECONDARY_FONT).color(MUTED);
         }
     }).response.clicked()
 }
@@ -539,7 +570,7 @@ impl Warden {
             } else {
                 40.
             };
-            column(ui).width_percent(100.).height_percent(100.).padding(8).gap(8) + |ui| {
+            column(ui).width_percent(100.).height_percent(100.).padding(VAULT_EDGE_INSET).gap(8) + |ui| {
                 row(ui).position(plico::Position::Relative).width_percent(100.).height(header_height)
                     .shrink(0.).padding_x(4).align(Align::Center).gap(12) + |ui|
                 {
@@ -694,6 +725,7 @@ impl Warden {
                 self.settings_open = false;
             }
             self.biometric_confirmation(ui);
+            self.item_confirmation_ui(ui);
             let mut palette_state = std::mem::take(&mut self.palette_modal);
             self.palette_ui(ui, &mut palette_state);
             self.palette_modal = palette_state;
@@ -753,7 +785,7 @@ impl Warden {
                 if !hide_list {
                     let width = if single { (viewport_width - 16.).max(1.) }
                         else if narrow { 300. } else { list_width };
-                    self.item_list(ui, visible, width);
+                    self.item_list(ui, visible, width, hide_detail);
                 }
                 if hide_detail {
                     column(ui).width(0.).grow(1.).end();
@@ -768,46 +800,16 @@ impl Warden {
                             self.editor_ui(ui);
                         } else if self.router.show(Page::Generator) {
                             self.generator_ui(ui);
-                        } else if visible.is_empty() {
+                        } else if self.items.is_empty() {
                             column(ui).width_percent(100.).height_percent(100.)
                                 .align(Align::Center).justify(Justify::Center)
-                                .padding_bottom(60.) + |ui| {
-                            surface(ui).padding(32).gap(12) + |ui| {
-                                let empty_vault = self.items.is_empty();
-                                text(ui, if empty_vault { "Your vault is empty" } else { "No matching items" })
-                                    .font_size(20).weight(650);
-                                text(ui, if empty_vault {
-                                    "Create your first item. It is encrypted before it leaves this device."
-                                } else if self.authenticated {
-                                    "Create an item, or change your search and filters."
-                                } else {
-                                    "Try a name, username or website."
-                                }).color(MUTED).width_percent(100.);
-                                if empty_vault && self.authenticated {
-                                    if button(ui).icon(crate::icons::get("plus")).text("Add item")
-                                        .primary().disabled(self.busy).clicked()
-                                    {
-                                        self.editor = Some(crate::model::Editor::new());
-                                    }
-                                } else {
-                                    row(ui).gap(10.).wrap(true) + |ui| {
-                                        if !self.query.is_empty()
-                                            && button(ui).text("Clear search").ghost().clicked()
-                                        {
-                                            self.clear_search();
-                                            ui.request_rebuild();
-                                        }
-                                        if self.filter != "All Items"
-                                            && button(ui).text("Show all items").ghost().clicked()
-                                        {
-                                            self.set_filter("All Items");
-                                        }
-                                    };
-                                }
+                                .padding_x(16.).padding_bottom(60.) + |ui| {
+                                surface(ui).width_percent(100.).max_width(460.).padding(28.).gap(12.) + |ui| {
+                                    self.empty_vault(ui);
+                                };
                             };
-                            };
-                        } else if let Some(item) = self.items.iter()
-                            .find(|i| i.id == presented_id).cloned()
+                        } else if !visible.is_empty()
+                            && let Some(item) = self.items.iter().find(|i| i.id == presented_id).cloned()
                         {
                             column(ui).key(detail_key).width_percent(100.).gap(12)
                                 .opacity(0.94 + 0.06 * detail_progress)
@@ -903,8 +905,7 @@ impl Warden {
     #[component]
     #[rustfmt::skip]
     fn vault_footer(&mut self, ui: &mut UiContext) {
-        let [width, height] = ui.viewport_size();
-        row(ui).absolute((width - 118.).max(8.), (height - 46.).max(8.))
+        row(ui).position(plico::Position::Absolute).inset_right(VAULT_EDGE_INSET).inset_bottom(14.)
             .height(32.).padding_x(4.).gap(4.).radius(RADIUS).corner_smoothing(1.)
             .background(Color::Panel).border(1., Color::Literal(0xe2deea))
             .shadow(BoxShadow {
@@ -944,7 +945,7 @@ impl Warden {
     #[rustfmt::skip]
     fn sync_progress_float(&mut self, ui: &mut UiContext) {
         let mut close = false;
-        column(ui).position(plico::Position::Absolute).inset_right(20.).inset_bottom(54.)
+        column(ui).position(plico::Position::Absolute).inset_right(VAULT_EDGE_INSET).inset_bottom(54.)
             .width(330.).max_height(260.).scroll_y(true).padding(14.).gap(8.)
             .radius(RADIUS).corner_smoothing(1.).background(Color::Panel)
             .elevation(Elevation::OVERLAY) + |ui| {
@@ -1088,7 +1089,7 @@ impl Warden {
                         .hover_background(Color::ControlHover)
                         .disabled(!self.authenticated || self.busy || self.editor.is_some()) + |ui| {
                         glyph(ui, "folder", 14., MUTED);
-                        text(ui, "Manage folders").font_size(13).color(MUTED).grow(1.);
+                        text(ui, "Manage folders").font_size(VAULT_ROW_FONT).color(MUTED).grow(1.);
                     }).response.clicked()
                     {
                         self.folders_modal.open();
@@ -1154,48 +1155,124 @@ impl Warden {
     }
     #[component]
     #[rustfmt::skip]
-    fn item_list(&mut self, ui: &mut UiContext, visible: &[Item], width: f32) {
+    fn empty_vault(&mut self, ui: &mut UiContext) {
+        text(ui, "Your vault is empty").font_size(16).weight(650);
+        if self.authenticated {
+            text(ui, "Create your first item. It is encrypted before it leaves this device.")
+                .font_size(12).color(MUTED).width_percent(100.);
+            if button(ui).icon(crate::icons::get("plus")).text("Add item")
+                .primary().disabled(self.busy).clicked()
+            {
+                self.editor = Some(crate::model::Editor::new());
+                ui.request_rebuild();
+            }
+        }
+    }
+    #[component]
+    #[rustfmt::skip]
+    fn empty_item_list(&mut self, ui: &mut UiContext, has_query: bool, has_filter: bool) {
+        let heading = if has_query || !has_filter {
+            "No matching items".to_owned()
+        } else {
+            format!("No items in {}", display_filter_label(&self.filter))
+        };
+        text(ui, &heading).font_size(VAULT_ROW_FONT).weight(600).width_percent(100.);
+        row(ui).width_percent(100.).gap(8.).wrap(true) + |ui| {
+            if has_query && button(ui).text("Clear search").ghost().height(28.).clicked() {
+                self.clear_search();
+                ui.request_rebuild();
+            }
+            if has_filter && button(ui).text("Show all items").ghost().height(28.).clicked() {
+                self.set_filter("All Items");
+                ui.request_rebuild();
+            }
+        };
+    }
+    #[component]
+    #[rustfmt::skip]
+    fn item_list(&mut self, ui: &mut UiContext, visible: &[Item], width: f32, hide_detail: bool) {
         column(ui).width(width).shrink(0.).height_percent(100.).radius(RADIUS).corner_smoothing(1.)
             .background(Color::Panel).elevation(Elevation::SUBTLE).clip(true) + |ui| {
-            row(ui).width_percent(100.).height(48.).shrink(0.).padding_x(8.).align(Align::Center).gap(6) + |ui| {
-                column(ui).width(0.).grow(1.) + |ui| {
-                    search_field(ui, "Search all vaults", "Search all vaults", &mut self.query);
+            row(ui).width_percent(100.).height(48.).shrink(0.).padding_x(8.).align(Align::Center).gap(4) + |ui| {
+                let placeholder = if width <= 300. {
+                    "Search vault"
+                } else {
+                    "Search all vaults"
                 };
-                if tool(ui, "check", "Bulk selection", self.busy || self.editor.is_some()) {
+                let mut search_cleared = false;
+                column(ui).width(0.).grow(1.).min_width(0.) + |ui| {
+                    let response = search_field(ui, "Search all vaults", placeholder, &mut self.query);
+                    if response.changed() && self.query.is_empty() {
+                        search_cleared = true;
+                    }
+                };
+                if search_cleared {
+                    self.clear_search();
+                    ui.request_rebuild();
+                }
+                if list_tool(ui, "check", "Bulk selection", self.bulk_mode, self.busy || self.editor.is_some()) {
                     self.bulk_mode = !self.bulk_mode;
                     self.bulk_selected.clear();
                 }
-                if tool(ui, "sort", "Reverse sort", false) {
+                if list_tool(ui, "sort", "Reverse sort", !self.ascending, false) {
                     self.ascending = !self.ascending;
                 }
-                if tool(ui, "sliders", if self.sort_by_type {
+                if list_tool(ui, "sliders", if self.sort_by_type {
                     "Sort by name"
                 } else {
                     "Sort by type"
-                }, false) {
+                }, self.sort_by_type, false) {
                     self.sort_by_type = !self.sort_by_type;
                 }
             };
-            if self.filter != "All Items" {
-                let label = self.filter.strip_prefix("path:").unwrap_or(&self.filter)
-                    .split('/').filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>().join(" › ");
+            let has_filter = self.filter != "All Items";
+            let has_query = !self.query.trim().is_empty();
+            let show_count = !visible.is_empty() && (has_filter || has_query);
+            if has_filter || show_count {
+                let label = display_filter_label(&self.filter);
                 row(ui).width_percent(100.).height(28.).shrink(0.).padding_x(10.)
-                    .align(Align::Center) + |ui| {
-                    if (button_base(ui, "Clear filter").height(22.).width(150.)
-                        .padding_x(8.).gap(6.).radius(RADIUS).border(1., Color::Border)
-                        .background(Color::Control).hover_background(Color::ControlHover)
-                        .justify(Justify::Start) + |ui| {
-                        text(ui, &label).font_size(11).weight(600)
-                            .width(0.).grow(1.).min_width(0.).ellipsis(true);
-                        glyph(ui, "close", 9., MUTED);
-                    }).response.clicked()
-                    {
-                        self.set_filter("All Items");
+                    .align(Align::Center).gap(6.) + |ui| {
+                    if has_filter {
+                        let chip_text_max = (width - 120.).max(72.);
+                        if (button_base(ui, "Clear filter").height(22.)
+                            .padding_x(8.).gap(6.).radius(RADIUS).border(1., Color::Border)
+                            .background(Color::Control).hover_background(Color::ControlHover)
+                            .justify(Justify::Start) + |ui| {
+                            text(ui, &label).font_size(11).weight(600)
+                                .max_width(chip_text_max).ellipsis(true);
+                            glyph(ui, "close", 9., MUTED);
+                        }).response.clicked()
+                        {
+                            self.set_filter("All Items");
+                            ui.request_rebuild();
+                        }
+                    }
+                    if show_count {
+                        let noun = match (has_query, visible.len()) {
+                            (true, 1) => "match",
+                            (true, _) => "matches",
+                            (false, 1) => "item",
+                            (false, _) => "items",
+                        };
+                        column(ui).width(0.).grow(1.).end();
+                        text(ui, format!("{} {noun}", visible.len())).font_size(11).color(MUTED).shrink(0.);
                     }
                 };
             }
-            self.item_rows(ui, visible);
+            if visible.is_empty() && self.editor.is_none() && self.router.show(Page::Vault) {
+                if !self.items.is_empty() || hide_detail {
+                    column(ui).width_percent(100.).height(0.).grow(1.)
+                        .scroll_y(true).padding_x(14.).padding_top(12.).padding_bottom(48.).gap(4.) + |ui| {
+                        if self.items.is_empty() {
+                            self.empty_vault(ui);
+                        } else {
+                            self.empty_item_list(ui, has_query, has_filter);
+                        }
+                    };
+                }
+            } else {
+                self.item_rows(ui, visible);
+            }
             };
     }
     #[component]
@@ -1220,7 +1297,7 @@ impl Warden {
                                 if group_start {
                                     row(ui).width_percent(100.).height(26.).shrink(0.).padding_x(8)
                                         .align(Align::Center) + |ui| {
-                                        text(ui, &group_label).font_size(11).weight(650).color(MUTED);
+                                        text(ui, &group_label).font_size(VAULT_SECONDARY_FONT).weight(650).color(MUTED);
                                     };
                                 }
                             let selected = self.selected == item.id;
@@ -1259,9 +1336,9 @@ impl Warden {
                                     {
                                         brand(ui, item, 38.);
                                         column(ui).width(0.).grow(1.).min_width(0.).gap(1) + |ui| {
-                                            text(ui, &item.name).weight(700).font_size(14)
+                                            text(ui, &item.name).weight(if selected { 650 } else { 550 }).font_size(VAULT_ROW_FONT)
                                                 .width_percent(100.).ellipsis(true);
-                                            text(ui, &item.user).font_size(12).color(MUTED)
+                                            text(ui, &item.user).font_size(VAULT_SECONDARY_FONT).color(MUTED)
                                                 .width_percent(100.).ellipsis(true);
                                         };
                                         if item.favorite || item.has_totp || item.has_passkey {
@@ -1278,6 +1355,23 @@ impl Warden {
                                             };
                                         }
                                     }).response.clicked();
+                                if selected && self.authenticated && !self.bulk_mode
+                                    && !item.deleted && item.kind == "login"
+                                {
+                                    row(ui).height(56.).align(Align::Center).gap(0.) + |ui| {
+                                        for (field, icon, label, available) in [
+                                            ("username", "person", "Copy selected username", !item.user.is_empty()),
+                                            ("password", "key", "Copy selected password", true),
+                                            ("totp", "clock", "Copy selected verification code", item.has_totp),
+                                        ] {
+                                            if available && ui.keyed(field, |ui| {
+                                                tool(ui, icon, label, self.busy || self.editor.is_some())
+                                            }) {
+                                                self.copy_selected_login_field(field);
+                                            }
+                                        }
+                                    };
+                                }
                             };
                             if clicked {
                                 self.select(&item.id);
@@ -1348,11 +1442,11 @@ impl Warden {
                         InputNavigation::Next => 1,
                         InputNavigation::PageUp => -5,
                         InputNavigation::PageDown => 5,
-                        InputNavigation::Cancel => 0,
+                        InputNavigation::Cancel | InputNavigation::EmptyBackspace => 0,
                     };
                     if matches!(navigation, InputNavigation::Cancel) {
                         cancel = true;
-                    } else {
+                    } else if step != 0 {
                         self.palette_index = (self.palette_index as i32 + step)
                             .clamp(0, len.saturating_sub(1) as i32) as usize;
                         // Keep the keyboard highlight visible in the scroll

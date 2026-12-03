@@ -58,6 +58,21 @@ cargo build --locked --example desktop_probe
 It requires Xvfb, xdotool, dbus-run-session and system Python D-Bus/GLib
 bindings. It does not substitute for native macOS or Windows testing.
 
+### Screen lock and suspend
+
+Plicowarden locks the vault when Plico reports that the screen is locked or
+the system is about to suspend, including while the window is hidden to the
+tray. An isolated Windows 11 build passed the `Win+L` check both with an
+open window and while hidden to the tray.
+
+In an isolated Linux X11/D-Bus session, both ScreenSaver `ActiveChanged(true)`
+and logind `PrepareForSleep(true)` locked the vault while the window was
+hidden. In each run, a synthetic key was loaded into Plicowarden's SSH agent
+and a real OpenSSH signing request was waiting for approval. The agent socket
+was removed, OpenSSH exited with failure and no signature was written. Opening
+the window from the tray showed the locked vault. The test emitted the D-Bus
+signals directly and used an opaque window for Xvfb.
+
 ## Unix SSH agent
 
 After connecting an account, enable the SSH agent in Settings and export the

@@ -96,6 +96,15 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
         .iter()
         .find(|node| node.label.as_deref() == Some("Sync"))
         .expect("footer sync button");
+    let lock = nodes
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Lock vault"))
+        .expect("footer lock button");
+    let right_gap = 950. - lock.bounds[2];
+    assert!(
+        (8. ..=15.).contains(&right_gap),
+        "footer is misaligned with the vault edge: {right_gap}px"
+    );
     let gap = sync.bounds[1] - close.bounds[3];
     assert!(
         (0. ..100.).contains(&gap),
@@ -149,6 +158,68 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
         click(&mut ui, tab);
         assert_eq!(dialog_bounds(&ui), expected, "settings moved on {tab}");
     }
+}
+
+#[test]
+fn protected_quick_copy_requires_confirmation_and_cancel_drops_the_operation() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request};
+
+    let mut app = Warden::default();
+    app.authenticated = true;
+    let id = app.selected.clone();
+    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    click(&mut ui, "Copy selected password");
+    let ticket = ui.view().0.pending.unwrap();
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Ok(Reply::RepromptRequired {
+                operation: Box::new(Request::CopyField {
+                    id: id.clone(),
+                    field: "password".into(),
+                }),
+                message: None,
+            }),
+        })
+    })
+    .unwrap();
+    assert!(
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|node| node.label.as_deref() == Some("Confirm master password"))
+    );
+    text(&mut ui, "Master password", "synthetic-reprompt");
+    click(&mut ui, "Confirm");
+    assert!(
+        matches!(ui.view().0.commands.last(), Some(HostCommand::Account { request, .. })
+        if matches!(request.as_ref(), Request::ConfirmItem { operation, password }
+            if matches!(operation.as_ref(), Request::CopyField { id: target, field }
+                if target == &id && field == "password")
+            && password.as_str() == "synthetic-reprompt"))
+    );
+    let ticket = ui.view().0.pending.unwrap();
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Ok(Reply::RepromptRequired {
+                operation: Box::new(Request::CopyField {
+                    id: id.clone(),
+                    field: "password".into(),
+                }),
+                message: Some("Incorrect master password.".into()),
+            }),
+        })
+    })
+    .unwrap();
+    assert!(
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some("Incorrect master password."))
+    );
+    click(&mut ui, "Cancel");
+    assert!(ui.view().0.pending.is_none());
 }
 
 #[test]
@@ -517,6 +588,64 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
     })
     .unwrap();
     assert!(ui.view().0.ssh_approvals.is_empty());
+}
+
+#[test]
+fn device_sign_in_shows_the_current_phrase_and_cancel_discards_it() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request};
+
+    let app = PreviewConfig {
+        screen: "login".into(),
+        ..Default::default()
+    }
+    .app();
+    let mut ui = Tester::new(NativeApp(app), 420, 680).unwrap();
+    text(&mut ui, "Email address", "person@example.invalid");
+    click(&mut ui, "Continue");
+    text(&mut ui, "Master password", "discarded-fixture");
+    click(&mut ui, "Log in with another device");
+    let ticket = ui.view().0.pending.unwrap();
+    assert!(ui.view().0.password.is_empty());
+    assert!(matches!(
+        ui.view().0.commands.last(),
+        Some(HostCommand::Account { request, .. })
+            if matches!(request.as_ref(), Request::LoginWithDevice(config)
+                if config.email == "person@example.invalid")
+    ));
+    let phrase = "paperweight-rinsing-pavilion-uncooked-unicycle";
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Ok(Reply::DeviceLoginFingerprint(phrase.into())),
+        })
+    })
+    .unwrap();
+    assert!(
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(phrase))
+    );
+    assert!(ui.view().0.busy);
+    click(&mut ui, "Cancel sign-in");
+    ui.update_view(|view| {
+        view.0.apply(Event {
+            ticket,
+            result: Ok(Reply::DeviceLoginFingerprint(phrase.into())),
+        })
+    })
+    .unwrap();
+    assert!(!ui.view().0.authenticated);
+    assert!(!ui.view().0.busy);
+    assert!(matches!(
+        ui.view().0.commands.as_slice(),
+        [HostCommand::Disconnect]
+    ));
+    assert!(
+        !ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(phrase))
+    );
 }
 
 #[test]
@@ -1096,6 +1225,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
 
 fn cached_detail(id: &str, name: &str) -> plicowarden_sdk::service::ItemDetails {
     plicowarden_sdk::service::ItemDetails {
+        attachments: vec![],
         id: id.into(),
         name: name.into(),
         kind: "login",
@@ -1413,4 +1543,74 @@ fn locked_and_login_screens_show_distinct_headings_at_both_widths() {
             }
         }
     }
+}
+
+#[test]
+fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_pane() {
+    for (width, height) in [(1440, 1000), (820, 640), (600, 640)] {
+        let mut app = Warden::default();
+        app.query = "no-such-item".into();
+        app.filter = "Favorites".into();
+        let mut ui = Tester::new(NativeApp(app), width, height).unwrap();
+
+        let snapshot = ui.snapshot();
+        let nodes = snapshot.exposed_nodes();
+        let search = nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some("Search all vaults"))
+            .unwrap_or_else(|| panic!("{width}: missing search field"));
+        let show_all: Vec<_> = nodes
+            .iter()
+            .filter(|n| {
+                n.role == plico_renderer::SemanticRole::Button
+                    && n.label.as_deref() == Some("Show all items")
+            })
+            .collect();
+        assert_eq!(
+            show_all.len(),
+            1,
+            "{width}: recovery must appear once without duplicate controls"
+        );
+        // Recovery sits inside the list pane directly below the search input.
+        assert!(
+            show_all[0].bounds[1] >= search.bounds[3]
+                && show_all[0].bounds[1] - search.bounds[3] < 240.,
+            "{width}: recovery drifted far from search: search={:?}, show_all={:?}",
+            search.bounds,
+            show_all[0].bounds
+        );
+        assert!(
+            show_all[0].bounds[0] < search.bounds[2] + 120.,
+            "{width}: recovery should stay in the list column beside search: search={:?}, show_all={:?}",
+            search.bounds,
+            show_all[0].bounds
+        );
+        assert!(
+            ui.placed_nodes()
+                .iter()
+                .any(|n| n.paint.text.as_deref() == Some("No matching items")),
+            "{width}: empty search must show guidance even in single-pane layout"
+        );
+
+        // Clicking Clear search recovers back to Favorites.
+        ui.execute(Command::Click {
+            role: "button".into(),
+            label: "Clear search".into(),
+            occurrence: Some(1),
+        })
+        .unwrap();
+        assert!(ui.view().0.query.is_empty());
+        assert_eq!(ui.view().0.visible().len(), 4);
+    }
+
+    // Show all items widens an empty filtered search back to All Items.
+    let mut app = Warden::default();
+    app.filter = "Favorites".into();
+    app.query = "figma".into();
+    let mut ui = Tester::new(NativeApp(app), 820, 640).unwrap();
+    assert!(ui.view().0.visible().is_empty());
+    click(&mut ui, "Show all items");
+    assert_eq!(ui.view().0.filter, "All Items");
+    assert_eq!(ui.view().0.visible().len(), 1);
+    assert_eq!(ui.view().0.selected, "figma");
 }
