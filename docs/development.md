@@ -121,3 +121,19 @@ host resource statistics. Open the host-loopback address printed by Shoneys and
 log in as `viewer` using the per-session password printed by the launcher.
 The browser observes the same X11 screen used by xdotool. Start Plicowarden
 from inside that session with `cargo run --locked -- --opaque-window`.
+
+## Precompiled appearance utility
+
+The Linux x86-64 appearance utility uses the precompiled Plico desktop SDK.
+It edits the same appearance file as the main app and applies the saved
+settings when Plicowarden is next opened. It does not load account or vault
+state. The normal application still uses its native Rust widgets.
+
+With a Plico SDK installed, run the utility from this repository:
+
+```sh
+plico sdk exec -- cargo run --locked --manifest-path tools/precompiled-appearance/Cargo.toml
+```
+
+The utility workspace compiles the lightweight SDK client and its settings UI.
+The precompiled shared library supplies the desktop host and renderer.

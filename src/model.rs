@@ -501,6 +501,9 @@ pub struct Warden {
 }
 impl Default for Warden {
     fn default() -> Self {
+        let appearance = Appearance::default();
+        let zoom = plico_runtime::ZoomController::default();
+        zoom.set(appearance.ui_scale);
         Self {
             items: demo_items(),
             query: String::new(),
@@ -531,8 +534,8 @@ impl Default for Warden {
             active_security: Default::default(),
             security_saving: false,
             router: plico::Router::new(Page::Vault),
-            appearance: Appearance::default(),
-            zoom: Appearance::default().zoom_controller(),
+            appearance,
+            zoom,
             notice: String::new(),
             error: String::new(),
             authenticated: false,

@@ -29,11 +29,6 @@ impl Appearance {
         directories::ProjectDirs::from("", "", "Plicowarden")
             .map(|d| d.data_local_dir().join("appearance.json"))
     }
-    pub fn zoom_controller(&self) -> plico_runtime::ZoomController {
-        let controller = plico_runtime::ZoomController::default();
-        controller.set(self.clone().validated().ui_scale);
-        controller
-    }
     pub fn validated(mut self) -> Self {
         self.ui_scale = if self.ui_scale.is_finite() {
             self.ui_scale.clamp(0.5, 3.)

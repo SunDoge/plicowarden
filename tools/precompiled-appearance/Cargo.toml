@@ -1,0 +1,15 @@
+[package]
+name = "plicowarden-appearance"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+
+[dependencies]
+directories = "6"
+plico-sdk-client = { git = "https://github.com/SunDoge/plico.git", rev = "9e2249a7ab983c9fa489da13ff4f30a14504c6ca" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+snafu = "0.9"
