@@ -12,12 +12,12 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871" }
-plico-dev = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871" }
-plico-runtime = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "4e62472e82f8e6e963f2ffb563519520ad565871" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0" }
+plico-dev = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0" }
+plico-runtime = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "84554b8be7bb133d097c5dafe411de3838bae6e0" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
