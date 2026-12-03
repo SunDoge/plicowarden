@@ -69,12 +69,12 @@ fingerprint enrollment. Disable Touch ID in Security or forget the account to
 delete its keychain item. If a fingerprint change invalidates the item, unlock
 with your master password, then disable and re-enable Touch ID.
 
-Touch ID requires enrolled fingerprints and an app signing configuration with
-access to the macOS data protection keychain. The default packaging configuration
-uses ad hoc signing, so validate Keychain access with the signed app you plan to
-use. Offline Touch ID unlock can use the cached session tokens to sync. If
-Keychain denies access or the server requires fresh authentication, enter the
-master password. [Apple's macOS Keychain documentation](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
+The default package uses ad hoc signing. To enable Touch ID, enroll a fingerprint
+in macOS and sign your copy of Plicowarden with your own Apple signing identity,
+matching provisioning profile and Keychain entitlements. Keep the same signing
+team and bundle identifier for updates so the app can access its existing
+Keychain items. If Keychain denies access or the server requires fresh
+authentication, unlock with the master password. [Signing instructions](packaging.md#signing-your-macos-build-for-touch-id)
 
 ### Windows Hello on Windows
 

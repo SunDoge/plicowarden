@@ -32,7 +32,9 @@ pub(crate) enum Error {
     #[snafu(display("Could not require the current Touch ID enrollment."))]
     AccessControl,
     #[cfg(target_os = "macos")]
-    #[snafu(display("Touch ID requires an app signed with Keychain access."))]
+    #[snafu(display(
+        "macOS denied Keychain access. Sign Plicowarden.app with your own Apple signing identity and a matching provisioning profile, or use your master password."
+    ))]
     MissingEntitlement,
     #[cfg(target_os = "macos")]
     #[snafu(display("Could not enable Touch ID in macOS Keychain ({status})."))]
@@ -81,6 +83,8 @@ mod macos {
         keychain_item::{SecItemAdd, SecItemCopyMatching, SecItemDelete},
     };
     use std::{ptr, sync::Arc};
+
+    const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
 
     fn item(credential: &str) -> CFMutableDictionary<CFString, CFType> {
         // Security exports process-lifetime constants for these dictionary keys and values.
@@ -139,7 +143,7 @@ mod macos {
         };
         match status {
             0 => Ok(()),
-            -34018 => Err(Error::MissingEntitlement),
+            ERR_SEC_MISSING_ENTITLEMENT => Err(Error::MissingEntitlement),
             _ => Err(Error::Store { status }),
         }
     }
@@ -155,6 +159,9 @@ mod macos {
             );
             SecItemCopyMatching(query.as_concrete_TypeRef(), &mut data)
         };
+        if status == ERR_SEC_MISSING_ENTITLEMENT {
+            return Err(Error::MissingEntitlement);
+        }
         if status != 0 || data.is_null() {
             return Err(Error::Read);
         }
@@ -170,6 +177,7 @@ mod macos {
         let status = unsafe { SecItemDelete(query.as_concrete_TypeRef()) };
         match status {
             0 | ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+            ERR_SEC_MISSING_ENTITLEMENT => Err(Error::MissingEntitlement),
             _ => Err(Error::Remove { status }),
         }
     }

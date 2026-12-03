@@ -110,9 +110,14 @@ impl Warden {
                     if button(ui).text(format!("Disable {}", biometric::NAME)).disabled(self.busy).clicked() {
                         self.request(plicowarden_sdk::Request::ConfigureBiometric { password: None });
                     }
-                } else if button(ui).text(format!("Enable {}…", biometric::NAME)).disabled(self.busy).clicked() {
-                    self.error.clear();
-                    self.biometric_modal.open();
+                } else {
+                    #[cfg(target_os = "macos")]
+                    text(ui, "Touch ID requires signing Plicowarden.app yourself.")
+                        .font_size(12).color(MUTED).width_percent(100.);
+                    if button(ui).text(format!("Enable {}…", biometric::NAME)).disabled(self.busy).clicked() {
+                        self.error.clear();
+                        self.biometric_modal.open();
+                    }
                 }
                 if !self.biometric_modal.is_open() && !self.error.is_empty() {
                     text(ui, &self.error).font_size(12).color(Color::Danger).width_percent(100.);
@@ -142,6 +147,9 @@ impl Warden {
             .children(|ui| {
                 column(ui).width_percent(100.).gap(12.) + |ui| {
                     text(ui, &title).font_size(18).weight(650);
+                    #[cfg(target_os = "macos")]
+                    text(ui, "Before enabling Touch ID, sign Plicowarden.app yourself with an Apple signing identity and a matching macOS provisioning profile that authorizes Keychain access.")
+                        .color(MUTED).width_percent(100.);
                     text(ui, "Confirm the master password for this account.")
                         .color(MUTED).width_percent(100.);
                     let submitted = text_input(ui, "Master password", &self.biometric_password)

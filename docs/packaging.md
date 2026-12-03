@@ -42,3 +42,24 @@ The release workflow keeps the portable archives alongside the `.deb`,
 AppImage and native platform installers. Run an AppImage after making it
 executable with `chmod +x Plicowarden*.AppImage`. RPM is intentionally outside
 the first integration.
+
+### Signing your macOS build for Touch ID
+
+Choose a bundle identifier registered to your Apple team and set it in the
+packager configuration before building the `.app`. Use an Apple Development
+signing identity for a local development build and a macOS provisioning profile
+that authorizes the app identifier and its data protection Keychain access.
+Embed that profile as `Contents/embedded.provisionprofile`. Sign the bundle
+with the matching entitlements, including `com.apple.application-identifier`
+and the authorized Keychain access group.
+
+```sh
+codesign --force --sign "Apple Development: YOUR SIGNING IDENTITY" \
+  --entitlements TouchID.entitlements dist/Plicowarden.app
+codesign --verify --strict --verbose=2 dist/Plicowarden.app
+```
+
+Use the signed copy to enable Touch ID in **Settings → Security**. The
+signature verification command checks the bundle signature. Enabling and
+unlocking on a Mac with Touch ID verifies Keychain access.
+[Apple's Keychain access guide](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps)
