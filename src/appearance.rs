@@ -10,7 +10,7 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            ui_scale: crate::display::default_scale(cfg!(target_os = "macos")),
+            ui_scale: 1.,
             custom_titlebar: !cfg!(target_os = "linux"),
         }
     }
