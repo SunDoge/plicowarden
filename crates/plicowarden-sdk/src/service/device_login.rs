@@ -13,6 +13,7 @@ use bitwarden_core::{
         crypto::{AuthRequestMethod, InitUserCryptoMethod, InitUserCryptoRequest},
     },
 };
+use bitwarden_encoding::B64Url;
 
 const DEVICE_CLIENT_ID: &str = "desktop";
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
@@ -45,6 +46,35 @@ struct DeviceToken {
     legacy_account_keys: Option<PrivateKeysResponseModel>,
     #[serde(alias = "Key")]
     key: Option<String>,
+}
+
+fn token_user_id(token: &str) -> Result<bitwarden_core::UserId, &'static str> {
+    #[derive(Deserialize)]
+    struct Claims {
+        sub: Option<String>,
+    }
+
+    // Read the account ID from the token returned by the identity server.
+    // The server validates the bearer token on the subsequent vault sync.
+    // Some compatible servers omit the SDK's required scope claim.
+    const INVALID: &str = "The identity server returned an invalid access token.";
+    let mut parts = token.split('.');
+    let (Some(header), Some(payload), Some(signature), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(INVALID);
+    };
+    if header.is_empty() || signature.is_empty() {
+        return Err(INVALID);
+    }
+    let payload = B64Url::try_from(payload).map_err(|_| INVALID)?;
+    let claims: Claims = serde_json::from_slice(payload.as_bytes()).map_err(|_| INVALID)?;
+    claims
+        .sub
+        .as_deref()
+        .and_then(|sub| uuid::Uuid::parse_str(sub).ok())
+        .map(bitwarden_core::UserId::new)
+        .ok_or("The access token did not identify the signed-in user.")
 }
 
 #[derive(Deserialize)]
@@ -284,13 +314,7 @@ impl VaultService {
         }
         let token: DeviceToken = serde_json::from_slice(&payload)
             .map_err(|_| "The server returned an invalid device sign-in response.")?;
-        let subject = token
-            .access_token
-            .parse::<bitwarden_core::auth::JwtToken>()
-            .map_err(|_| "The identity server returned an invalid access token.")?;
-        let user_id = uuid::Uuid::parse_str(&subject.sub)
-            .map(bitwarden_core::UserId::new)
-            .map_err(|_| "The access token did not identify the signed-in user.")?;
+        let user_id = token_user_id(&token.access_token)?;
         let method = if pending.wraps_master_key {
             AuthRequestMethod::MasterKey {
                 protected_master_key: pending
@@ -386,6 +410,26 @@ impl VaultService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_login_reads_the_user_id_with_or_without_scope_claims() {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+
+        let id = uuid::Uuid::from_u128(1);
+        for extra_claims in ["", r#","scope":"api""#, r#","scope":["api"]"#] {
+            let claims = format!(r#"{{"sub":"{id}","exp":2147483647{extra_claims}}}"#);
+            let token = format!("e30.{}.signature", URL_SAFE_NO_PAD.encode(claims));
+            assert_eq!(token_user_id(&token), Ok(bitwarden_core::UserId::new(id)));
+        }
+        for claims in [r#"{}"#, r#"{"sub":"not-a-user-id"}"#] {
+            let token = format!("e30.{}.signature", URL_SAFE_NO_PAD.encode(claims));
+            assert_eq!(
+                token_user_id(&token),
+                Err("The access token did not identify the signed-in user.")
+            );
+        }
+        assert!(token_user_id("not-a-jwt").is_err());
+    }
 
     #[test]
     fn device_login_challenge_recognizes_authenticator_without_metadata() {
