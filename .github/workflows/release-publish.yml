@@ -4,21 +4,39 @@ on:
   pull_request:
     branches: [main]
     types: [closed]
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - 'crates/**/Cargo.toml'
+      - '.cargo/**'
+      - scripts/release-build.sh
+      - .github/workflows/release-publish.yml
+  schedule:
+    # Refresh dependency caches used by release builds.
+    - cron: '37 3 * * 2,6'
   workflow_dispatch:
     inputs:
       tag:
         description: Existing vMAJOR.MINOR.PATCH tag to rebuild and upload
         required: false
         type: string
+      cache_only:
+        description: Warm release dependency and packaging caches on main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-publish
+  group: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.cache_only == true) && 'release-cache-warm' || 'release-publish' }}
   cancel-in-progress: false
 
 env:
+  RELEASE_RUST: "1.100.1"
+  PACKAGER_VERSION: "0.11.8"
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
@@ -27,13 +45,14 @@ jobs:
   plan:
     name: Validate release source
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push' ||
       (github.event.pull_request.merged == true &&
        startsWith(github.event.pull_request.title, 'chore: release Plicowarden'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       create-release: ${{ steps.plan.outputs.create-release }}
+      cache-only: ${{ steps.plan.outputs.cache-only }}
       ref: ${{ steps.plan.outputs.ref }}
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
@@ -42,15 +61,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ inputs.tag || github.event.pull_request.merge_commit_sha || 'main' }}
+          ref: ${{ inputs.tag || github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
       - name: Resolve version and immutable source
         id: plan
         shell: bash
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
+          CACHE_ONLY: ${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.cache_only == true }}
         run: |
           set -euo pipefail
+          if [[ "$CACHE_ONLY" == true && ( "$GITHUB_REF" != refs/heads/main || -n "$REQUESTED_TAG" ) ]]; then
+            echo "Cache warming must run from main without a release tag" >&2
+            exit 1
+          fi
           ref="$(git rev-parse HEAD)"
           version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
           tag="${REQUESTED_TAG:-v$version}"
@@ -65,180 +89,295 @@ jobs:
           create_release=true
           if [[ -n "$REQUESTED_TAG" ]]; then
             git rev-parse --verify "refs/tags/$tag^{commit}" >/dev/null
-            ref="$tag"
             create_release=false
           fi
 
+          echo "cache-only=$CACHE_ONLY" >> "$GITHUB_OUTPUT"
           echo "create-release=$create_release" >> "$GITHUB_OUTPUT"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  linux:
-    name: Linux x86_64
+  build:
+    name: Build ${{ matrix.platform }}
     needs: plan
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+            binary: plicowarden
+          - platform: windows-x86_64
+            runner: windows-2025
+            targets: x86_64-pc-windows-msvc
+            binary: plicowarden.exe
+          - platform: macos-universal
+            runner: macos-15
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            binary: plicowarden
     steps:
-      - name: Check out tagged source
+      - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
       - name: Install native build dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             pkg-config libfontconfig1-dev libpango1.0-dev libwayland-dev \
             libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
             libxrandr-dev libxinerama-dev libgtk-4-dev
-      - name: Install Rust
+      - name: Install release Rust toolchain
+        id: rust
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
         with:
-          toolchain: stable
-          target: x86_64-unknown-linux-gnu
-          cache-key: release-linux-x86_64-v1
-          cache-workspace-crates: true
-          cache-on-failure: false
-      - name: Build Plicowarden
-        run: cargo build --locked --release --package plicowarden --target x86_64-unknown-linux-gnu --features linux-bundled-freetype
-      - name: Install cargo-packager
-        run: cargo install cargo-packager --locked --version 0.11.8
-      - name: Create Linux packages
-        run: >-
-          cargo packager --release --target x86_64-unknown-linux-gnu
-          --formats deb,appimage --out-dir dist
-      - name: Create archive
+          toolchain: ${{ env.RELEASE_RUST }}
+          target: ${{ matrix.targets }}
+          cache: false
+      - name: Restore compiled release dependencies
+        id: rust-dependencies
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          # Retain Cargo fingerprints, build-script outputs and Rust metadata
+          # alongside the rlibs. Cargo validates them when linking the app.
+          path: |
+            target
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+          key: >-
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
+            steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-${{
+            hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml') }}
+          # Cargo validates the restored units after a lockfile change.
+          restore-keys: >-
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
+            steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-
+      - name: Build release binaries or warm compiled dependencies
+        if: needs.plan.outputs.cache-only != 'true' || steps.rust-dependencies.outputs.cache-hit != 'true'
         shell: bash
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
+          TARGETS: ${{ matrix.targets }}
+          CACHE_ONLY: ${{ needs.plan.outputs.cache-only }}
         run: |
           set -euo pipefail
-          name="plicowarden-v$VERSION-linux-x86_64"
-          mkdir -p "dist/$name"
-          install -m755 target/x86_64-unknown-linux-gnu/release/plicowarden "dist/$name/plicowarden"
-          install -m644 README.md LICENSE "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-      - name: Upload Linux archive
+          IFS=, read -ra targets <<< "$TARGETS"
+          mode=build
+          if [[ "$CACHE_ONLY" == true ]]; then
+            mode=warm
+          fi
+          bash scripts/release-build.sh "$mode" "${targets[@]}"
+      - name: Save compiled release dependencies from main
+        if: >-
+          needs.plan.outputs.cache-only == 'true' &&
+          github.ref == 'refs/heads/main' &&
+          steps.rust-dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: |
+            target
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+          key: ${{ steps.rust-dependencies.outputs.cache-primary-key }}
+      - name: Restore cargo-packager binary
+        id: packager
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: .release-packager/bin
+          key: plicowarden-packager-v${{ env.PACKAGER_VERSION }}-${{ matrix.runner }}-${{ runner.arch }}-rust${{ env.RELEASE_RUST }}
+      - name: Build cargo-packager on cache miss
+        if: steps.packager.outputs.cache-hit != 'true'
+        run: cargo install cargo-packager --locked --version "=${{ env.PACKAGER_VERSION }}" --root .release-packager
+      - name: Save cargo-packager binary from a trusted run
+        if: >-
+          steps.packager.outputs.cache-hit != 'true' &&
+          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: .release-packager/bin
+          key: ${{ steps.packager.outputs.cache-primary-key }}
+      - name: Archive compiled binaries
+        if: needs.plan.outputs.cache-only != 'true'
+        shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+          BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          mkdir -p compiled
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            lipo -create \
+              target/aarch64-apple-darwin/release/plicowarden \
+              target/x86_64-apple-darwin/release/plicowarden \
+              -output "compiled/$BINARY"
+            chmod 755 "compiled/$BINARY"
+          else
+            cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
+          fi
+          packager=cargo-packager
+          [[ "$RUNNER_OS" != Windows ]] || packager+=.exe
+          cp ".release-packager/bin/$packager" "compiled/$packager"
+          tar -C compiled -czf compiled.tar.gz "$BINARY" "$packager"
+      - name: Upload compiled binaries
+        if: needs.plan.outputs.cache-only != 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: release-linux-x86_64
-          path: |
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.tar.gz
+          name: compiled-${{ matrix.platform }}
+          path: compiled.tar.gz
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  windows:
-    name: Windows x86_64
-    needs: plan
-    runs-on: windows-2025
-    timeout-minutes: 90
+  package:
+    name: Package ${{ matrix.platform }}
+    needs: [plan, build]
+    if: needs.plan.outputs.cache-only != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            formats: deb,appimage
+          - platform: windows-x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            formats: nsis
+          - platform: macos-universal
+            runner: macos-15
+            target: universal-apple-darwin
+            formats: app,dmg
     steps:
-      - name: Check out tagged source
+      - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+      - name: Download compiled binaries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          toolchain: stable
-          target: x86_64-pc-windows-msvc
-          cache-key: release-windows-x86_64-v1
-          cache-workspace-crates: true
-          cache-on-failure: false
-      - name: Build Plicowarden
-        run: cargo build --locked --release --package plicowarden --target x86_64-pc-windows-msvc
-      - name: Install cargo-packager
-        run: cargo install cargo-packager --locked --version 0.11.8
-      - name: Create Windows installer
-        run: >-
-          cargo packager --release --target x86_64-pc-windows-msvc
-          --formats nsis --out-dir dist
-      - name: Create archive
+          name: compiled-${{ matrix.platform }}
+          path: compiled
+      - name: Install Linux packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig1 libpango-1.0-0 libpangocairo-1.0-0 libwayland-client0 \
+            libxkbcommon0 libx11-6 libxi6 libxcursor1 libxrandr2 libxinerama1 libgtk-4-1
+      - name: Prepare AppImage launcher
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          # cargo-packager 0.11.8 installs AppRun without group/other execute bits.
+          launcher="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage/AppRun-x86_64"
+          mkdir -p "$(dirname "$launcher")"
+          curl --fail --location --retry 3 \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64 \
+            --output "$launcher"
+          echo "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  $launcher" | sha256sum --check
+          chmod 755 "$launcher"
+      - name: Set up Python for packaging metadata
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13'
+      - name: Create installers from the compiled binaries
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          FORMATS: ${{ matrix.formats }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          tar -C compiled -xzf compiled/compiled.tar.gz
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import tomllib
+
+          manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          package = manifest["package"]
+          config = package["metadata"]["packager"].copy()
+          config.update(
+              name=package["name"],
+              version=os.environ["VERSION"],
+              authors=manifest["workspace"]["package"]["authors"],
+              description=package["description"],
+              binaries_dir=str(Path("compiled").resolve()),
+          )
+          Path("release-packager.json").write_text(json.dumps(config), encoding="utf-8")
+          PY
+          packager=compiled/cargo-packager
+          [[ "$RUNNER_OS" != Windows ]] || packager+=.exe
+          "$packager" --config release-packager.json --target "$TARGET" --formats "$FORMATS" --out-dir dist
+      - name: Create Linux portable archive
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
+          name="plicowarden-v$VERSION-linux-x86_64"
+          mkdir -p "dist/$name"
+          install -m755 compiled/plicowarden "dist/$name/plicowarden"
+          install -m644 README.md LICENSE "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - name: Create Windows portable archive
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
+          if (-not (Get-ChildItem "dist/*.exe")) { throw "Missing NSIS installer" }
           $name = "plicowarden-v$env:VERSION-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/plicowarden.exe" "dist/$name/"
-          Copy-Item README.md, LICENSE "dist/$name/"
+          Copy-Item compiled/plicowarden.exe, README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
-      - name: Upload Windows archive
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: release-windows-x86_64
-          path: |
-            dist/*.exe
-            dist/*.zip
-          if-no-files-found: error
-          retention-days: 7
-
-  macos:
-    name: macOS Universal
-    needs: plan
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out tagged source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.ref }}
-          persist-credentials: false
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
-        with:
-          toolchain: stable
-          target: aarch64-apple-darwin,x86_64-apple-darwin
-          cache-key: release-macos-universal-v1
-          cache-workspace-crates: true
-          cache-on-failure: false
-      - name: Build both macOS architectures
-        run: |
-          cargo build --locked --release --package plicowarden --target aarch64-apple-darwin
-          cargo build --locked --release --package plicowarden --target x86_64-apple-darwin
-      - name: Install cargo-packager
-        run: cargo install cargo-packager --locked --version 0.11.8
-      - name: Create universal binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/universal-apple-darwin/release
-          lipo -create \
-            target/aarch64-apple-darwin/release/plicowarden \
-            target/x86_64-apple-darwin/release/plicowarden \
-            -output target/universal-apple-darwin/release/plicowarden
-          chmod 755 target/universal-apple-darwin/release/plicowarden
-      - name: Create macOS bundle and disk image
-        run: >-
-          cargo packager --release --target universal-apple-darwin
-          --formats app,dmg --out-dir dist
-      - name: Create portable application archive
-        shell: bash
+      - name: Create macOS portable application archive
+        if: runner.os == 'macOS'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           test -d dist/Plicowarden.app
+          test -n "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
           ditto -c -k --sequesterRsrc --keepParent dist/Plicowarden.app \
             "dist/plicowarden-v$VERSION-macos-universal.zip"
-      - name: Upload macOS archive
+      - name: Upload release packages
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: release-macos-universal
+          name: release-${{ matrix.platform }}
           path: |
+            dist/*.AppImage
+            dist/*.deb
             dist/*.dmg
-            dist/plicowarden-*.zip
+            dist/*.exe
+            dist/*.tar.gz
+            dist/*.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   release:
     name: Create or validate GitHub Release
-    needs: [plan, linux, windows, macos]
+    needs: [plan, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -292,7 +431,7 @@ jobs:
 
   publish-assets:
     name: Publish release assets
-    needs: [plan, release, linux, windows, macos]
+    needs: [plan, release, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

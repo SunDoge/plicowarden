@@ -32,6 +32,30 @@ Development profiles use optimized dependencies with reduced debug information;
 the application package itself stays at opt-level 0 for quick UI iteration.
 Release profiles use Cargo defaults.
 
+## Release dependency cache
+
+Release builds reuse Cargo's compiled dependency graph, including Plico,
+wgpu, and the Bitwarden dependencies. Dependency changes on main, scheduled
+runs, and manual `cache_only` runs populate the cache for each runner and
+target. Cache warming removes the root Plicowarden package artifacts so a
+release always builds and links the app from its selected commit.
+
+The cache includes rlibs, metadata, fingerprints and build-script output.
+Cargo validates each restored unit against the current lockfile, features and
+compiler. Compatible units can be reused after a lockfile change. Cache misses
+fall back to the same locked release build.
+
+To warm the release dependency cache locally on Linux x86-64 and then build
+the app:
+
+```sh
+rustup run 1.100.1 bash scripts/release-build.sh warm x86_64-unknown-linux-gnu
+rustup run 1.100.1 bash scripts/release-build.sh build x86_64-unknown-linux-gnu
+```
+
+Both commands respect `CARGO_TARGET_DIR` and apply the same release features,
+including bundled FreeType on Linux.
+
 ## Validation
 
 ```sh
