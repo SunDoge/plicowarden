@@ -3,10 +3,6 @@ use plico_desktop::WindowOptions;
 
 pub(crate) const CORNER_RADIUS: u16 = 8;
 
-pub const fn default_scale(macos: bool) -> f64 {
-    if macos { 0.85 } else { 1. }
-}
-
 pub fn window_options(custom_titlebar: bool) -> WindowOptions {
     // Match the official desktop client's first-launch footprint. Recipes use
     // their own explicit viewport, so this only affects the real application.

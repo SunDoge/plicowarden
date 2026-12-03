@@ -101,8 +101,8 @@ fn compact_controls_keep_logical_size_and_hit_targets_at_retina_density() {
 
 #[test]
 fn platform_defaults_and_legacy_preferences_choose_independent_ui_scale() {
-    assert_eq!(display::default_scale(true), 0.85);
-    assert_eq!(display::default_scale(false), 1.);
+    assert_eq!(Appearance::default().ui_scale, 1.);
+    assert_eq!(Warden::default().zoom.factor(), 1.);
     assert!(!display::window_options(true).decorations);
     assert!(display::window_options(false).decorations);
     assert_eq!(
@@ -141,6 +141,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
     use plico_renderer::SemanticRole;
     for (width, height, factor, sidebar) in [
         (1224, 850, 0.85, true),
+        (950, 720, 1., true),
         (820, 640, 1., false),
         (1224, 850, 0.5, false),
         (1224, 850, 1.5, false),
