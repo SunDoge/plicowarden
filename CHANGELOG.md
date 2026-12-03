@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/SunDoge/plicowarden/compare/v0.1.1...v0.1.2) - 2026-12-03
+
+### Added
+
+- update Plico and expand vault workflows
+- add a Nix environment for virtual desktop development
+- *(auth)* unlock cached vaults with Windows Hello
+- update Plico and add experimental Touch ID unlock
+- *(ui)* refresh vault styling and distinguish unlock from sign-in
+
+### Fixed
+
+- *(macos)* explain Touch ID signing requirements
+- *(deps)* update Plico for desktop UI fixes
+
+### Other
+
+- add image to README for visual representation
+
 ## [0.1.1](https://github.com/SunDoge/plicowarden/compare/v0.1.0...v0.1.1) - 2026-11-17
 
 ### Added
