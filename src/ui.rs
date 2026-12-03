@@ -14,6 +14,15 @@ const VAULT_EDGE_INSET: f32 = 8.;
 const VAULT_ROW_FONT: u16 = 14;
 const VAULT_SECONDARY_FONT: u16 = 12;
 
+pub(crate) fn account_initial(email: &str) -> char {
+    email
+        .trim()
+        .chars()
+        .next()
+        .and_then(|c| c.to_uppercase().next())
+        .unwrap_or('A')
+}
+
 pub const INK: Color = Color::Foreground;
 pub const MUTED: Color = Color::Muted;
 pub const EDGE: Color = Color::Border;
@@ -1123,17 +1132,16 @@ impl Warden {
                 };
             };
             column(ui).width_percent(100.).shrink(0.).padding_x(10.).padding_bottom(10.) + |ui| {
+                let email = if self.authenticated { self.account_email.as_str() } else { "hello@example.com" };
+                let initial = account_initial(email).to_string();
                 if (button_base(ui, "Switch account").width_percent(100.).padding(8.).gap(10.)
                     .radius(RADIUS).corner_smoothing(1.).border(0., EDGE)
                     .background(Color::Panel).elevation(Elevation::CONTROL)
                     .disabled(self.busy) + |ui| {
-                    avatar(ui).fallback("A").size(34.).font_size(13).background(Color::ControlPressed)
+                    avatar(ui).fallback(&initial).size(34.).font_size(13).background(Color::ControlPressed)
                         .color(INK);
                     column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
-                        text(
-                            ui,
-                            if self.authenticated { &self.account_email } else { "hello@example.com" },
-                        ).font_size(13).weight(600).width_percent(100.).ellipsis(true);
+                        text(ui, email).font_size(13).weight(600).width_percent(100.).ellipsis(true);
                         let status = if self.offline {
                             "Cached vault".to_owned()
                         } else if let Some(synced) = self.last_sync_at {
@@ -1740,8 +1748,7 @@ impl Warden {
         } else {
             self.account_email.clone()
         };
-        let initial = email.chars().next().map(|c| c.to_uppercase().next().unwrap_or(c))
-            .unwrap_or('A');
+        let initial = account_initial(&email);
         surface(ui).padding(18.).gap(14.) + |ui| {
             row(ui).width_percent(100.).align(Align::Center).gap(12.) + |ui| {
                 column(ui).width(42.).height(42.).radius(21.).shrink(0.)

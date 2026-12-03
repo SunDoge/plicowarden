@@ -153,7 +153,7 @@ impl Warden {
                     text(ui, "Confirm the master password for this account.")
                         .color(MUTED).width_percent(100.);
                     let submitted = text_input(ui, "Master password", &self.biometric_password)
-                        .placeholder("Master password").autofocus(true)
+                        .placeholder("Master password").autofocus(true).ime_enabled(false)
                         .width_percent(100.).disabled(self.busy).response().submitted();
                     if self.awaiting_biometric {
                         text(ui, BIOMETRIC_PROMPT_HINT).font_size(13)

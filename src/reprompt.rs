@@ -49,7 +49,7 @@ impl Warden {
                     text(ui, "Enter your master password to continue with this protected item.")
                         .color(MUTED).width_percent(100.);
                     let submitted = text_input(ui, "Master password", &self.item_confirmation.password)
-                        .placeholder("Master password").autofocus(true)
+                        .placeholder("Master password").autofocus(true).ime_enabled(false)
                         .width_percent(100.).disabled(self.busy).response().submitted();
                     if let Some(message) = &self.item_confirmation.message {
                         text(ui, message).color(Color::Danger).width_percent(100.);

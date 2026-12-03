@@ -115,11 +115,30 @@ fn edit_field(ui: &mut UiContext, draft: &mut Editor, key: &str, label: &str) {
             "notes" => "Add a note",
             _ => "",
         };
-        text_input(ui, label, &buffer).placeholder(hint).width_percent(100.).height(if multiline {
-            if key == "notes" || key == "privateKey" { 120. } else { 80. }
+        if key == "password" {
+            column(ui).position(plico::Position::Relative).width_percent(100.) + |ui| {
+                let visible = draft.password_visible;
+                text_input(ui, label, &buffer).placeholder(hint).width_percent(100.)
+                    .height(36.).padding_right(42.).password_visible(visible).ime_enabled(false);
+                let action = if visible { "Hide password" } else { "Show password" };
+                if (button_base(ui, action).position(plico::Position::Absolute)
+                    .inset_right(4.).inset_top(4.).width(28.).height(28.).padding(6.).radius(RADIUS)
+                    .background(Color::Panel).background_alpha(0.)
+                    .hover_background(Color::ControlHover) + |ui| {
+                        glyph(ui, if visible { "eye-off" } else { "eye" }, 16., MUTED);
+                    }).response.clicked()
+                {
+                    draft.password_visible = !visible;
+                    ui.request_rebuild();
+                }
+            };
         } else {
-            36.
-        });
+            text_input(ui, label, &buffer).placeholder(hint).width_percent(100.).height(if multiline {
+                if key == "notes" || key == "privateKey" { 120. } else { 80. }
+            } else {
+                36.
+            });
+        }
     };
 }
 pub fn kind_fields(kind: &str) -> &'static [(&'static str, &'static str)] {
@@ -381,7 +400,7 @@ impl Warden {
                                 column(ui).position(plico::Position::Relative).width_percent(100.) + |ui| {
                                     submitted = text_input(ui, "Master password", &self.password)
                                         .autofocus(true).request_focus(focus)
-                                        .password_visible(self.login_show_password).width_percent(100.)
+                                        .password_visible(self.login_show_password).ime_enabled(false).width_percent(100.)
                                         .padding_right(42.).disabled(self.busy).response().submitted();
                                     toggle_password = (button_base(
                                         ui,
@@ -598,8 +617,7 @@ impl Warden {
             for account in self.saved_accounts.clone() {
                 let server = account.config.server_url.as_deref().unwrap_or(&account.config.region);
                 let current = self.active_account_id.as_deref() == Some(account.id.as_str());
-                let initial = account.config.email.chars().next()
-                    .map(|c| c.to_uppercase().next().unwrap_or(c)).unwrap_or('A').to_string();
+                let initial = account_initial(&account.config.email).to_string();
                 let label = format!("Unlock account {} on {}", account.config.email, server);
                 ui.keyed(crate::model::business_key(&account.id), |ui| {
                     row(ui).width_percent(100.).align(Align::Center).gap(8) + |ui| {
@@ -689,6 +707,7 @@ impl Warden {
                     );
                     if before != draft.kind {
                         draft.fields.retain(|k, _| k == "name" || k == "notes");
+                        draft.password_visible = false;
                     }
                 }
                 ui.keyed("name", |ui| edit_field(ui, &mut draft, "name", "Item name"));
