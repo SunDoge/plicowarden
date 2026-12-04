@@ -111,7 +111,10 @@ contract. Historical measurements are documented in
 
 Use `--opaque-window` with Xvfb, which can expose only an opaque Vulkan surface.
 The locked development shell includes the Rust toolchain, native libraries, and
-headless X11 tools. To open the demo vault on a private virtual screen:
+headless X11 tools. Both development shells provide Noto Sans, Noto Sans
+CJK, and Noto Color Emoji through Fontconfig so the app and desktop can render
+multilingual item names in minimal images. To open the demo vault on a private
+virtual screen:
 
 ```sh
 nix develop . --command scripts/with-virtual-desktop cargo run --locked -- --opaque-window
@@ -125,17 +128,34 @@ selects Mesa's software Vulkan driver through the development shell and provides
 a temporary Cargo target directory when `CARGO_TARGET_DIR` is unset. Use the
 synthetic demo vault for interaction and screenshots.
 
-For a Shoneys Nix image that contains the locked development environment, start
-an agent from the project directory:
+For desktop integration tests, use the `xfce` development shell and pass
+`--xfce` to the launcher. It starts the Xfce window manager, desktop, and
+panel on the virtual screen, with a notification daemon, terminal, and Thunar
+available. The Xfce session uses temporary settings.
+
+```sh
+nix develop .#xfce --command scripts/with-virtual-desktop --xfce \
+  cargo run --locked -- --opaque-window
+```
+
+For a Shoneys Nix image that contains the prewarmed Xfce shell, start an
+agent from the project directory:
 
 ```sh
 shoneys run --desktop --cow-workspace --cow-result --agy-login -- \
-  nix develop . --no-write-lock-file --command scripts/with-virtual-desktop --observe agy
+  nix develop --offline --no-use-registries /nix/var/nix/gcroots/plicowarden-xfce --command \
+  scripts/with-virtual-desktop --xfce --observe agy
 ```
 
-For a new checkout with untracked flake files, add `flake.nix` and `flake.lock`
-to Git before running these examples. The Git flake reference keeps untracked
-build directories out of the Nix store.
+During image preparation, run the following from a checkout with `flake.nix`
+and `flake.lock` tracked. Include the resulting Nix store, database, and
+profile in the image. The sandbox command uses the profile directly so it can
+start offline and when the copied Git checkout has a different owner.
+
+```sh
+nix develop .#xfce --no-write-lock-file \
+  --profile /nix/var/nix/gcroots/plicowarden-xfce --command true
+```
 
 The desktop option requires Selkies 2.2.1 in the sandbox image at
 `/opt/selkies/AppRun`. Apply `scripts/selkies-2.2.1-pid-procfs.patch` from the

@@ -2,14 +2,29 @@
 set -euo pipefail
 
 observe=false
-if [[ ${1:-} == --observe ]]; then
-    observe=true
+xfce=false
+while (( $# > 0 )); do
+    case "$1" in
+        --observe) observe=true ;;
+        --xfce) xfce=true ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
     shift
-fi
+done
 
 if (( $# == 0 )); then
-    printf 'Usage: %s [--observe] command [args...]\n' "$0" >&2
+    printf 'Usage: %s [--observe] [--xfce] command [args...]\n' "$0" >&2
     exit 2
+fi
+
+if "$xfce"; then
+    for program in xfwm4 xfsettingsd xfce4-panel xfdesktop xprop; do
+        if ! command -v "$program" >/dev/null; then
+            printf 'Xfce requires %s. Enter the project development shell with nix develop .#xfce.\n' "$program" >&2
+            exit 1
+        fi
+    done
 fi
 
 runtime=$(mktemp -d)
@@ -82,4 +97,63 @@ dbus_config="${dbus_bin%/*}/../share/dbus-1/session.conf"
 if [[ -r "$dbus_config" ]]; then
     dbus_session+=(--config-file="$dbus_config")
 fi
-"${dbus_session[@]}" -- "$@"
+if "$xfce"; then
+    unset SESSION_MANAGER
+    export XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce
+    export XDG_CONFIG_DIRS="${PLICOWARDEN_XFCE_CONFIG_DIRS:+$PLICOWARDEN_XFCE_CONFIG_DIRS:}${XDG_CONFIG_DIRS:-/etc/xdg}"
+    export XDG_DATA_DIRS="${PLICOWARDEN_XFCE_DATA_DIRS:+$PLICOWARDEN_XFCE_DATA_DIRS:}${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    app_config_home=${XDG_CONFIG_HOME-}
+    export XDG_CONFIG_HOME="$runtime/xfce-config"
+    mkdir -p "$XDG_CONFIG_HOME"
+    "${dbus_session[@]}" -- bash -euc '
+        desktop_pids=()
+        cleanup_desktop() {
+            if (( ${#desktop_pids[@]} )); then
+                kill "${desktop_pids[@]}" 2>/dev/null || true
+                # Some panel plugins may stall while their dependencies shut down.
+                (
+                    sleep 2
+                    kill -KILL "${desktop_pids[@]}" 2>/dev/null || true
+                ) &
+                local watchdog=$!
+                wait "${desktop_pids[@]}" 2>/dev/null || true
+                kill "$watchdog" 2>/dev/null || true
+                wait "$watchdog" 2>/dev/null || true
+            fi
+        }
+        trap cleanup_desktop EXIT
+        trap "exit 130" INT
+        trap "exit 143" TERM
+
+        app_config_home=$1
+        shift
+        xfwm4 --compositor=off &
+        wm=$!
+        desktop_pids+=("$wm")
+        for ((attempt = 0; attempt < 100; attempt++)); do
+            wm_check=$(xprop -root _NET_SUPPORTING_WM_CHECK)
+            [[ "$wm_check" == *"window id #"* ]] && break
+            kill -0 "$wm"
+            sleep .05
+        done
+        if [[ "$wm_check" != *"window id #"* ]]; then
+            printf "Xfce window manager did not become ready\n" >&2
+            exit 1
+        fi
+        xfsettingsd --no-daemon &
+        desktop_pids+=("$!")
+        xfdesktop &
+        desktop_pids+=("$!")
+        xfce4-panel --disable-wm-check &
+        desktop_pids+=("$!")
+        # Keep the temporary desktop preferences separate from the application profile.
+        if [[ -n "$app_config_home" ]]; then
+            export XDG_CONFIG_HOME="$app_config_home"
+        else
+            unset XDG_CONFIG_HOME
+        fi
+        "$@"
+    ' xfce "$app_config_home" "$@"
+else
+    "${dbus_session[@]}" -- "$@"
+fi
