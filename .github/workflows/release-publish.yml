@@ -118,6 +118,8 @@ jobs:
           - platform: macos-universal
             runner: macos-15
             targets: aarch64-apple-darwin,x86_64-apple-darwin
+            # actions/cache rejects commas in keys.
+            cache-target: universal-apple-darwin
             binary: plicowarden
     steps:
       - name: Check out the release commit
@@ -154,12 +156,12 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
           key: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-${{
             hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml') }}
           # Cargo validates the restored units after a lockfile change.
           restore-keys: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-
       - name: Build release binaries or warm compiled dependencies
         if: needs.plan.outputs.cache-only != 'true' || steps.rust-dependencies.outputs.cache-hit != 'true'
