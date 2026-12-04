@@ -11,8 +11,6 @@ use plicowarden_sdk::{
 
 pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
 const VAULT_EDGE_INSET: f32 = 8.;
-const VAULT_ROW_FONT: u16 = 14;
-const VAULT_SECONDARY_FONT: u16 = 12;
 
 pub(crate) fn account_initial(email: &str) -> char {
     email
@@ -225,7 +223,8 @@ pub fn brand(ui: &mut UiContext, item: &Item, size: f32) {
 #[component]
 #[rustfmt::skip]
 pub fn section(ui: &mut UiContext, name: &str) {
-    text(ui, name).padding_x(10).padding_y(8).font_size(11).weight(650).color(MUTED);
+    let label_size = ui.theme().metrics.label_size;
+    text(ui, name).padding_x(10).padding_y(8).font_size(label_size).weight(600).color(MUTED);
 }
 #[component]
 #[rustfmt::skip]
@@ -244,9 +243,10 @@ fn nav(
     {
         glyph(ui, name, 16., ICON);
         text(ui, label).width(0.).grow(1.).min_width(0.).ellipsis(true)
-            .font_size(VAULT_ROW_FONT).weight(if selected { 650 } else { 500 });
+            .weight(if selected { 600 } else { 400 });
         if let Some(count) = count {
-            text!(ui, "{count}").font_size(VAULT_SECONDARY_FONT).color(MUTED);
+            let label_size = ui.theme().metrics.label_size;
+            text!(ui, "{count}").font_size(label_size).color(MUTED);
         }
     }).response.clicked()
 }
@@ -258,7 +258,7 @@ fn settings_nav(ui: &mut UiContext, icon: &str, label: &str, selected: bool) -> 
         .transition(140) + |ui|
     {
         glyph(ui, icon, 16., if selected { INK } else { MUTED });
-        text(ui, label).font_size(13).weight(if selected { 600 } else { 500 })
+        text(ui, label).weight(if selected { 600 } else { 400 })
             .width(0.).grow(1.).min_width(0.).ellipsis(true);
     }).response.clicked()
 }
@@ -272,7 +272,8 @@ fn sidebar_section(ui: &mut UiContext, label: &str, open: bool) -> bool {
         .gap(6.).radius(RADIUS).justify(Justify::Start).border(0., EDGE)
         .hover_background(Color::ControlHover) + |ui| {
         glyph(ui, if open { "chevron-down" } else { "chevron" }, 10., MUTED);
-        text(ui, label).font_size(VAULT_SECONDARY_FONT).weight(650).color(MUTED);
+        let label_size = ui.theme().metrics.label_size;
+        text(ui, label).font_size(label_size).weight(600).color(MUTED);
     }).response.clicked()
 }
 fn sidebar_rows_height(rows: usize) -> f32 {
@@ -425,10 +426,11 @@ fn folder_row(ui: &mut UiContext, row: &FolderRow, selected: bool, disabled: boo
                 glyph(ui, "folder", 14., MUTED);
             }
         };
-        text(ui, &row.name).grow(1.).font_size(VAULT_ROW_FONT)
-            .weight(if selected { 650 } else { 500 }).width(0.).min_width(0.).ellipsis(true);
+        text(ui, &row.name).grow(1.)
+            .weight(if selected { 600 } else { 400 }).width(0.).min_width(0.).ellipsis(true);
         if row.count > 0 {
-            text!(ui, "{}", row.count).font_size(VAULT_SECONDARY_FONT).color(MUTED);
+            let label_size = ui.theme().metrics.label_size;
+            text!(ui, "{}", row.count).font_size(label_size).color(MUTED);
         }
     }).response.clicked()
 }
@@ -1098,7 +1100,7 @@ impl Warden {
                         .hover_background(Color::ControlHover)
                         .disabled(!self.authenticated || self.busy || self.editor.is_some()) + |ui| {
                         glyph(ui, "folder", 14., MUTED);
-                        text(ui, "Manage folders").font_size(VAULT_ROW_FONT).color(MUTED).grow(1.);
+                        text(ui, "Manage folders").color(MUTED).grow(1.);
                     }).response.clicked()
                     {
                         self.folders_modal.open();
@@ -1184,7 +1186,7 @@ impl Warden {
         } else {
             format!("No items in {}", display_filter_label(&self.filter))
         };
-        text(ui, &heading).font_size(VAULT_ROW_FONT).weight(600).width_percent(100.);
+        text(ui, &heading).weight(600).width_percent(100.);
         row(ui).width_percent(100.).gap(8.).wrap(true) + |ui| {
             if has_query && button(ui).text("Clear search").ghost().height(28.).clicked() {
                 self.clear_search();
@@ -1305,7 +1307,8 @@ impl Warden {
                                 if group_start {
                                     row(ui).width_percent(100.).height(26.).shrink(0.).padding_x(8)
                                         .align(Align::Center) + |ui| {
-                                        text(ui, &group_label).font_size(VAULT_SECONDARY_FONT).weight(650).color(MUTED);
+                                        let label_size = ui.theme().metrics.label_size;
+                                        text(ui, &group_label).font_size(label_size).weight(600).color(MUTED);
                                     };
                                 }
                             let selected = self.selected == item.id;
@@ -1344,9 +1347,10 @@ impl Warden {
                                     {
                                         brand(ui, item, 38.);
                                         column(ui).width(0.).grow(1.).min_width(0.).gap(1) + |ui| {
-                                            text(ui, &item.name).weight(if selected { 650 } else { 550 }).font_size(VAULT_ROW_FONT)
+                                            let label_size = ui.theme().metrics.label_size;
+                                            text(ui, &item.name).weight(if selected { 600 } else { 500 })
                                                 .width_percent(100.).ellipsis(true);
-                                            text(ui, &item.user).font_size(VAULT_SECONDARY_FONT).color(MUTED)
+                                            text(ui, &item.user).font_size(label_size).color(MUTED)
                                                 .width_percent(100.).ellipsis(true);
                                         };
                                         if item.favorite || item.has_totp || item.has_passkey {

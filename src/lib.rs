@@ -37,6 +37,9 @@ impl plico_dev::App for Warden {
         theme.selection = 0xdfeafa;
         theme.metrics.font_size = 13;
         theme.metrics.radius = display::CORNER_RADIUS;
+        if cfg!(target_os = "macos") {
+            theme.metrics.control_height = 32;
+        }
         theme
     }
     fn on_key_event(&mut self, key: &plico::KeyEvent) -> bool {
