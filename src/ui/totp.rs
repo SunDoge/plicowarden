@@ -130,15 +130,20 @@ impl Warden {
                     }
                 };
             } else {
-                let viewport = ui.viewport_width();
-                let sidebar_used = if viewport < 640. || !self.sidebar {
-                    0.
-                } else if viewport < 1120. {
-                    220. + 8.
-                } else {
-                    260. + 8.
-                };
-                let available = (viewport - sidebar_used - 64.).max(260.);
+                let available = ui
+                    .layout_size()
+                    .map(|size| (size[0] - 48.).max(260.))
+                    .unwrap_or_else(|| {
+                        let viewport = ui.viewport_width();
+                        let sidebar_used = if viewport < 640. || !self.sidebar {
+                            0.
+                        } else if viewport < 1120. {
+                            220. + 8.
+                        } else {
+                            260. + 8.
+                        };
+                        (viewport - sidebar_used - 64.).max(260.)
+                    });
                 let cols = (((available + 12.) / (280. + 12.)).floor() as usize).clamp(1, 4);
                 column(ui).width_percent(100.).gap(12) + |ui| {
                     for (row_idx, chunk) in filtered.chunks(cols).enumerate() {

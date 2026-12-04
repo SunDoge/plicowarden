@@ -1432,7 +1432,8 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
     assert!(has_text(&ui, "One-time Codes"));
     assert!(has_text(&ui, "GitHub"));
     assert!(has_text(&ui, "Amazon"));
-    // Middle vault list is hidden on the dedicated One-time Codes page.
+    // Middle vault list animates out smoothly and unmounts after the transition settles.
+    ui.advance(std::time::Duration::from_millis(240)).unwrap();
     assert!(
         !ui.snapshot()
             .exposed_nodes()
@@ -1527,4 +1528,43 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
             .as_ref()
             .is_some_and(|(key, _)| key == "generator")
     );
+}
+
+#[test]
+fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_grid() {
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(expected))
+    };
+
+    // Switch Vault -> One-time Codes: mid-transition retains both outgoing and incoming panes.
+    click(&mut ui, "One-time Codes");
+    ui.advance(std::time::Duration::from_millis(60)).unwrap();
+    assert!(has_text(&ui, "One-time Codes"), "incoming page must be mounted mid-transition");
+    assert!(has_text(&ui, "Username"), "outgoing detail pane must stay mounted to prevent blank flash");
+
+    // After transition settles, outgoing pane and collapsed list unmount cleanly.
+    ui.advance(std::time::Duration::from_millis(220)).unwrap();
+    assert!(has_text(&ui, "One-time Codes"));
+    assert!(!has_text(&ui, "Username"));
+
+    // Switch One-time Codes -> Generator: cross-fade retains both without key collision.
+    click(&mut ui, "Generator");
+    ui.advance(std::time::Duration::from_millis(60)).unwrap();
+    assert!(has_text(&ui, "Generated password"));
+    assert!(has_text(&ui, "5 codes"));
+    ui.advance(std::time::Duration::from_millis(220)).unwrap();
+    assert!(has_text(&ui, "Generated password"));
+    assert!(!has_text(&ui, "5 codes"));
+
+    // Toggling the sidebar on One-time Codes animates smoothly without remount errors.
+    click(&mut ui, "One-time Codes");
+    ui.advance(std::time::Duration::from_millis(240)).unwrap();
+    click(&mut ui, "Toggle sidebar");
+    ui.advance(std::time::Duration::from_millis(60)).unwrap();
+    assert!(has_text(&ui, "GitHub"));
+    ui.advance(std::time::Duration::from_millis(220)).unwrap();
+    assert!(has_text(&ui, "GitHub"));
 }

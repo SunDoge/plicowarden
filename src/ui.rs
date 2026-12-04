@@ -255,6 +255,14 @@ pub fn section(ui: &mut UiContext, name: &str) {
     let label_size = ui.theme().metrics.label_size;
     text(ui, name).padding_x(10).padding_y(8).font_size(label_size).weight(600).color(MUTED);
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ActivePane {
+    Editor,
+    Totp,
+    Generator,
+    Vault,
+}
+
 #[derive(Clone, Copy)]
 struct VaultContentLayout {
     hide_list: bool,
@@ -265,7 +273,6 @@ struct VaultContentLayout {
     list_width: f32,
     compact: bool,
     content_route: u64,
-    content_transition: u16,
 }
 
 impl Warden {
@@ -285,10 +292,13 @@ impl Warden {
         }
         let content_route = crate::model::business_key(if self.editor.is_some() {
             "editor"
+        } else if self.router.show(Page::Totp) {
+            "codes"
+        } else if self.router.show(Page::Generator) {
+            "generator"
         } else {
             self.filter.as_str()
         });
-        let content_transition = ui.theme().metrics.interaction_ms;
         let compact = ui.viewport_width() < 1120.;
         // Triwarden gives the navigation and list different widths: a narrow
         // sidebar and a wider item list, both compact enough to leave the
@@ -485,7 +495,7 @@ impl Warden {
                                 // scheduling and the reduced-motion policy.
                                 let full_extent = navigation_width + 8.;
                                 let extent = full_extent * visibility;
-                                column(ui).position(plico::Position::Relative)
+                                column(ui).key("vault-sidebar-slot").position(plico::Position::Relative)
                                     .width(extent).height_percent(100.).shrink(0.).clip(true) + |ui| {
                                     column(ui).position(plico::Position::Relative)
                                         .width(full_extent).height_percent(100.).shrink(0.)
@@ -496,12 +506,12 @@ impl Warden {
                             }
                             self.vault_content(ui, &visible, VaultContentLayout {
                                 hide_list, hide_detail, single, narrow, viewport_width, list_width,
-                                compact, content_route, content_transition,
+                                compact, content_route,
                             });
                         } else {
                             self.vault_content(ui, &visible, VaultContentLayout {
                                 hide_list, hide_detail, single, narrow, viewport_width, list_width,
-                                compact, content_route, content_transition,
+                                compact, content_route,
                             });
                         }
                     }
@@ -547,25 +557,28 @@ impl Warden {
     #[rustfmt::skip]
     fn vault_content(&mut self, ui: &mut UiContext, visible: &[Item], layout: VaultContentLayout) {
         let VaultContentLayout { hide_list, hide_detail, single, narrow, viewport_width, list_width,
-            compact, content_route, content_transition } = layout;
+            compact, content_route } = layout;
         let presented_id = self.details.as_ref()
             .map(|details| details.id.as_str())
             .filter(|id| self.items.iter().any(|item| item.id == *id))
             .unwrap_or(self.selected.as_str())
             .to_owned();
-        let detail_mode = self.editor.is_none()
-            && self.router.show(Page::Vault)
-            && !visible.is_empty();
+        let active_pane = if self.editor.is_some() {
+            ActivePane::Editor
+        } else if self.router.show(Page::Totp) {
+            ActivePane::Totp
+        } else if self.router.show(Page::Generator) {
+            ActivePane::Generator
+        } else {
+            ActivePane::Vault
+        };
+        let detail_mode = active_pane == ActivePane::Vault && !visible.is_empty();
         let detail_key = crate::model::business_key(&presented_id);
         let pane_key = if detail_mode {
             content_route ^ detail_key.rotate_left(17)
         } else {
             content_route
         };
-        // The keyed scroll pane prevents fields from different vault items
-        // being reconciled as the same conditional nodes and gives every item
-        // an independent top scroll position. One injected-clock animation
-        // softens the atomic replacement without animating layout.
         let detail_progress = if detail_mode && !ui.display_preferences().reduce_motion {
             self.detail_transition_started_at.map_or(1., |started| {
                 let raw = ui.now().saturating_sub(started).as_secs_f64() / 0.16;
@@ -577,75 +590,154 @@ impl Warden {
         } else {
             1.
         };
-        column(ui).width(0.).grow(1.).min_width(0.).height_percent(100.)
+        let page_motion = ui.state(|| std::cell::RefCell::new(plico::ContentTransition::<ActivePane>::default()));
+        let page_frame = {
+            let binding = page_motion.read();
+            let mut motion = binding.borrow_mut();
+            motion.sample(ui, active_pane, std::time::Duration::from_millis(180))
+        };
+        column(ui).key("vault-content-slot").width(0.).grow(1.).min_width(0.).height_percent(100.)
             .gap(0) + |ui| {
             if self.bulk_mode && !self.settings_open {
                 self.bulk_toolbar(ui, visible);
             }
-            row(ui).width_percent(100.).height(0.).grow(1.).gap(8) + |ui| {
-                if !hide_list {
+            row(ui).width_percent(100.).height(0.).grow(1.).gap(0) + |ui| {
+                let list_target = if hide_list { 0. } else { 1. };
+                let list_visibility = if single {
+                    list_target
+                } else {
+                    ui.animate(
+                        "vault.list.visibility",
+                        list_target,
+                        std::time::Duration::from_millis(220),
+                    )
+                };
+                if list_visibility > f32::EPSILON {
                     let width = if single { (viewport_width - 16.).max(1.) }
                         else if narrow { 300. } else { list_width };
-                    self.item_list(ui, visible, width, hide_detail);
+                    let gap = if hide_detail { 0. } else { 8. };
+                    let full_extent = width + gap;
+                    let extent = full_extent * list_visibility;
+                    column(ui).key("vault-list-slot").position(plico::Position::Relative)
+                        .width(extent).height_percent(100.).shrink(0.).clip(true)
+                        .disabled(hide_list) + |ui| {
+                        row(ui).position(plico::Position::Relative)
+                            .width(full_extent).height_percent(100.).shrink(0.)
+                            .padding_right(gap)
+                            .translate(extent - full_extent, 0.) + |ui| {
+                            self.item_list(ui, visible, width, hide_detail);
+                        };
+                    };
                 }
                 if hide_detail {
-                    column(ui).width(0.).grow(1.).end();
+                    column(ui).key("vault-detail-spacer").width(0.).grow(1.).end();
                 } else {
-                    column(ui).key(pane_key).width(0.).grow(1.).min_width(0.)
-                        .height_percent(100.).scroll_y(self.editor.is_none())
-                        .padding_bottom(if self.editor.is_some() { 0. } else { 56. })
-                        .transition(content_transition)
-                        .gap(12).padding_top(0.) + |ui|
-                    {
-                        if self.editor.is_some() {
-                            self.editor_ui(ui);
-                        } else if self.router.show(Page::Totp) {
-                            self.totp_ui(ui);
-                        } else if self.router.show(Page::Generator) {
-                            self.generator_ui(ui);
-                        } else if self.items.is_empty() {
-                            column(ui).width_percent(100.).height_percent(100.)
-                                .align(Align::Center).justify(Justify::Center)
-                                .padding_x(16.).padding_bottom(60.) + |ui| {
-                                surface(ui).width_percent(100.).max_width(420.).padding(28.).gap(12.)
-                                    .align(Align::Center) + |ui| {
-                                    self.empty_vault(ui);
-                                };
+                    let crossfading = page_frame.from != page_frame.to
+                        && page_frame.progress < 1.
+                        && !(page_frame.from == ActivePane::Editor && self.editor.is_none());
+                    column(ui).key("vault-pane-stage").position(plico::Position::Relative)
+                        .width(0.).grow(1.).min_width(0.).height_percent(100.).clip(true) + |ui| {
+                        if crossfading {
+                            let eased = plico::Easing::EaseOut.sample(page_frame.progress) as f32;
+                            column(ui).key("pane-outgoing")
+                                .absolute(0., 0.).width_percent(100.).height_percent(100.)
+                                .opacity(1. - eased)
+                                .disabled(true) + |ui| {
+                                self.render_active_pane(
+                                    ui, page_frame.from, visible, &presented_id,
+                                    pane_key ^ 0x9e37_79b9, detail_key, detail_progress, compact, false,
+                                );
                             };
-                        } else if !visible.is_empty()
-                            && let Some(item) = self.items.iter().find(|i| i.id == presented_id).cloned()
-                        {
-                            column(ui).key(detail_key).width_percent(100.).gap(12)
-                                .opacity(0.94 + 0.06 * detail_progress)
-                                .motion(plico::Motion::None) + |ui| {
-                                self.detail(ui, &item, compact);
+                            column(ui).key("pane-incoming")
+                                .width_percent(100.).height_percent(100.)
+                                .opacity(0.2 + 0.8 * eased)
+                                .translate(0., (1. - eased) * 5.) + |ui| {
+                                self.render_active_pane(
+                                    ui, page_frame.to, visible, &presented_id,
+                                    pane_key, detail_key, detail_progress, compact, true,
+                                );
                             };
                         } else {
-                            column(ui).width_percent(100.).height_percent(100.)
-                                .radius(RADIUS).border(1., EDGE).background(Color::Panel)
-                                .align(Align::Center).justify(Justify::Center)
-                                .padding(28.).gap(10.) + |ui| {
-                                column(ui).width(44.).height(44.).radius(22.)
-                                    .background(Color::Control).border(1., EDGE)
-                                    .align(Align::Center).justify(Justify::Center) + |ui| {
-                                    glyph(ui, "search", 18., MUTED);
-                                };
-                                text(ui, "No item selected").font_size(14).weight(600).color(INK);
-                                text(ui, "Adjust your search or choose another category to inspect an item.")
-                                    .font_size(12).color(MUTED);
-                            };
-                        }
-                        if copyable_error(ui, &self.error) {
-                            self.commands.push(
-                                crate::model::HostCommand::CopyError(self.error.clone()));
-                        }
-                        if !self.notice.is_empty() {
-                            text(ui, &self.notice).font_size(13).color(MUTED)
-                                .width_percent(100.);
+                            self.render_active_pane(
+                                ui, active_pane, visible, &presented_id,
+                                pane_key, detail_key, detail_progress, compact, true,
+                            );
                         }
                     };
                 }
             };
+        };
+    }
+    #[component]
+    #[rustfmt::skip]
+    #[allow(clippy::too_many_arguments)]
+    fn render_active_pane(
+        &mut self,
+        ui: &mut UiContext,
+        pane: ActivePane,
+        visible: &[Item],
+        presented_id: &str,
+        pane_key: u64,
+        detail_key: u64,
+        detail_progress: f32,
+        compact: bool,
+        show_feedback: bool,
+    ) {
+        let is_editor = pane == ActivePane::Editor;
+        column(ui).key(pane_key).width_percent(100.).height_percent(100.)
+            .scroll_y(!is_editor)
+            .padding_bottom(if is_editor { 0. } else { 56. })
+            .gap(12).padding_top(0.) + |ui|
+        {
+            match pane {
+                ActivePane::Editor => self.editor_ui(ui),
+                ActivePane::Totp => self.totp_ui(ui),
+                ActivePane::Generator => self.generator_ui(ui),
+                ActivePane::Vault => {
+                    if self.items.is_empty() {
+                        column(ui).width_percent(100.).height_percent(100.)
+                            .align(Align::Center).justify(Justify::Center)
+                            .padding_x(16.).padding_bottom(60.) + |ui| {
+                            surface(ui).width_percent(100.).max_width(420.).padding(28.).gap(12.)
+                                .align(Align::Center) + |ui| {
+                                self.empty_vault(ui);
+                            };
+                        };
+                    } else if !visible.is_empty()
+                        && let Some(item) = self.items.iter().find(|i| i.id == presented_id).cloned()
+                    {
+                        column(ui).key(detail_key).width_percent(100.).gap(12)
+                            .opacity(0.94 + 0.06 * detail_progress)
+                            .motion(plico::Motion::None) + |ui| {
+                            self.detail(ui, &item, compact);
+                        };
+                    } else {
+                        column(ui).width_percent(100.).height_percent(100.)
+                            .radius(RADIUS).border(1., EDGE).background(Color::Panel)
+                            .align(Align::Center).justify(Justify::Center)
+                            .padding(28.).gap(10.) + |ui| {
+                            column(ui).width(44.).height(44.).radius(22.)
+                                .background(Color::Control).border(1., EDGE)
+                                .align(Align::Center).justify(Justify::Center) + |ui| {
+                                glyph(ui, "search", 18., MUTED);
+                            };
+                            text(ui, "No item selected").font_size(14).weight(600).color(INK);
+                            text(ui, "Adjust your search or choose another category to inspect an item.")
+                                .font_size(12).color(MUTED);
+                        };
+                    }
+                }
+            }
+            if show_feedback {
+                if copyable_error(ui, &self.error) {
+                    self.commands.push(
+                        crate::model::HostCommand::CopyError(self.error.clone()));
+                }
+                if !self.notice.is_empty() {
+                    text(ui, &self.notice).font_size(13).color(MUTED)
+                        .width_percent(100.);
+                }
+            }
         };
     }
     #[component]
