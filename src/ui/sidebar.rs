@@ -184,7 +184,6 @@ fn folder_row(ui: &mut UiContext, row: &FolderRow, selected: bool, disabled: boo
     }).response.clicked()
 }
 
-
 impl Warden {
     #[component]
     #[rustfmt::skip]

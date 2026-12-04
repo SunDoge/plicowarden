@@ -1,7 +1,10 @@
 use super::*;
 use crate::model::{HostCommand, Warden};
 use plico::prelude::*;
-use plicowarden_sdk::{Request, ssh_agent::{AccessRecord, Outcome}};
+use plicowarden_sdk::{
+    Request,
+    ssh_agent::{AccessRecord, Outcome},
+};
 
 /// One SSH history record: who asked and which key on the left, a quiet
 /// outlined outcome badge on the right, and the relative time below it.
@@ -50,7 +53,6 @@ fn settings_nav(ui: &mut UiContext, icon: &str, label: &str, selected: bool) -> 
             .width(0.).grow(1.).min_width(0.).ellipsis(true);
     }).response.clicked()
 }
-
 
 impl Warden {
     /// Settings opens over the vault as a compact sheet with its own section

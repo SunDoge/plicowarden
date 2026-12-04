@@ -179,7 +179,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                 }
                 let [x0, y0, x1, y1] = node.bounds;
                 assert!(
-                    !(x0 < 88. && x1 > 0. && y0 < 56. && y1 > 0.),
+                    !(x0 < 76. && x1 > 0. && y0 < 40. && y1 > 0.),
                     "window controls overlap {:?} at {factor}",
                     node.label
                 );

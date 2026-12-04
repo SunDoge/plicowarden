@@ -271,9 +271,9 @@ impl Warden {
                 self.accounts_ui(ui);
                 if self.custom_titlebar {
                     self.window_controls(ui);
-                    let inset = (88. / self.zoom.factor()) as f32;
+                    let inset = (76. / self.zoom.factor()) as f32;
                     let width = (ui.viewport_width() - inset).max(1.);
-                    row(ui).absolute(inset, 0.).width(width).height((56. / self.zoom.factor()) as f32) + |ui| {
+                    row(ui).absolute(inset, 0.).width(width).height((44. / self.zoom.factor()) as f32) + |ui| {
                         self.window_drag_region(ui, false);
                     };
                 }
@@ -283,16 +283,18 @@ impl Warden {
             // levels below 100% the header must grow in logical units to keep
             // the panes clear of them.
             let header_height = if self.custom_titlebar {
-                44_f32.max(44. / self.zoom.factor() as f32)
+                36_f32.max(36. / self.zoom.factor() as f32)
             } else {
-                40.
+                34.
             };
-            column(ui).width_percent(100.).height_percent(100.).padding(VAULT_EDGE_INSET).gap(8) + |ui| {
+            column(ui).width_percent(100.).height_percent(100.)
+                .padding_left(VAULT_EDGE_INSET).padding_right(VAULT_EDGE_INSET)
+                .padding_bottom(VAULT_EDGE_INSET).padding_top(4.).gap(4) + |ui| {
                 row(ui).position(plico::Position::Relative).width_percent(100.).height(header_height)
-                    .shrink(0.).padding_x(4).align(Align::Center).gap(12) + |ui|
+                    .shrink(0.).padding_x(4).align(Align::Center).gap(10) + |ui|
                 {
                     if self.custom_titlebar {
-                        column(ui).width((88. / self.zoom.factor()) as f32).shrink(0.).end();
+                        column(ui).width((72. / self.zoom.factor()) as f32).shrink(0.).end();
                     }
                     if narrow {
                         if self.compact_sidebar {
@@ -571,7 +573,7 @@ impl Warden {
         use plico_renderer::WindowCommand;
         // Window chrome stays at OS point size regardless of content zoom.
         let unit = (1. / self.zoom.factor()) as f32;
-        row(ui).absolute(26. * unit, 20. * unit).gap(0).height(24. * unit) + |ui| {
+        row(ui).absolute(16. * unit, 10. * unit).gap(0).height(24. * unit) + |ui| {
             for (label, name, color, ink, command) in [
                 (
                     "Close window",
