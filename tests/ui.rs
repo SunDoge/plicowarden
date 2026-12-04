@@ -1440,6 +1440,29 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
             .any(|n| n.label.as_deref() == Some("Select GitHub"))
     );
 
+    // Every One-time Codes card has the same column width, including the last row.
+    let snapshot = ui.snapshot();
+    let exposed = snapshot.exposed_nodes();
+    let open_x = |name: &str| {
+        exposed
+            .iter()
+            .find(|n| n.label.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .bounds[2]
+    };
+    // Demo vault has 5 TOTP items (Airbnb, Amazon, Figma, GitHub, Linear).
+    // At 1440px (3 columns), row 1 has Airbnb/Amazon/Figma and row 2 has GitHub/Linear.
+    // The 1st column card on row 2 (GitHub) must align with the 1st column card on row 1 (Airbnb),
+    // and the 2nd column card on row 2 (Linear) must align with the 2nd column card on row 1 (Amazon).
+    assert!(
+        (open_x("Open Airbnb") - open_x("Open GitHub")).abs() <= 1.5,
+        "row 2 col 1 should match row 1 col 1 width"
+    );
+    assert!(
+        (open_x("Open Amazon") - open_x("Open Linear")).abs() <= 1.5,
+        "row 2 col 2 should match row 1 col 2 width"
+    );
+
     // Filtering narrows the visible TOTP cards.
     text(&mut ui, "Filter one-time codes", "github");
     assert!(has_text(&ui, "GitHub"));

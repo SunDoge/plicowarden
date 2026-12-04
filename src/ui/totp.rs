@@ -32,12 +32,13 @@ impl Warden {
     #[rustfmt::skip]
     pub(super) fn totp_ui(&mut self, ui: &mut UiContext) {
         let query = self.totp_query.trim().to_lowercase();
-        let all_totp: Vec<Item> = self
+        let mut all_totp: Vec<Item> = self
             .items
             .iter()
             .filter(|item| !item.deleted && !item.archived && item.has_totp)
             .cloned()
             .collect();
+        all_totp.sort_by_key(|a| a.name.to_lowercase());
         let filtered: Vec<Item> = all_totp
             .iter()
             .filter(|item| {
@@ -119,92 +120,150 @@ impl Warden {
                     }
                 };
             } else {
-                row(ui).width_percent(100.).gap(12).wrap(true).align(Align::Stretch) + |ui| {
-                    for item in &filtered {
-                        ui.keyed(crate::model::business_key(&item.id), |ui| {
-                            inset_card(ui).width(0.).grow(1.).min_width(270.).max_width(440.)
-                                .padding(14.).gap(12.) + |ui| {
-                                row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
-                                    brand(ui, item, 36.);
-                                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
-                                        text(ui, &item.name).font_size(14).weight(650).color(INK)
-                                            .width_percent(100.).ellipsis(true);
-                                        text(ui, &item.user).font_size(12).color(MUTED)
-                                            .width_percent(100.).ellipsis(true);
+                let viewport = ui.viewport_width();
+                let sidebar_used = if viewport < 640. || !self.sidebar {
+                    0.
+                } else if viewport < 1120. {
+                    220. + 8.
+                } else {
+                    260. + 8.
+                };
+                let available = (viewport - sidebar_used - 64.).max(260.);
+                let cols = (((available + 12.) / (280. + 12.)).floor() as usize).clamp(1, 4);
+                column(ui).width_percent(100.).gap(12) + |ui| {
+                    for (row_idx, chunk) in filtered.chunks(cols).enumerate() {
+                        row(ui).key(row_idx as u64).width_percent(100.).gap(12).align(Align::Stretch) + |ui| {
+                            for item in chunk {
+                                ui.keyed(crate::model::business_key(&item.id), |ui| {
+                                    inset_card(ui).width(0.).grow(1.).min_width(0.)
+                                        .padding(14.).gap(12.) + |ui| {
+                                        let has_live_code = self.totp_codes.get(&item.id).map(|(c, _)| c.code.clone());
+                                        if let Some(choice) = ui.context_menu(|| {
+                                            let mut items = vec![
+                                                plico::ContextMenuItem::Item {
+                                                    id: "copy".into(),
+                                                    label: "Copy verification code".into(),
+                                                    enabled: !self.authenticated || has_live_code.is_some(),
+                                                    checked: false,
+                                                },
+                                                plico::ContextMenuItem::Item {
+                                                    id: "open".into(),
+                                                    label: "Open item".into(),
+                                                    enabled: true,
+                                                    checked: false,
+                                                },
+                                            ];
+                                            if self.authenticated {
+                                                items.push(plico::ContextMenuItem::Separator);
+                                                items.push(plico::ContextMenuItem::Item {
+                                                    id: "refresh".into(),
+                                                    label: "Refresh code".into(),
+                                                    enabled: true,
+                                                    checked: false,
+                                                });
+                                            }
+                                            items
+                                        }) {
+                                            match choice.command.as_str() {
+                                                "copy" => {
+                                                    if let Some(code) = has_live_code.clone() {
+                                                        copy_code = Some(code);
+                                                    } else if !self.authenticated {
+                                                        copy_demo = true;
+                                                    }
+                                                }
+                                                "open" => open_item = Some(item.id.clone()),
+                                                "refresh" => refresh_item = Some(item.id.clone()),
+                                                _ => {}
+                                            }
+                                        }
+                                        row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                                            brand(ui, item, 36.);
+                                            column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
+                                                text(ui, &item.name).font_size(14).weight(650).color(INK)
+                                                    .width_percent(100.).ellipsis(true);
+                                                text(ui, &item.user).font_size(12).color(MUTED)
+                                                    .width_percent(100.).ellipsis(true);
+                                            };
+                                            if (button_base(ui, format!("Open {}", item.name))
+                                                .height(24.).padding_x(8.).radius(6.)
+                                                .border(0., EDGE).background(Color::Panel).background_alpha(0.)
+                                                .hover_background(Color::ControlHover)
+                                                .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                text(ui, "Open").font_size(11).weight(600).color(MUTED);
+                                            }).response.clicked()
+                                            {
+                                                open_item = Some(item.id.clone());
+                                            }
+                                        };
+                                        column(ui).width_percent(100.).height(1.).background(EDGE).end();
+                                        row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                                            if self.authenticated {
+                                                if let Some((code, received_at)) = self.totp_codes.get(&item.id) {
+                                                    let formatted = format_totp_code(&code.code);
+                                                    let (remaining, fraction) = live_totp_remaining(ui, code, *received_at);
+                                                    text(ui, &formatted).font_size(22).weight(700)
+                                                        .font_family(plico::FontFamily::Monospace)
+                                                        .color(if remaining <= 5 { Color::Warning } else { INK })
+                                                        .grow(1.);
+                                                    totp_countdown(ui, remaining, fraction);
+                                                    if (button_base(ui, format!("Copy code for {}", item.name))
+                                                        .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                        .border(1., EDGE).background(Color::Panel)
+                                                        .hover_background(Color::ControlHover)
+                                                        .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                        glyph(ui, "copy", 13., MUTED);
+                                                        text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                                    }).response.clicked()
+                                                    {
+                                                        copy_code = Some(code.code.clone());
+                                                    }
+                                                } else {
+                                                    text(ui, "— — — · — — —").font_size(18).weight(600)
+                                                        .font_family(plico::FontFamily::Monospace)
+                                                        .color(MUTED).grow(1.);
+                                                    if (button_base(ui, format!("Load code for {}", item.name))
+                                                        .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                        .border(1., EDGE).background(Color::Panel)
+                                                        .hover_background(Color::ControlHover)
+                                                        .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                        glyph(ui, "sync", 13., MUTED);
+                                                        text(ui, "Load").font_size(12).weight(600).color(INK);
+                                                    }).response.clicked()
+                                                    {
+                                                        refresh_item = Some(item.id.clone());
+                                                    }
+                                                }
+                                            } else {
+                                                let raw = demo_totp_code(&item.id);
+                                                let formatted = format_totp_code(raw);
+                                                let (remaining, fraction) = demo_totp_remaining(ui, 30);
+                                                text(ui, &formatted).font_size(22).weight(700)
+                                                    .font_family(plico::FontFamily::Monospace)
+                                                    .color(if remaining <= 5 { Color::Warning } else { INK })
+                                                    .grow(1.);
+                                                totp_countdown(ui, remaining, fraction);
+                                                if (button_base(ui, format!("Copy code for {}", item.name))
+                                                    .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                    .border(1., EDGE).background(Color::Panel)
+                                                    .hover_background(Color::ControlHover)
+                                                    .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                    glyph(ui, "copy", 13., MUTED);
+                                                    text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                                }).response.clicked()
+                                                {
+                                                    copy_demo = true;
+                                                }
+                                            }
+                                        };
                                     };
-                                    if (button_base(ui, format!("Open {}", item.name))
-                                        .height(24.).padding_x(8.).radius(6.)
-                                        .border(0., EDGE).background(Color::Panel).background_alpha(0.)
-                                        .hover_background(Color::ControlHover)
-                                        .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                        text(ui, "Open").font_size(11).weight(600).color(MUTED);
-                                    }).response.clicked()
-                                    {
-                                        open_item = Some(item.id.clone());
-                                    }
-                                };
-                                column(ui).width_percent(100.).height(1.).background(EDGE).end();
-                                row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
-                                    if self.authenticated {
-                                        if let Some((code, received_at)) = self.totp_codes.get(&item.id) {
-                                            let formatted = format_totp_code(&code.code);
-                                            let (remaining, fraction) = live_totp_remaining(ui, code, *received_at);
-                                            text(ui, &formatted).font_size(22).weight(700)
-                                                .font_family(plico::FontFamily::Monospace)
-                                                .color(if remaining <= 5 { Color::Warning } else { INK })
-                                                .grow(1.);
-                                            totp_countdown(ui, remaining, fraction);
-                                            if (button_base(ui, format!("Copy code for {}", item.name))
-                                                .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
-                                                .border(1., EDGE).background(Color::Panel)
-                                                .hover_background(Color::ControlHover)
-                                                .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                                glyph(ui, "copy", 13., MUTED);
-                                                text(ui, "Copy").font_size(12).weight(600).color(INK);
-                                            }).response.clicked()
-                                            {
-                                                copy_code = Some(code.code.clone());
-                                            }
-                                        } else {
-                                            text(ui, "— — — · — — —").font_size(18).weight(600)
-                                                .font_family(plico::FontFamily::Monospace)
-                                                .color(MUTED).grow(1.);
-                                            if (button_base(ui, format!("Load code for {}", item.name))
-                                                .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
-                                                .border(1., EDGE).background(Color::Panel)
-                                                .hover_background(Color::ControlHover)
-                                                .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                                glyph(ui, "sync", 13., MUTED);
-                                                text(ui, "Load").font_size(12).weight(600).color(INK);
-                                            }).response.clicked()
-                                            {
-                                                refresh_item = Some(item.id.clone());
-                                            }
-                                        }
-                                    } else {
-                                        let raw = demo_totp_code(&item.id);
-                                        let formatted = format_totp_code(raw);
-                                        let (remaining, fraction) = demo_totp_remaining(ui, 30);
-                                        text(ui, &formatted).font_size(22).weight(700)
-                                            .font_family(plico::FontFamily::Monospace)
-                                            .color(if remaining <= 5 { Color::Warning } else { INK })
-                                            .grow(1.);
-                                        totp_countdown(ui, remaining, fraction);
-                                        if (button_base(ui, format!("Copy code for {}", item.name))
-                                            .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
-                                            .border(1., EDGE).background(Color::Panel)
-                                            .hover_background(Color::ControlHover)
-                                            .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                            glyph(ui, "copy", 13., MUTED);
-                                            text(ui, "Copy").font_size(12).weight(600).color(INK);
-                                        }).response.clicked()
-                                        {
-                                            copy_demo = true;
-                                        }
-                                    }
-                                };
-                            };
-                        });
+                                });
+                            }
+                            for spacer_idx in chunk.len()..cols {
+                                column(ui).key(spacer_idx).width(0.).grow(1.).min_width(0.)
+                                    .padding(14.).border(1., EDGE).opacity(0.).end();
+                            }
+                        };
                     }
                 };
             }

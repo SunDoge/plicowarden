@@ -420,6 +420,8 @@ pub struct Warden {
     pub totp_codes: HashMap<String, (TotpCode, std::time::Duration)>,
     /// In-flight TOTP request tickets mapped to their item id.
     pub totp_tickets: HashMap<u64, String>,
+    /// Pending `Request::TotpBatch` ticket for the One-time Codes dashboard.
+    pub totp_batch_ticket: Option<u64>,
     pub totp_query: String,
     pub frame_time: plico::FrameTime,
     pub editor: Option<Editor>,
@@ -562,6 +564,7 @@ impl Default for Warden {
             code_received_at: None,
             totp_codes: HashMap::new(),
             totp_tickets: HashMap::new(),
+            totp_batch_ticket: None,
             totp_query: String::new(),
             frame_time: Default::default(),
             editor: None,
@@ -923,6 +926,7 @@ impl Warden {
         self.code_received_at = None;
         self.totp_codes.clear();
         self.totp_tickets.clear();
+        self.totp_batch_ticket = None;
         self.totp_query.clear();
         self.notice.clear();
         if self.authenticated {
@@ -996,20 +1000,29 @@ impl Warden {
         });
     }
     pub fn refresh_all_totp(&mut self) {
-        if !self.authenticated || self.busy {
+        if !self.authenticated || self.busy || self.totp_batch_ticket.is_some() {
             return;
         }
         let ids: Vec<String> = self
             .items
             .iter()
-            .filter(|item| !item.deleted && !item.archived && item.has_totp)
+            .filter(|item| {
+                !item.deleted
+                    && !item.archived
+                    && item.has_totp
+                    && !self.totp_codes.contains_key(&item.id)
+            })
             .map(|item| item.id.clone())
             .collect();
-        for id in ids {
-            if !self.totp_codes.contains_key(&id) {
-                self.request_totp_for(id);
-            }
+        if ids.is_empty() {
+            return;
         }
+        self.ticket = self.ticket.wrapping_add(1);
+        self.totp_batch_ticket = Some(self.ticket);
+        self.commands.push(HostCommand::Account {
+            ticket: self.ticket,
+            request: Box::new(Request::TotpBatch(ids)),
+        });
     }
     pub fn open_totp(&mut self) {
         self.router.go(Page::Totp);
@@ -1099,6 +1112,7 @@ impl Warden {
         self.code_received_at = None;
         self.totp_codes.clear();
         self.totp_tickets.clear();
+        self.totp_batch_ticket = None;
         self.totp_query.clear();
         self.editor = None;
         self.password.clear();
@@ -1394,6 +1408,7 @@ impl Warden {
         self.code_received_at = None;
         self.totp_codes.clear();
         self.totp_tickets.clear();
+        self.totp_batch_ticket = None;
         self.totp_query.clear();
         let visible = self.visible();
         if !visible.iter().any(|i| i.id == self.selected) {
@@ -1564,14 +1579,14 @@ impl Warden {
 
         if let Ok(Reply::TotpExpired(expiry)) = &event.result {
             self.totp_codes
-                .retain(|_, (code, _)| code.expires_at != *expiry);
+                .retain(|_, (code, _)| code.expires_at > *expiry);
             if self.router.show(Page::Totp) {
                 self.refresh_all_totp();
             }
             if self
                 .code
                 .as_ref()
-                .is_some_and(|code| code.expires_at == *expiry)
+                .is_some_and(|code| code.expires_at <= *expiry)
             {
                 self.code = None;
                 self.code_received_at = None;
@@ -1585,6 +1600,19 @@ impl Warden {
                     && !self.selected.is_empty()
                 {
                     self.request(Request::Totp(self.selected.clone()));
+                }
+            }
+            return;
+        }
+        if self.totp_batch_ticket == Some(event.ticket) {
+            self.totp_batch_ticket = None;
+            if let Ok(Reply::TotpBatch(codes)) = event.result {
+                for (item_id, code) in codes {
+                    if item_id == self.selected {
+                        self.code = Some(code.clone());
+                        self.code_received_at = Some(self.frame_time.now);
+                    }
+                    self.totp_codes.insert(item_id, (code, self.frame_time.now));
                 }
             }
             return;
@@ -1981,7 +2009,7 @@ impl Warden {
                 | Reply::BackgroundSyncPaused => {
                     unreachable!("background replies handled separately")
                 }
-                Reply::Locked | Reply::TotpExpired(_) => {}
+                Reply::Locked | Reply::TotpExpired(_) | Reply::TotpBatch(_) => {}
             },
         }
     }

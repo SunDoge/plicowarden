@@ -66,6 +66,7 @@ pub enum Request {
     RevealCardNumber(String),
     PasswordHistory(String),
     Totp(String),
+    TotpBatch(Vec<String>),
     CopyField {
         id: String,
         field: String,
@@ -158,6 +159,7 @@ pub enum Reply {
         entries: Vec<(i64, Zeroizing<String>)>,
     },
     Totp(TotpCode),
+    TotpBatch(Vec<(String, TotpCode)>),
     Edit(EditData),
     Mutation(Mutation),
     BatchMutation(service::BatchMutation),
@@ -423,7 +425,7 @@ impl Client {
                     }
                     if background.is_some() && !matches!(&work.request,
                         Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::Search(_) |
-                        Request::PasswordHistory(_) | Request::Totp(_) | Request::CopyField {..} |
+                        Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) |
                         Request::ConfigureBiometric { .. } |
@@ -497,7 +499,17 @@ impl Client {
                     };
                     match result {
                         Some(result) => {
-                            if let Ok(Reply::Totp(code))=&result {code_expiry=Some(code.expires_at);}
+                            match &result {
+                                Ok(Reply::Totp(code)) => {
+                                    code_expiry = Some(code_expiry.map_or(code.expires_at, |e| e.min(code.expires_at)));
+                                }
+                                Ok(Reply::TotpBatch(codes)) => {
+                                    for (_, code) in codes {
+                                        code_expiry = Some(code_expiry.map_or(code.expires_at, |e| e.min(code.expires_at)));
+                                    }
+                                }
+                                _ => {}
+                            }
                             if result.as_ref().is_ok_and(authenticated_reply) {
                                 restart_notifications(&service, &mut notifications);
                             }
@@ -682,6 +694,7 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             id,
         },
         Request::Totp(id) => Reply::Totp(service.totp_code(&id).await?),
+        Request::TotpBatch(ids) => Reply::TotpBatch(service.totp_codes(&ids).await?),
         Request::CopyField { id, field } => {
             service.copy_field(&id, &field).await?;
             Reply::Copied

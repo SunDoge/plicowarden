@@ -556,49 +556,64 @@ fn notifications_stay_unread_until_the_panel_opens() {
 fn totp_page_tracks_concurrent_codes_refreshes_on_expiry_and_clears_on_lock() {
     let mut app = Warden::default();
     app.authenticated = true;
+    // Add extra TOTP items so the batch exceeds the 8-slot worker channel capacity.
+    for extra in 0..10 {
+        let mut item = app.items[0].clone();
+        item.id = format!("extra-totp-{extra}");
+        item.name = format!("Extra TOTP {extra}");
+        item.has_totp = true;
+        item.deleted = false;
+        item.archived = false;
+        app.items.push(item);
+    }
     app.open_totp();
     assert!(app.router.show(Page::Totp));
-    let expected_count = app
+    let expected_ids: Vec<String> = app
         .items
         .iter()
         .filter(|item| item.has_totp && !item.deleted && !item.archived)
-        .count();
-    assert!(expected_count >= 2);
-    assert_eq!(app.totp_tickets.len(), expected_count);
-
-    // Deliver concurrent TOTP replies for every requested ticket.
-    let pending: Vec<(u64, String)> = app
-        .totp_tickets
-        .iter()
-        .map(|(&ticket, id)| (ticket, id.clone()))
+        .map(|item| item.id.clone())
         .collect();
-    for (idx, (ticket, id)) in pending.iter().enumerate() {
-        app.apply(Event {
-            ticket: *ticket,
-            result: Ok(Reply::Totp(TotpCode {
-                code: format!("{:06}", 100_000 + idx),
-                period: 30,
-                valid_for: 18,
-                expires_at: 999,
-            })),
-        });
-        assert!(app.totp_codes.contains_key(id));
-    }
-    assert!(app.totp_tickets.is_empty());
-    assert_eq!(app.totp_codes.len(), expected_count);
+    assert!(expected_ids.len() > 10);
+    let batch_ticket = app.totp_batch_ticket.expect("batch TOTP ticket");
+    // Only a single batched command is sent instead of overflowing the worker channel.
+    assert_eq!(app.commands.len(), 1);
 
-    // Expiring codes are dropped and immediately re-requested while on Page::Totp.
+    let batch: Vec<(String, TotpCode)> = expected_ids
+        .iter()
+        .enumerate()
+        .map(|(idx, id)| {
+            (
+                id.clone(),
+                TotpCode {
+                    code: format!("{:06}", 100_000 + idx),
+                    period: 30,
+                    valid_for: 18,
+                    expires_at: 999,
+                },
+            )
+        })
+        .collect();
+    app.apply(Event {
+        ticket: batch_ticket,
+        result: Ok(Reply::TotpBatch(batch)),
+    });
+    assert!(app.totp_batch_ticket.is_none());
+    assert_eq!(app.totp_codes.len(), expected_ids.len());
+
+    // Expiring codes are dropped and immediately re-requested as a batch while on Page::Totp.
     app.apply(Event {
         ticket: 0,
         result: Ok(Reply::TotpExpired(999)),
     });
     assert!(app.totp_codes.is_empty());
-    assert_eq!(app.totp_tickets.len(), expected_count);
+    assert!(app.totp_batch_ticket.is_some());
 
     // Locking the vault wipes all TOTP codes, pending tickets, and filter text.
     app.totp_query = "github".into();
     app.lock();
     assert!(app.totp_codes.is_empty());
     assert!(app.totp_tickets.is_empty());
+    assert!(app.totp_batch_ticket.is_none());
     assert!(app.totp_query.is_empty());
 }

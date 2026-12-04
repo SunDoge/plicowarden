@@ -236,6 +236,7 @@ impl Warden {
                                 }
                             let selected = self.selected == item.id;
                             let mut clicked = false;
+                            let mut ctx_command: Option<String> = None;
                             row(ui).width_percent(100.).height(64.).shrink(0.).gap(6).align(Align::Start) + |ui| {
                                 if self.bulk_mode {
                                     let checked = self.bulk_selected.contains(&item.id);
@@ -269,6 +270,103 @@ impl Warden {
                                         .hover_background(if selected { Color::Selection } else { Color::ControlHover })
                                         .disabled(self.busy || self.editor.is_some()) + |ui|
                                     {
+                                        let can_act = self.authenticated && !self.busy && self.editor.is_none();
+                                        if let Some(choice) = ui.context_menu(|| {
+                                            let mut items = Vec::new();
+                                            items.push(plico::ContextMenuItem::Item {
+                                                id: "open".into(),
+                                                label: "Open".into(),
+                                                enabled: true,
+                                                checked: false,
+                                            });
+                                            if !item.deleted && item.kind == "login" {
+                                                items.push(plico::ContextMenuItem::Separator);
+                                                if !item.user.is_empty() {
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "copy-username".into(),
+                                                        label: "Copy username".into(),
+                                                        enabled: can_act,
+                                                        checked: false,
+                                                    });
+                                                }
+                                                items.push(plico::ContextMenuItem::Item {
+                                                    id: "copy-password".into(),
+                                                    label: "Copy password".into(),
+                                                    enabled: can_act,
+                                                    checked: false,
+                                                });
+                                                if item.has_totp {
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "copy-totp".into(),
+                                                        label: "Copy verification code".into(),
+                                                        enabled: can_act,
+                                                        checked: false,
+                                                    });
+                                                }
+                                            }
+                                            if can_act {
+                                                items.push(plico::ContextMenuItem::Separator);
+                                                if item.deleted {
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "restore".into(),
+                                                        label: "Restore".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "purge".into(),
+                                                        label: "Delete permanently…".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                } else {
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "edit".into(),
+                                                        label: "Edit".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: if item.favorite { "unfavorite" } else { "favorite" }.into(),
+                                                        label: if item.favorite {
+                                                            "Remove from favorites"
+                                                        } else {
+                                                            "Add to favorites"
+                                                        }.into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "move".into(),
+                                                        label: "Move to folder…".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "clone".into(),
+                                                        label: "Clone".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: if item.archived { "unarchive" } else { "archive" }.into(),
+                                                        label: if item.archived { "Unarchive" } else { "Archive" }.into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                    items.push(plico::ContextMenuItem::Separator);
+                                                    items.push(plico::ContextMenuItem::Item {
+                                                        id: "trash".into(),
+                                                        label: "Move to trash…".into(),
+                                                        enabled: true,
+                                                        checked: false,
+                                                    });
+                                                }
+                                            }
+                                            items
+                                        }) {
+                                            ctx_command = Some(choice.command);
+                                        }
                                         brand(ui, item, 36.);
                                         column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
                                             let label_size = ui.theme().metrics.label_size;
@@ -315,6 +413,41 @@ impl Warden {
                                 if ui.viewport_width() < 640. {
                                     self.compact_detail = true;
                                     ui.request_rebuild();
+                                }
+                            }
+                            if let Some(command) = ctx_command {
+                                let id = item.id.clone();
+                                match command.as_str() {
+                                    "open" => {
+                                        self.select(&id);
+                                        if ui.viewport_width() < 640. {
+                                            self.compact_detail = true;
+                                        }
+                                        ui.request_rebuild();
+                                    }
+                                    "copy-username" => self.request(plicowarden_sdk::Request::CopyField {
+                                        id,
+                                        field: "username".into(),
+                                    }),
+                                    "copy-password" => self.request(plicowarden_sdk::Request::CopyField {
+                                        id,
+                                        field: "password".into(),
+                                    }),
+                                    "copy-totp" => self.request(plicowarden_sdk::Request::CopyField {
+                                        id,
+                                        field: "totp".into(),
+                                    }),
+                                    "edit" => self.request(plicowarden_sdk::Request::Edit(id)),
+                                    "favorite" => self.action(&id, "favorite"),
+                                    "unfavorite" => self.action(&id, "unfavorite"),
+                                    "move" => self.open_move_dialog(vec![id]),
+                                    "clone" => self.action(&id, "clone"),
+                                    "archive" => self.action(&id, "archive"),
+                                    "unarchive" => self.action(&id, "unarchive"),
+                                    "restore" => self.action(&id, "restore"),
+                                    "trash" => self.ask(&id, "trash"),
+                                    "purge" => self.ask(&id, "purge"),
+                                    _ => {}
                                 }
                             }
                             };

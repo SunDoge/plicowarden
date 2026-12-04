@@ -1259,6 +1259,22 @@ impl VaultService {
         totp_code_from_view(&view, Utc::now())
     }
 
+    pub async fn totp_codes(&self, ids: &[String]) -> Result<Vec<(String, TotpCode)>, String> {
+        if self.session.is_none() {
+            return Err(locked());
+        }
+        let now = Utc::now();
+        let mut codes = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Ok(view) = self.decrypt_one(id).await
+                && let Ok(code) = totp_code_from_view(&view, now)
+            {
+                codes.push((id.clone(), code));
+            }
+        }
+        Ok(codes)
+    }
+
     async fn item_details(&self, id: &str, include_secrets: bool) -> Result<ItemDetails, String> {
         let view = self.decrypt_one(id).await?;
         let session = self.session.as_ref().ok_or_else(locked)?;
