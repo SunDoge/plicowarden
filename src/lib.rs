@@ -27,14 +27,21 @@ impl plico_dev::App for Warden {
     }
     fn theme(&self) -> plico::Theme {
         let mut theme = plico::Theme::light();
-        // Match Triwarden's macOS hierarchy on every desktop backend; backing
-        // scale must not silently turn Linux text into a larger design system.
-        theme.surface = 0xf1f3f6;
+        // Match a crisp neutral-cool slate hierarchy across every desktop
+        // backend; backing scale must not turn Linux text into a larger system.
+        theme.foreground = 0x111827;
+        theme.muted = 0x64748b;
+        theme.surface = 0xf3f4f7;
         theme.panel = 0xffffff;
-        theme.control = 0xf5f6f8;
-        theme.control_hover = 0xe9e9ec;
-        theme.control_pressed = 0xdddde1;
-        theme.selection = 0xdfeafa;
+        theme.control = 0xf5f6f9;
+        theme.control_hover = 0xebedf2;
+        theme.control_pressed = 0xe2e5ec;
+        theme.border = 0xe4e7ee;
+        theme.selection = 0xe8f0fe;
+        theme.accent = 0x2563eb;
+        theme.accent_hover = 0x1d4ed8;
+        theme.accent_pressed = 0x1e40af;
+        theme.focus = 0x93b4f8;
         theme.metrics.font_size = 13;
         theme.metrics.radius = display::CORNER_RADIUS;
         if cfg!(target_os = "macos") {

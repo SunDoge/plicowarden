@@ -38,28 +38,42 @@ pub(crate) fn quiet_nav<'u, 'e, 't>(
         plico::widgets::NavEntryAppearance::Quiet,
     )
     .background(if selected {
-        Color::ControlPressed
+        Color::Selection
     } else {
         Color::Panel
     })
     .background_alpha(if selected { 1. } else { 0. })
     .hover_background(if selected {
-        Color::ControlPressed
+        Color::Selection
     } else {
         Color::ControlHover
     })
-    .color(INK)
+    .color(if selected { Color::Accent } else { INK })
 }
 
-/// Opaque content surfaces share one shallow shadow across vault and account screens.
+/// Opaque content surfaces share one shallow shadow and hairline border across
+/// vault and account screens.
 #[track_caller]
 pub fn surface<'u, 'e>(ui: &'u mut UiContext<'e>) -> Layout<'u, 'e> {
     column(ui)
         .width_percent(100.)
         .shrink(0.)
         .radius(RADIUS)
+        .border(1., EDGE)
         .background(Color::Panel)
         .elevation(Elevation::SUBTLE)
+}
+
+/// Inset grouping surface used inside an already-white sheet or modal,
+/// preventing white-on-white double-card noise.
+#[track_caller]
+pub fn inset_card<'u, 'e>(ui: &'u mut UiContext<'e>) -> Layout<'u, 'e> {
+    column(ui)
+        .width_percent(100.)
+        .shrink(0.)
+        .radius(RADIUS)
+        .border(1., EDGE)
+        .background(Color::Control)
 }
 
 /// Ordinary diagnostics use the native host clipboard, independently of the
@@ -201,12 +215,28 @@ pub(crate) fn relative_time(now: i64, at: i64) -> String {
 #[component]
 #[rustfmt::skip]
 pub fn brand(ui: &mut UiContext, item: &Item, size: f32) {
+    let tint = Color::Literal(item.color);
+    let initial = item
+        .name
+        .trim()
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .and_then(|c| c.to_uppercase().next());
     column(ui).width(size).height(size).shrink(0.).radius(RADIUS).corner_smoothing(1.)
-        .background(Color::Control)
+        .background(if item.icon.is_some() { Color::Control } else { tint })
+        .background_alpha(if item.icon.is_some() { 1. } else { 0.12 })
+        .border(1., EDGE)
         .align(Align::Center).justify(Justify::Center) + |ui|
     {
         if let Some(icon) = &item.icon {
-            image(ui, icon).size(size * 0.7, size * 0.7);
+            image(ui, icon).size(size * 0.68, size * 0.68);
+        } else if item.kind == "login"
+            && let Some(letter) = initial
+        {
+            text!(ui, "{letter}")
+                .font_size((size * 0.44).round() as u16)
+                .weight(700)
+                .color(tint);
         } else {
             let fallback = match item.kind.as_str() {
                 "login" => "globe",
@@ -216,7 +246,7 @@ pub fn brand(ui: &mut UiContext, item: &Item, size: f32) {
                 "ssh-key" => "terminal",
                 _ => "key",
             };
-            glyph(ui, fallback, size * 0.48, Color::Literal(item.color));
+            glyph(ui, fallback, size * 0.46, tint);
         }
     };
 }
@@ -241,12 +271,15 @@ fn nav(
         .border(0., EDGE).justify(Justify::Start).disabled(disabled).opacity(if disabled { 0.45 } else { 1. })
         .transition(160) + |ui|
     {
-        glyph(ui, name, 16., ICON);
+        glyph(ui, name, 15., if selected { Color::Accent } else { ICON });
         text(ui, label).width(0.).grow(1.).min_width(0.).ellipsis(true)
+            .color(if selected { Color::Accent } else { INK })
             .weight(if selected { 600 } else { 400 });
         if let Some(count) = count {
             let label_size = ui.theme().metrics.label_size;
-            text!(ui, "{count}").font_size(label_size).color(MUTED);
+            text!(ui, "{count}").font_size(label_size)
+                .color(if selected { Color::Accent } else { MUTED })
+                .weight(if selected { 600 } else { 400 });
         }
     }).response.clicked()
 }
@@ -257,8 +290,9 @@ fn settings_nav(ui: &mut UiContext, icon: &str, label: &str, selected: bool) -> 
         .gap(8.).radius(RADIUS).justify(Justify::Start).border(0., EDGE)
         .transition(140) + |ui|
     {
-        glyph(ui, icon, 16., if selected { INK } else { MUTED });
+        glyph(ui, icon, 15., if selected { Color::Accent } else { MUTED });
         text(ui, label).weight(if selected { 600 } else { 400 })
+            .color(if selected { Color::Accent } else { INK })
             .width(0.).grow(1.).min_width(0.).ellipsis(true);
     }).response.clicked()
 }
@@ -421,16 +455,19 @@ fn folder_row(ui: &mut UiContext, row: &FolderRow, selected: bool, disabled: boo
         column(ui).width(16.).height(16.).shrink(0.)
             .align(Align::Center).justify(Justify::Center) + |ui| {
             if row.has_children {
-                glyph(ui, if row.open { "chevron-down" } else { "chevron" }, 10., MUTED);
+                glyph(ui, if row.open { "chevron-down" } else { "chevron" }, 10., if selected { Color::Accent } else { MUTED });
             } else {
-                glyph(ui, "folder", 14., MUTED);
+                glyph(ui, "folder", 14., if selected { Color::Accent } else { MUTED });
             }
         };
         text(ui, &row.name).grow(1.)
+            .color(if selected { Color::Accent } else { INK })
             .weight(if selected { 600 } else { 400 }).width(0.).min_width(0.).ellipsis(true);
         if row.count > 0 {
             let label_size = ui.theme().metrics.label_size;
-            text!(ui, "{}", row.count).font_size(label_size).color(MUTED);
+            text!(ui, "{}", row.count).font_size(label_size)
+                .color(if selected { Color::Accent } else { MUTED })
+                .weight(if selected { 600 } else { 400 });
         }
     }).response.clicked()
 }
@@ -614,14 +651,17 @@ impl Warden {
                         let x = (viewport_width * 0.5 - pill * 0.5 - 8.).max(120.);
                         let y = (header_height - 28.) * 0.5;
                         if (button_base(ui, "Search or run a command").absolute(x, y)
-                            .width(pill).height(28.).padding_x(12.).gap(8.).radius(RADIUS)
-                            .border(0., EDGE).background(Color::Panel).elevation(Elevation::SUBTLE)
-                            .justify(Justify::Start) + |ui| {
-                            glyph(ui, "search", 14., MUTED);
+                            .width(pill).height(28.).padding_left(10.).padding_right(6.).gap(8.).radius(RADIUS)
+                            .border(1., EDGE).background(Color::Panel).hover_background(Color::Control)
+                            .justify(Justify::Start).align(Align::Center) + |ui| {
+                            glyph(ui, "search", 13., MUTED);
                             text(ui, "Search or run a command").font_size(12).color(MUTED)
                                 .width(0.).grow(1.).min_width(0.).ellipsis(true);
-                            text(ui, if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" })
-                                .font_size(11).color(MUTED);
+                            row(ui).height(18.).padding_x(5.).radius(4.).background(Color::Control)
+                                .border(1., EDGE).align(Align::Center).justify(Justify::Center) + |ui| {
+                                text(ui, if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" })
+                                    .font_size(10).weight(600).color(MUTED);
+                            };
                         }).response.clicked()
                         {
                             self.palette_query.clear();
@@ -803,7 +843,7 @@ impl Warden {
                 } else {
                     column(ui).key(pane_key).width(0.).grow(1.).min_width(0.)
                         .height_percent(100.).scroll_y(self.editor.is_none())
-                        .padding_bottom(if self.editor.is_some() { 0. } else { 38. })
+                        .padding_bottom(if self.editor.is_some() { 0. } else { 56. })
                         .transition(content_transition)
                         .gap(12).padding_top(0.) + |ui|
                     {
@@ -815,7 +855,8 @@ impl Warden {
                             column(ui).width_percent(100.).height_percent(100.)
                                 .align(Align::Center).justify(Justify::Center)
                                 .padding_x(16.).padding_bottom(60.) + |ui| {
-                                surface(ui).width_percent(100.).max_width(460.).padding(28.).gap(12.) + |ui| {
+                                surface(ui).width_percent(100.).max_width(420.).padding(28.).gap(12.)
+                                    .align(Align::Center) + |ui| {
                                     self.empty_vault(ui);
                                 };
                             };
@@ -826,6 +867,20 @@ impl Warden {
                                 .opacity(0.94 + 0.06 * detail_progress)
                                 .motion(plico::Motion::None) + |ui| {
                                 self.detail(ui, &item, compact);
+                            };
+                        } else {
+                            column(ui).width_percent(100.).height_percent(100.)
+                                .radius(RADIUS).border(1., EDGE).background(Color::Panel)
+                                .align(Align::Center).justify(Justify::Center)
+                                .padding(28.).gap(10.) + |ui| {
+                                column(ui).width(44.).height(44.).radius(22.)
+                                    .background(Color::Control).border(1., EDGE)
+                                    .align(Align::Center).justify(Justify::Center) + |ui| {
+                                    glyph(ui, "search", 18., MUTED);
+                                };
+                                text(ui, "No item selected").font_size(14).weight(600).color(INK);
+                                text(ui, "Adjust your search or choose another category to inspect an item.")
+                                    .font_size(12).color(MUTED);
                             };
                         }
                         if copyable_error(ui, &self.error) {
@@ -917,11 +972,11 @@ impl Warden {
     #[rustfmt::skip]
     fn vault_footer(&mut self, ui: &mut UiContext) {
         row(ui).position(plico::Position::Absolute).inset_right(VAULT_EDGE_INSET).inset_bottom(14.)
-            .height(32.).padding_x(4.).gap(4.).radius(RADIUS).corner_smoothing(1.)
-            .background(Color::Panel).border(1., Color::Literal(0xe2deea))
+            .height(32.).padding_x(4.).gap(4.).radius(16.).corner_smoothing(1.)
+            .background(Color::Panel).border(1., EDGE)
             .shadow(BoxShadow {
-                offset_x: 0., offset_y: 3., blur: 10., spread: 0.,
-                color: Color::Literal(0x241d36), opacity: 0.12,
+                offset_x: 0., offset_y: 2., blur: 8., spread: 0.,
+                color: Color::Literal(0x0f172a), opacity: 0.08,
             })
             .align(Align::Center) + |ui| {
             let syncing = self.login_progress.steps.iter().any(|step| {
@@ -930,7 +985,7 @@ impl Warden {
             });
             let sync_clicked = (button_base(ui, "Sync").width(26.).height(26.)
                 .min_width(26.).min_height(26.).max_width(26.).max_height(26.)
-                .shrink(0.).padding(5.).radius(RADIUS).corner_smoothing(1.)
+                .shrink(0.).padding(5.).radius(13.).corner_smoothing(1.)
                 .border(0., EDGE).disabled(!self.authenticated || (self.busy && !syncing)) + |ui| {
                 if syncing {
                     plico::widgets::spinner_sized(ui, 16.);
@@ -944,7 +999,7 @@ impl Warden {
                     self.request(Request::Sync);
                 }
             }
-            column(ui).width(1.).height(14.).background(Color::Literal(0xd9d5e2));
+            column(ui).width(1.).height(14.).background(EDGE);
             if footer_tool(ui, "lock", "Lock vault", false) {
                 self.lock();
             }
@@ -986,6 +1041,7 @@ impl Warden {
             .radius(RADIUS).corner_smoothing(1.).clip(true).opacity(visibility)
             .translate(-16. * (1. - visibility), 0.)
             .disabled(!interactive)
+            .border(1., EDGE)
             .background(Color::Panel)
             .elevation(if overlay { Elevation::OVERLAY } else { Elevation::SUBTLE });
         if overlay {
@@ -998,7 +1054,7 @@ impl Warden {
                     .shrink(0.).align(Align::Center).gap(10).padding_x(20) + |ui|
                 {
                     if !self.custom_titlebar {
-                        glyph(ui, "shield", 25., Color::Literal(0x68618d));
+                        glyph(ui, "shield", 22., Color::Accent);
                         text(ui, "My workspace").weight(650);
                     }
                 };
@@ -1137,13 +1193,13 @@ impl Warden {
                 let email = if self.authenticated { self.account_email.as_str() } else { "hello@example.com" };
                 let initial = account_initial(email).to_string();
                 if (button_base(ui, "Switch account").width_percent(100.).padding(8.).gap(10.)
-                    .radius(RADIUS).corner_smoothing(1.).border(0., EDGE)
-                    .background(Color::Panel).elevation(Elevation::CONTROL)
+                    .radius(RADIUS).corner_smoothing(1.).border(1., EDGE)
+                    .background(Color::Control).hover_background(Color::ControlHover)
                     .disabled(self.busy) + |ui| {
-                    avatar(ui).fallback(&initial).size(34.).font_size(13).background(Color::ControlPressed)
-                        .color(INK);
-                    column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
-                        text(ui, email).font_size(13).weight(600).width_percent(100.).ellipsis(true);
+                    avatar(ui).fallback(&initial).size(32.).font_size(13).background(Color::Selection)
+                        .color(Color::Accent);
+                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
+                        text(ui, email).font_size(12).weight(600).width_percent(100.).ellipsis(true);
                         let status = if self.offline {
                             "Cached vault".to_owned()
                         } else if let Some(synced) = self.last_sync_at {
@@ -1153,7 +1209,7 @@ impl Warden {
                         } else {
                             "Demo vault".to_owned()
                         };
-                        text(ui, &status).font_size(12).color(MUTED).width_percent(100.);
+                        text(ui, &status).font_size(11).color(MUTED).width_percent(100.);
                     };
                     glyph(ui, "chevron", 12., MUTED);
                 }).response.clicked()
@@ -1186,29 +1242,47 @@ impl Warden {
         } else {
             format!("No items in {}", display_filter_label(&self.filter))
         };
-        text(ui, &heading).weight(600).width_percent(100.);
-        row(ui).width_percent(100.).gap(8.).wrap(true) + |ui| {
-            if has_query && button(ui).text("Clear search").ghost().height(28.).clicked() {
-                self.clear_search();
-                ui.request_rebuild();
-            }
-            if has_filter && button(ui).text("Show all items").ghost().height(28.).clicked() {
-                self.set_filter("All Items");
-                ui.request_rebuild();
-            }
+        column(ui).width_percent(100.).padding_y(28.).padding_x(8.)
+            .align(Align::Center).gap(10.) + |ui| {
+            column(ui).width(38.).height(38.).radius(19.)
+                .background(Color::Control).border(1., EDGE)
+                .align(Align::Center).justify(Justify::Center) + |ui| {
+                glyph(ui, if has_query { "search" } else { "folder" }, 16., MUTED);
+            };
+            text(ui, &heading).font_size(13).weight(600).color(INK);
+            text(
+                ui,
+                if has_query {
+                    "Try a different keyword or clear the filter."
+                } else {
+                    "Nothing saved in this category yet."
+                },
+            ).font_size(12).color(MUTED);
+            row(ui).gap(8.).wrap(true).justify(Justify::Center).padding_top(4.) + |ui| {
+                if has_query
+                    && button(ui).text("Clear search").height(28.).radius(RADIUS)
+                        .background(Color::Control).border(1., EDGE).clicked()
+                {
+                    self.clear_search();
+                    ui.request_rebuild();
+                }
+                if has_filter
+                    && button(ui).text("Show all items").height(28.).radius(RADIUS)
+                        .background(Color::Control).border(1., EDGE).clicked()
+                {
+                    self.set_filter("All Items");
+                    ui.request_rebuild();
+                }
+            };
         };
     }
     #[component]
     #[rustfmt::skip]
     fn item_list(&mut self, ui: &mut UiContext, visible: &[Item], width: f32, hide_detail: bool) {
         column(ui).width(width).shrink(0.).height_percent(100.).radius(RADIUS).corner_smoothing(1.)
-            .background(Color::Panel).elevation(Elevation::SUBTLE).clip(true) + |ui| {
+            .border(1., EDGE).background(Color::Panel).elevation(Elevation::SUBTLE).clip(true) + |ui| {
             row(ui).width_percent(100.).height(48.).shrink(0.).padding_x(8.).align(Align::Center).gap(4) + |ui| {
-                let placeholder = if width <= 300. {
-                    "Search vault"
-                } else {
-                    "Search all vaults"
-                };
+                let placeholder = "Filter items…";
                 let mut search_cleared = false;
                 column(ui).width(0.).grow(1.).min_width(0.) + |ui| {
                     let response = search_field(ui, "Search all vaults", placeholder, &mut self.query);
@@ -1339,16 +1413,18 @@ impl Warden {
                                 clicked =
                                     (button_base(ui, format!("Select {}", item.name)).width(0.).grow(1.)
                                         .min_width(0.).height(56.).padding(9.).gap(12.).justify(Justify::Start)
-                                        .radius(RADIUS).corner_smoothing(1.).border(0., EDGE)
-                                        .background(Color::ControlPressed)
+                                        .radius(RADIUS).corner_smoothing(1.)
+                                        .border(if selected { 1. } else { 0. }, Color::Literal(0xc7dbfb))
+                                        .background(Color::Selection)
                                         .background_alpha(if selected { 1. } else { 0. })
-                                        .hover_background(if selected { Color::ControlPressed } else { Color::ControlHover })
+                                        .hover_background(if selected { Color::Selection } else { Color::ControlHover })
                                         .disabled(self.busy || self.editor.is_some()) + |ui|
                                     {
-                                        brand(ui, item, 38.);
-                                        column(ui).width(0.).grow(1.).min_width(0.).gap(1) + |ui| {
+                                        brand(ui, item, 36.);
+                                        column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
                                             let label_size = ui.theme().metrics.label_size;
                                             text(ui, &item.name).weight(if selected { 600 } else { 500 })
+                                                .color(INK)
                                                 .width_percent(100.).ellipsis(true);
                                             text(ui, &item.user).font_size(label_size).color(MUTED)
                                                 .width_percent(100.).ellipsis(true);
@@ -1479,7 +1555,7 @@ impl Warden {
                 if response.submitted() {
                     activate = true;
                 }
-                column(ui).width_percent(100.).max_height(330.).scroll_y(true).gap(10.) + |ui| {
+                column(ui).width_percent(100.).max_height(352.).scroll_y(true).gap(4.) + |ui| {
                 if let Some(offset) = scroll_to {
                     ui.scroll_to_y(offset);
                 }
@@ -1488,21 +1564,24 @@ impl Warden {
                 let mut item_at = 0;
                 if entries.iter().any(|entry| matches!(entry, PaletteEntry::Command { .. })) {
                     text(ui, "COMMANDS").font_size(10).weight(650).color(MUTED)
-                        .padding_x(6.).width_percent(100.);
+                        .padding_x(8.).padding_top(4.).padding_bottom(2.).width_percent(100.);
                 }
                 for (index, entry) in entries.iter().enumerate() {
                     let PaletteEntry::Command { icon, label } = entry else { continue };
                     let selected = index == highlighted;
                     command_at += 1;
                     ui.keyed(crate::model::business_key(&format!("command {command_at}")), |ui| {
-                        if (button_base(ui, *label).width_percent(100.).height(34.)
+                        if (button_base(ui, *label).width_percent(100.).height(32.)
                             .padding_x(8.).gap(8.).radius(RADIUS).border(0., EDGE)
                             .justify(Justify::Start)
-                            .background(Color::ControlPressed)
+                            .background(Color::Selection)
                             .background_alpha(if selected { 1. } else { 0. })
-                            .hover_background(if selected { Color::ControlPressed } else { Color::ControlHover }) + |ui| {
-                            glyph(ui, icon, 15., MUTED);
-                            text(ui, *label).font_size(13).width(0.).grow(1.).min_width(0.);
+                            .hover_background(if selected { Color::Selection } else { Color::ControlHover }) + |ui| {
+                            glyph(ui, icon, 15., if selected { Color::Accent } else { MUTED });
+                            text(ui, *label).font_size(13)
+                                .color(if selected { Color::Accent } else { INK })
+                                .weight(if selected { 600 } else { 400 })
+                                .width(0.).grow(1.).min_width(0.);
                         }).response.clicked()
                         {
                             self.palette_index = index;
@@ -1512,7 +1591,7 @@ impl Warden {
                 }
                 if entries.iter().any(|entry| matches!(entry, PaletteEntry::Item(_))) {
                     text(ui, "ITEMS").font_size(10).weight(650).color(MUTED)
-                        .padding_x(6.).width_percent(100.);
+                        .padding_x(8.).padding_top(8.).padding_bottom(2.).width_percent(100.);
                 }
                 for (index, entry) in entries.iter().enumerate() {
                     let PaletteEntry::Item(item) = entry else { continue };
@@ -1523,12 +1602,12 @@ impl Warden {
                         if (button_base(ui, &label).width_percent(100.).height(44.)
                             .padding_x(8.).gap(10.).radius(RADIUS).border(0., EDGE)
                             .justify(Justify::Start)
-                            .background(Color::ControlPressed)
+                            .background(Color::Selection)
                             .background_alpha(if selected { 1. } else { 0. })
-                            .hover_background(if selected { Color::ControlPressed } else { Color::ControlHover }) + |ui| {
+                            .hover_background(if selected { Color::Selection } else { Color::ControlHover }) + |ui| {
                             brand(ui, item, 30.);
                             column(ui).width(0.).grow(1.).min_width(0.).gap(1.) + |ui| {
-                                text(ui, &item.name).font_size(13).weight(650)
+                                text(ui, &item.name).font_size(13).weight(600)
                                     .width_percent(100.).ellipsis(true);
                                 text(ui, &item.user).font_size(11).color(MUTED)
                                     .width_percent(100.).ellipsis(true);
@@ -1604,10 +1683,10 @@ impl Warden {
         }
         column(ui).absolute((viewport_width - panel_width - 8.).max(8.), header_height + 10.)
             .width(panel_width).height(panel_height)
-            .background(Color::Panel).border(1., Color::Literal(0xe7e4ee)).radius(RADIUS)
+            .background(Color::Panel).border(1., EDGE).radius(RADIUS)
             .shadow(BoxShadow {
                 offset_x: 0., offset_y: 10., blur: 28., spread: 0.,
-                color: Color::Literal(0x241d36), opacity: 0.14,
+                color: Color::Literal(0x0f172a), opacity: 0.12,
             }) + |ui| {
             row(ui).width_percent(100.).height(44.).shrink(0.).padding_x(14.)
                 .align(Align::Center).gap(8.) + |ui| {
@@ -1687,8 +1766,8 @@ impl Warden {
             .motion(plico::Motion::None)
             .children(|ui| {
             column(ui).width_percent(100.).height(height).gap(0) + |ui| {
-                row(ui).width_percent(100.).height(48.).shrink(0.).align(Align::Center).gap(12) + |ui| {
-                    text(ui, "Settings").font_size(20).weight(700);
+                row(ui).width_percent(100.).height(44.).shrink(0.).padding_x(8.).align(Align::Center).gap(12) + |ui| {
+                    text(ui, "Settings").font_size(15).weight(650).color(INK);
                     column(ui).width(0.).grow(1.).end();
                     if button(ui).icon(crate::icons::get("close")).text("Close settings").ghost()
                         .clicked()
@@ -1697,9 +1776,10 @@ impl Warden {
                     }
                 };
                 column(ui).width_percent(100.).height(1.).shrink(0.)
-                    .background(Color::Literal(0xe7e4ee));
+                    .background(EDGE);
                 row(ui).width_percent(100.).height(0.).grow(1.).gap(0) + |ui| {
-                    column(ui).width(178.).shrink(0.).height_percent(100.).padding_x(8.).padding_y(12.).gap(2) + |ui| {
+                    column(ui).width(178.).shrink(0.).height_percent(100.).padding_x(8.).padding_y(12.).gap(2)
+                        .background(Color::Surface) + |ui| {
                         if settings_nav(ui, "sliders", "Appearance", self.settings_tab == "appearance") {
                             self.settings_tab = "appearance".into();
                             ui.request_rebuild();
@@ -1718,7 +1798,7 @@ impl Warden {
                         }
                     };
                     column(ui).width(1.).height_percent(100.).shrink(0.)
-                        .background(Color::Literal(0xe7e4ee));
+                        .background(EDGE);
                     column(ui).width(0.).grow(1.).min_width(0.).height_percent(100.)
                         .scroll_y(true).padding(20.).gap(14) + |ui| {
                         let title = match self.settings_tab.as_str() {
@@ -1727,7 +1807,7 @@ impl Warden {
                             "account" => "Account",
                             _ => "Appearance",
                         };
-                        text(ui, title).font_size(22).weight(700).width_percent(100.);
+                        text(ui, title).font_size(18).weight(700).width_percent(100.);
                         match self.settings_tab.as_str() {
                             "account" => self.account_settings(ui),
                             "security" => self.security_ui(ui),
@@ -1753,14 +1833,14 @@ impl Warden {
             self.account_email.clone()
         };
         let initial = account_initial(&email);
-        surface(ui).padding(18.).gap(14.) + |ui| {
+        inset_card(ui).padding(16.).gap(14.) + |ui| {
             row(ui).width_percent(100.).align(Align::Center).gap(12.) + |ui| {
-                column(ui).width(42.).height(42.).radius(21.).shrink(0.)
-                    .background(Color::Accent).align(Align::Center).justify(Justify::Center) + |ui| {
-                    text!(ui, "{initial}").font_size(18).weight(700).color(Color::OnAccent);
+                column(ui).width(40.).height(40.).radius(20.).shrink(0.)
+                    .background(Color::Selection).align(Align::Center).justify(Justify::Center) + |ui| {
+                    text!(ui, "{initial}").font_size(16).weight(700).color(Color::Accent);
                 };
                 column(ui).width(0.).grow(1.).min_width(0.).gap(2.) + |ui| {
-                    text(ui, &email).font_size(15).weight(650).width_percent(100.).ellipsis(true);
+                    text(ui, &email).font_size(14).weight(650).width_percent(100.).ellipsis(true);
                     text(ui, if self.authenticated { "Encrypted vault" } else { "Demo vault" })
                         .font_size(12).color(MUTED);
                 };
@@ -1782,7 +1862,7 @@ impl Warden {
                 }
             };
         };
-        surface(ui).padding(18.).gap(10.) + |ui| {
+        inset_card(ui).padding(16.).gap(10.) + |ui| {
             text(ui, "Connection").font_size(13).weight(650);
             let server = if self.region == "self-hosted" {
                 self.server.clone()
@@ -1818,7 +1898,7 @@ impl Warden {
             text(ui, "Change the server from the lock screen.").font_size(12).color(MUTED)
                 .width_percent(100.);
         };
-        surface(ui).padding(18.).gap(10.) + |ui| {
+        inset_card(ui).padding(16.).gap(10.) + |ui| {
             text(ui, "Session").font_size(13).weight(650);
             text!(ui, "Auto-lock after {} minutes while the app is idle.",
                 self.active_security.auto_lock_minutes).font_size(12).color(MUTED)
@@ -1835,12 +1915,16 @@ impl Warden {
     #[component]
     #[rustfmt::skip]
     fn appearance_settings(&mut self, ui: &mut UiContext) {
-        surface(ui).padding(18.).gap(12.) + |ui| {
-            text(ui, "Interface scale").font_size(13).weight(600);
+        inset_card(ui).padding(16.).gap(12.) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                text(ui, "Interface scale").font_size(13).weight(600);
+                row(ui).padding_x(7.).padding_y(2.).radius(4.).background(Color::Panel).border(1., EDGE) + |ui| {
+                    text!(ui, "{:.0}%", self.appearance.ui_scale * 100.)
+                        .font_size(11).weight(600).color(Color::Accent);
+                };
+            };
             let before = self.appearance.ui_scale;
             slider(ui, "Interface scale", &mut self.appearance.ui_scale, 0.5..=3.0).step(0.05).width_percent(100.);
-            text!(ui, "Interface scale: {:.0}%", self.appearance.ui_scale * 100.)
-                .font_size(12).color(MUTED).width_percent(100.);
             if self.appearance.ui_scale != before {
                 self.zoom.set(self.appearance.ui_scale);
                 ui.request_rebuild();
@@ -1854,6 +1938,7 @@ impl Warden {
                 },
             ).font_size(12).color(MUTED).width_percent(100.);
             if cfg!(target_os = "linux") {
+                column(ui).width_percent(100.).height(1.).background(EDGE).end();
                 let before = self.appearance.custom_titlebar;
                 checkbox(
                     ui,
@@ -1870,7 +1955,7 @@ impl Warden {
                     ui.request_rebuild();
                 }
             }
-            row(ui).width_percent(100.).gap(10.).wrap(true) + |ui| {
+            row(ui).width_percent(100.).gap(10.).wrap(true).padding_top(4.) + |ui| {
                 if button(ui).icon(crate::icons::get("save")).text("Save appearance").primary()
                     .disabled(self.settings_saving).clicked()
                 {

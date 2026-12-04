@@ -69,8 +69,7 @@ fn login_server_identity(
     disabled: bool,
 ) -> bool {
     let mut change = false;
-    surface(ui).width_percent(100.).padding_x(12).padding_y(9).gap(10)
-        .radius(RADIUS).border(1., EDGE).background(Color::Control) + |ui| {
+    inset_card(ui).width_percent(100.).padding_x(12).padding_y(9).gap(10) + |ui| {
         row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
             column(ui).width(30.).height(30.).shrink(0.).radius(RADIUS)
                 .align(Align::Center).justify(Justify::Center)
@@ -101,11 +100,35 @@ fn entries(values: &[(&str, &str)]) -> Vec<(String, String)> {
 #[component]
 #[rustfmt::skip]
 fn edit_field(ui: &mut UiContext, draft: &mut Editor, key: &str, label: &str) {
+    edit_field_with_action(ui, draft, key, label, false);
+}
+#[component]
+#[rustfmt::skip]
+fn edit_field_with_action(
+    ui: &mut UiContext,
+    draft: &mut Editor,
+    key: &str,
+    label: &str,
+    show_generate: bool,
+) -> bool {
     let secret = secret_field(key);
     let multiline = multiline_field(key);
     let buffer = draft.buffer(key, secret, multiline);
-    column(ui).width_percent(100.).gap(7) + |ui| {
-        text(ui, label).font_size(12).weight(600).color(MUTED);
+    let mut generate_clicked = false;
+    column(ui).width_percent(100.).gap(6) + |ui| {
+        if !label.is_empty() || show_generate {
+            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                if !label.is_empty() {
+                    text(ui, label).font_size(12).weight(600).color(MUTED);
+                }
+                if show_generate
+                    && button(ui).icon(crate::icons::get("sync")).text("Generate a strong password")
+                        .ghost().height(24.).clicked()
+                {
+                    generate_clicked = true;
+                }
+            };
+        }
         let hint = match key {
             "name" => "e.g. GitHub",
             "username" => "name@example.com",
@@ -115,10 +138,11 @@ fn edit_field(ui: &mut UiContext, draft: &mut Editor, key: &str, label: &str) {
             "notes" => "Add a note",
             _ => "",
         };
+        let aria = if label.is_empty() { key } else { label };
         if key == "password" {
             column(ui).position(plico::Position::Relative).width_percent(100.) + |ui| {
                 let visible = draft.password_visible;
-                text_input(ui, label, &buffer).placeholder(hint).width_percent(100.)
+                text_input(ui, aria, &buffer).placeholder(hint).width_percent(100.)
                     .height(36.).padding_right(42.).password_visible(visible).ime_enabled(false);
                 let action = if visible { "Hide password" } else { "Show password" };
                 if (button_base(ui, action).position(plico::Position::Absolute)
@@ -133,13 +157,14 @@ fn edit_field(ui: &mut UiContext, draft: &mut Editor, key: &str, label: &str) {
                 }
             };
         } else {
-            text_input(ui, label, &buffer).placeholder(hint).width_percent(100.).height(if multiline {
-                if key == "notes" || key == "privateKey" { 120. } else { 80. }
+            text_input(ui, aria, &buffer).placeholder(hint).width_percent(100.).height(if multiline {
+                if key == "notes" || key == "privateKey" { 112. } else { 80. }
             } else {
                 36.
             });
         }
     };
+    generate_clicked
 }
 pub fn kind_fields(kind: &str) -> &'static [(&'static str, &'static str)] {
     match kind {
@@ -189,23 +214,31 @@ pub fn kind_fields(kind: &str) -> &'static [(&'static str, &'static str)] {
 #[rustfmt::skip]
 fn login_brand(ui: &mut UiContext, width: f32) {
     column(ui).width(width.clamp(280., 560.)).height_percent(100.).shrink(0.)
-        .padding_x(40.).padding_top(64.).padding_bottom(40.)
+        .padding_x(48.).padding_top(64.).padding_bottom(48.)
         .justify(Justify::Center).background(Color::Panel) + |ui| {
-        glyph(ui, "shield", 44., Color::Accent);
-        column(ui).gap(4.).padding_top(28.) + |ui| {
-            text(ui, "Plicowarden").font_size(20).weight(700);
-            text(ui, "Every login,").font_size(30).weight(750);
-            text(ui, "behind one door.").font_size(30).weight(750);
+        column(ui).width(48.).height(48.).radius(12.).corner_smoothing(1.)
+            .background(Color::Selection).border(1., Color::Literal(0xc7dbfb))
+            .align(Align::Center).justify(Justify::Center) + |ui| {
+            glyph(ui, "shield", 24., Color::Accent);
         };
-        column(ui).gap(12.).padding_top(28.) + |ui| {
+        column(ui).gap(4.).padding_top(24.) + |ui| {
+            text(ui, "Plicowarden").font_size(14).weight(700).color(Color::Accent);
+            text(ui, "Every login,").font_size(28).weight(700).color(INK);
+            text(ui, "behind one door.").font_size(28).weight(700).color(INK);
+        };
+        column(ui).gap(14.).padding_top(28.) + |ui| {
             for (icon, label) in [
                 ("lock", "Passwords and passkeys, filled in anywhere"),
                 ("clock", "One-time codes, one click away"),
                 ("terminal", "SSH keys that sign without leaving the vault"),
             ] {
                 ui.keyed(label, |ui| {
-                    row(ui).gap(10.).align(Align::Center) + |ui| {
-                        glyph(ui, icon, 16., MUTED);
+                    row(ui).gap(12.).align(Align::Center) + |ui| {
+                        column(ui).width(28.).height(28.).shrink(0.).radius(RADIUS)
+                            .background(Color::Control).border(1., EDGE)
+                            .align(Align::Center).justify(Justify::Center) + |ui| {
+                            glyph(ui, icon, 14., Color::Accent);
+                        };
                         text(ui, label).font_size(13).color(MUTED);
                     };
                 });
@@ -302,7 +335,7 @@ impl Warden {
             if split {
                 login_brand(ui, ui.viewport_width() * 0.44);
                 column(ui).width(1.).height_percent(100.).shrink(0.)
-                    .background(Color::Literal(0xe7e4ee));
+                    .background(EDGE);
             }
             column(ui).position(plico::Position::Relative).width(0.).grow(1.).height_percent(100.)
                 .align(Align::Center).justify(Justify::Center).padding(24)
@@ -317,14 +350,19 @@ impl Warden {
                     };
                 }
                 column(ui).width(width).gap(16).padding_bottom(24) + |ui| {
-                column(ui).width_percent(100.).align(Align::Center).gap(8) + |ui| {
+                column(ui).width_percent(100.).align(Align::Center).gap(6) + |ui| {
                     if locked {
-                        column(ui).width(60.).height(60.).radius(RADIUS).background(Color::Control)
+                        column(ui).width(52.).height(52.).radius(12.).background(Color::Control)
+                            .border(1., EDGE)
                             .align(Align::Center).justify(Justify::Center) + |ui| {
-                            glyph(ui, "lock", 28., INK);
+                            glyph(ui, "lock", 24., INK);
                         };
-                    } else {
-                        glyph(ui, if self.login_password_step { "key" } else { "shield" }, 32., Color::Accent);
+                    } else if self.login_password_step || !split {
+                        column(ui).width(44.).height(44.).radius(12.).background(Color::Selection)
+                            .border(1., Color::Literal(0xc7dbfb))
+                            .align(Align::Center).justify(Justify::Center) + |ui| {
+                            glyph(ui, if self.login_password_step { "key" } else { "shield" }, 22., Color::Accent);
+                        };
                     }
                     text(
                         ui,
@@ -335,7 +373,7 @@ impl Warden {
                         } else {
                             "Welcome back"
                         },
-                    ).font_size(24).weight(700).color(INK);
+                    ).font_size(22).weight(700).color(INK);
                     if locked && self.login_password_step {
                         text(ui, &self.email).font_size(15).weight(600).color(INK);
                         text(ui, self.login_server_target()).font_size(12).color(MUTED);
@@ -672,14 +710,12 @@ impl Warden {
         };
         let mut cancel = false;
         let mut save = false;
-        column(ui).width_percent(100.).height_percent(100.).gap(0.) + |ui| {
-            column(ui).width_percent(100.).height(0.).grow(1.).min_height(0.).scroll_y(true)
-                .padding_bottom(20.) + |ui| {
-            column(ui).width_percent(100.).gap(16.) + |ui| {
-            row(ui).width_percent(100.).justify(Justify::SpaceBetween).align(Align::Center).gap(12) + |ui| {
-                column(ui).gap(5).width(0.).grow(1.) + |ui| {
-                    text(ui, if draft.id.is_none() { "New item" } else { "Edit item" }).font_size(26).weight(700);
-                    text(ui, "Changes are encrypted before they leave this device.").font_size(13)
+        surface(ui).width_percent(100.).height_percent(100.).gap(0.).clip(true) + |ui| {
+            row(ui).width_percent(100.).padding_x(24.).padding_y(16.)
+                .justify(Justify::SpaceBetween).align(Align::Center).gap(12).shrink(0.) + |ui| {
+                column(ui).gap(3).width(0.).grow(1.) + |ui| {
+                    text(ui, if draft.id.is_none() { "New item" } else { "Edit item" }).font_size(20).weight(700);
+                    text(ui, "Changes are encrypted before they leave this device.").font_size(12)
                         .color(MUTED).width_percent(100.);
                 };
                 if button(ui).icon(crate::icons::get("close")).text("Cancel editing").ghost()
@@ -688,61 +724,71 @@ impl Warden {
                     cancel = true;
                 }
             };
-            surface(ui).padding(18.).gap(12.) + |ui| {
-                text(ui, "Item").font_size(13).weight(650);
+            column(ui).width_percent(100.).height(1.).shrink(0.).background(EDGE).end();
+            column(ui).width_percent(100.).height(0.).grow(1.).min_height(0.).scroll_y(true)
+                .padding_x(24.).padding_y(20.) + |ui| {
+            column(ui).width_percent(100.).gap(16.) + |ui| {
+            inset_card(ui).padding(16.).gap(12.) + |ui| {
+                text(ui, "Item").font_size(12).weight(650).color(INK);
                 if draft.id.is_none() {
                     let before = draft.kind.clone();
-                    picker(
-                        ui,
-                        "Item type",
-                        &mut draft.kind,
-                        self.popups.entry("kind".into()).or_default(),
-                        &entries(&[
-                            ("login", "Login"),
-                            ("note", "Secure note"),
-                            ("card", "Card"),
-                            ("identity", "Identity"),
-                            ("ssh-key", "SSH key"),
-                        ]),
-                    );
+                    column(ui).width_percent(100.).gap(6.) + |ui| {
+                        text(ui, "Item type").font_size(12).weight(600).color(MUTED);
+                        picker(
+                            ui,
+                            "Item type",
+                            &mut draft.kind,
+                            self.popups.entry("kind".into()).or_default(),
+                            &entries(&[
+                                ("login", "Login"),
+                                ("note", "Secure note"),
+                                ("card", "Card"),
+                                ("identity", "Identity"),
+                                ("ssh-key", "SSH key"),
+                            ]),
+                        );
+                    };
                     if before != draft.kind {
                         draft.fields.retain(|k, _| k == "name" || k == "notes");
                         draft.password_visible = false;
                     }
                 }
                 ui.keyed("name", |ui| edit_field(ui, &mut draft, "name", "Item name"));
-                row(ui).gap(12).width_percent(100.).align(Align::Center) + |ui| {
-                    checkbox(ui, "Favorite", &mut draft.favorite);
+                column(ui).width_percent(100.).gap(6.) + |ui| {
+                    text(ui, "Folder").font_size(12).weight(600).color(MUTED);
                     let mut folders = vec![(String::new(), "No folder".into())];
                     folders.extend(self.folders.iter().map(|f| (f.id.clone(), f.name.clone())));
                     picker(ui, "Folder", &mut draft.folder, self.popups.entry("folder".into()).or_default(),
                         &folders);
                 };
-                checkbox(ui, "Require master password to open or change this item", &mut draft.reprompt)
-                    .disabled(self.busy);
+                row(ui).gap(18).width_percent(100.).wrap(true).align(Align::Center).padding_top(2.) + |ui| {
+                    checkbox(ui, "Favorite", &mut draft.favorite);
+                    checkbox(ui, "Require master password to open or change this item", &mut draft.reprompt)
+                        .disabled(self.busy);
+                };
             };
-            surface(ui).padding(18.).gap(12.) + |ui| {
-                text(ui, "Fields").font_size(13).weight(650);
+            inset_card(ui).padding(16.).gap(12.) + |ui| {
+                text(ui, "Fields").font_size(12).weight(650).color(INK);
                 for &(key, label) in kind_fields(&draft.kind) {
-                    ui.keyed(key, |ui| edit_field(ui, &mut draft, key, label));
-                }
-                if draft.kind == "login"
-                    && button(ui).icon(crate::icons::get("sync")).text("Generate a strong password").ghost()
-                        .disabled(self.busy).clicked()
-                {
-                    match crate::generator::generate(24, true) {
-                        Ok(value) => draft.buffer("password", true, false).set(value),
-                        Err(error) => self.error = error.to_string(),
+                    let show_generate = draft.kind == "login" && key == "password" && !self.busy;
+                    let generate = ui.keyed(key, |ui| {
+                        edit_field_with_action(ui, &mut draft, key, label, show_generate)
+                    });
+                    if generate {
+                        match crate::generator::generate(24, true) {
+                            Ok(value) => draft.buffer("password", true, false).set(value),
+                            Err(error) => self.error = error.to_string(),
+                        }
                     }
                 }
             };
-            surface(ui).padding(18.).gap(12.) + |ui| {
-                text(ui, "Notes").font_size(13).weight(650);
-                ui.keyed("notes", |ui| edit_field(ui, &mut draft, "notes", "Notes"));
+            inset_card(ui).padding(16.).gap(8.) + |ui| {
+                text(ui, "Notes").font_size(12).weight(650).color(INK);
+                ui.keyed("notes", |ui| edit_field(ui, &mut draft, "notes", ""));
             };
-            surface(ui).padding(18.).gap(12.) + |ui| {
+            inset_card(ui).padding(16.).gap(12.) + |ui| {
                 row(ui).width_percent(100.).justify(Justify::SpaceBetween).align(Align::Center) + |ui| {
-                    text(ui, "Custom fields").font_size(13).weight(650);
+                    text(ui, "Custom fields").font_size(12).weight(650).color(INK);
                     if button(ui).icon(crate::icons::get("plus")).text("Add custom field").ghost().clicked() {
                         draft.custom.push(plicowarden_sdk::FieldView {
                             name: Some(String::new()),
@@ -808,17 +854,18 @@ impl Warden {
             };
             };
             };
-            surface(ui).width_percent(100.).padding(12.).gap(10.) + |ui| {
+            column(ui).width_percent(100.).height(1.).shrink(0.).background(EDGE).end();
+            row(ui).width_percent(100.).padding_x(24.).padding_y(12.).shrink(0.)
+                .background(Color::Panel)
+                .justify(Justify::SpaceBetween).align(Align::Center).gap(10.) + |ui| {
                 let empty = draft.fields.get("name").is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
-                row(ui).width_percent(100.).justify(Justify::SpaceBetween).align(Align::Center).gap(10.) + |ui| {
-                    text(ui, if self.busy { "Saving…" } else { "" })
-                        .font_size(12).color(MUTED);
-                    if button(ui).icon(crate::icons::get("save")).text("Save item").primary()
-                        .disabled(self.busy || empty || !self.authenticated).clicked()
-                    {
-                        save = true;
-                    }
-                };
+                text(ui, if self.busy { "Saving…" } else { "" })
+                    .font_size(12).color(MUTED);
+                if button(ui).icon(crate::icons::get("save")).text("Save item").primary()
+                    .disabled(self.busy || empty || !self.authenticated).clicked()
+                {
+                    save = true;
+                }
             };
         };
         if !cancel {

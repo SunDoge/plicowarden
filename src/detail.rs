@@ -58,10 +58,15 @@ fn mask_card_number(number: &str, brand: Option<&str>) -> String {
 #[rustfmt::skip]
 fn meta(ui: &mut UiContext, icon: &str, label: &str, value: &str) {
     row(ui).width_percent(100.).align(Align::Center).gap(10).padding_y(4) + |ui| {
-        glyph(ui, icon, 18., Color::Literal(0x777781));
-        text(ui, label).grow(1.);
+        glyph(ui, icon, 16., MUTED);
+        text(ui, label).font_size(13).color(INK).grow(1.);
         text(ui, value).font_size(13).color(MUTED);
     };
+}
+#[component]
+#[rustfmt::skip]
+fn detail_divider(ui: &mut UiContext) {
+    column(ui).width_percent(100.).height(1.).background(EDGE).end();
 }
 /// A continuous OTP ring that drains over the code's period, with the whole
 /// remaining seconds in the middle. Plico paints the arc as one analytic WGSL
@@ -69,18 +74,19 @@ fn meta(ui: &mut UiContext, icon: &str, label: &str, value: &str) {
 #[component]
 #[rustfmt::skip]
 fn totp_countdown(ui: &mut UiContext, remaining: u32, fraction: f32) {
-    let size = 40.;
+    let size = 38.;
     let urgent = remaining <= 5;
-    let color = if urgent { Color::Warning } else { Color::Literal(0x4f7fae) };
+    let color = if urgent { Color::Warning } else { Color::Accent };
     column(ui).width(size).height(size).shrink(0.)
         .position(plico::Position::Relative) + |ui|
     {
         plico::widgets::progress_ring_sized(
-            ui, fraction, size, 2.5, color, Color::Literal(0xe1dee8),
+            ui, fraction, size, 2.5, color, EDGE,
         );
         column(ui).absolute(0., 0.).width(size).height(size)
             .align(Align::Center).justify(Justify::Center) + |ui| {
-            text!(ui, "{remaining}").font_size(12).weight(650)
+            text!(ui, "{remaining}").font_size(11).weight(650)
+                .font_family(plico::FontFamily::Monospace)
                 .color(if urgent { Color::Warning } else { MUTED });
         };
     };
@@ -131,94 +137,114 @@ impl Warden {
             self.live_detail(ui, item);
             return;
         }
-        surface(ui).padding_x(20).padding_y(18).gap(8) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(18) + |ui| {
-                brand(ui, item, 52.);
-                column(ui).width(0.).grow(1.).min_width(0.).gap(5) + |ui| {
-                    text(ui, &item.name).font_size(28).weight(750).width_percent(100.);
-                    text(ui, if item.site.is_empty() { "Personal vault" } else { &item.site }).font_size(14).color(MUTED);
+        surface(ui).padding_x(24).padding_y(20).gap(16) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).gap(16) + |ui| {
+                brand(ui, item, 48.);
+                column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
+                    text(ui, &item.name).font_size(22).weight(700).width_percent(100.);
+                    text(ui, if item.site.is_empty() { "Personal vault" } else { &item.site })
+                        .font_size(13).color(MUTED);
                 };
-                glyph(ui, if item.favorite { "star" } else { "shield" }, 22.,
-                    if item.favorite { Color::Literal(0xc39831) } else { MUTED });
+                if item.favorite {
+                    row(ui).padding_x(8.).padding_y(4.).radius(RADIUS)
+                        .background(Color::Literal(0xfef3c7)).border(1., Color::Literal(0xfde68a))
+                        .align(Align::Center).gap(5.) + |ui| {
+                        glyph(ui, "star", 13., Color::Literal(0xb45309));
+                        text(ui, "Favorite").font_size(11).weight(600).color(Color::Literal(0x92400e));
+                    };
+                }
             };
-        };
-        surface(ui).padding_x(16).padding_y(12).gap(6) + |ui| {
-            text(ui, "Username").font_size(12).color(MUTED);
-            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                text(ui, &item.user).font_size(14);
-                if tool(ui, "copy", "Copy username", false) {
-                    self.preview_notice();
+            detail_divider(ui);
+            inset_card(ui).padding_x(14).padding_y(10).gap(4) + |ui| {
+                text(ui, "Username").font_size(11).weight(600).color(MUTED);
+                row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                    text(ui, &item.user).font_size(14).weight(500);
+                    if tool(ui, "copy", "Copy username", false) {
+                        self.preview_notice();
+                    }
+                };
+            };
+            row(ui).width_percent(100.).gap(12).align(Align::Stretch).wrap(compact).shrink(0.) + |ui| {
+                inset_card(ui).width(0.).grow(1.5).min_width(if compact { 220. } else { 0. })
+                    .padding_x(14).padding_y(12).gap(8) + |ui| {
+                    row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                        text(ui, "Password").font_size(11).weight(600).color(MUTED);
+                        if tool(ui, if self.reveal { "eye-off" } else { "eye" },
+                            if self.reveal { "Hide password" } else { "Show password" }, false) {
+                            self.reveal = !self.reveal;
+                        }
+                    };
+                    text(ui, if self.reveal { "sample-only-7X!" } else { "••••••••••••••••" })
+                        .font_size(15).weight(600).font_family(plico::FontFamily::Monospace);
+                    column(ui).width_percent(100.).height(3.).radius(2.).background(EDGE) + |ui| {
+                        column(ui).width_percent(100.).height(3.).radius(2.).background(Color::Success).end();
+                    };
+                    text(ui, "Strong · unique").font_size(11).weight(600).color(Color::Success);
+                };
+                inset_card(ui).width(0.).grow(1.).min_width(if compact { 220. } else { 0. })
+                    .padding_x(14).padding_y(12).gap(8) + |ui| {
+                    text(ui, "One-time code").font_size(11).weight(600).color(MUTED);
+                    row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                        text(ui, "522 · 719").font_size(20).weight(700)
+                            .font_family(plico::FontFamily::Monospace).grow(1.);
+                        let (remaining, fraction) = demo_totp_remaining(ui, 30);
+                        totp_countdown(ui, remaining, fraction);
+                    };
+                    text(ui, "Demonstration code").font_size(11).color(MUTED);
+                };
+            };
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(8) + |ui| {
+                text(ui, "Website").font_size(11).weight(600).color(MUTED);
+                row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                    glyph(ui, "external", 16., Color::Accent);
+                    let site = if item.site.is_empty() {
+                        "No website".into()
+                    } else {
+                        format!("https://{}", item.site)
+                    };
+                    text(ui, &site).width_percent(100.).grow(1.).font_size(13).color(INK);
+                };
+            };
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(4) + |ui| {
+                meta(ui, "person", "Vault", "My vault");
+                meta(ui, "key", "Passkey", if item.has_passkey { "1 passkey" } else { "Not configured" });
+                meta(ui, "shield", "Watchtower", "No issues found");
+            };
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(6) + |ui| {
+                text(ui, "Notes").font_size(11).weight(600).color(MUTED);
+                text(ui, "Recovery codes are in the “Account recovery” note.").width_percent(100.).font_size(13);
+            };
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(8) + |ui| {
+                row(ui).width_percent(100.).justify(Justify::SpaceBetween).align(Align::Center) + |ui| {
+                    text(ui, "Attachments").font_size(11).weight(600).color(MUTED);
+                    text(ui, "2 files").font_size(11).color(MUTED);
+                };
+                for (name, size) in [
+                    ("recovery-codes.txt", "912 bytes"),
+                    ("backup-2fa.pdf", "48 KB"),
+                ] {
+                    ui.keyed(name, |ui| {
+                        row(ui).width_percent(100.).align(Align::Center).gap(12)
+                            .padding_x(10).padding_y(8).radius(RADIUS)
+                            .background(Color::Control).border(1., EDGE) + |ui| {
+                            glyph(ui, "note", 18., MUTED);
+                            column(ui).grow(1.).gap(2) + |ui| {
+                                text(ui, name).font_size(13).weight(500);
+                                text(ui, size).font_size(11).color(MUTED);
+                            };
+                            if tool(ui, "eye", &format!("Preview {name}"), false) {
+                                self.preview_notice();
+                            }
+                        };
+                    });
                 }
             };
         };
-        row(ui).width_percent(100.).gap(12).align(Align::Stretch).wrap(compact).shrink(0.) + |ui| {
-            surface(ui).width(0.).grow(1.7).min_width(if compact { 220. } else { 0. })
-                .padding_x(16).padding_y(14).gap(8) + |ui| {
-                row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                    text(ui, "Password").font_size(12).color(MUTED);
-                    if tool(ui, if self.reveal { "eye-off" } else { "eye" },
-                        if self.reveal { "Hide password" } else { "Show password" }, false) {
-                        self.reveal = !self.reveal;
-                    }
-                };
-                text(ui, if self.reveal { "sample-only-7X!" } else { "••••••••••••••••" }).font_size(16).weight(600);
-                column(ui).width_percent(100.).height(4.).radius(RADIUS).background(Color::Literal(0x64b778)).end();
-                text(ui, "Strong · unique").font_size(12).color(Color::Literal(0x39784c));
-            };
-            surface(ui).width(0.).grow(1.).min_width(if compact { 220. } else { 0. })
-                .padding_x(16).padding_y(14).gap(8) + |ui| {
-                text(ui, "One-time code").font_size(12).color(MUTED);
-                row(ui).width_percent(100.).align(Align::Center).gap(12) + |ui| {
-                    text(ui, "522 · 719").font_size(22).weight(650).grow(1.);
-                    let (remaining, fraction) = demo_totp_remaining(ui, 30);
-                    totp_countdown(ui, remaining, fraction);
-                };
-                text(ui, "Demonstration code").font_size(12).color(MUTED);
-            };
-        };
-        surface(ui).padding_x(16).padding_y(12).gap(10) + |ui| {
-            text(ui, "Website").font_size(12).color(MUTED);
-            row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
-                glyph(ui, "external", 18., ICON);
-                let site = if item.site.is_empty() {
-                    "No website".into()
-                } else {
-                    format!("https://{}", item.site)
-                };
-                text(ui, &site).width_percent(100.).grow(1.).font_size(14);
-            };
-            meta(ui, "person", "Vault", "My vault");
-            meta(ui, "key", "Passkey", if item.has_passkey { "1 passkey" } else { "Not configured" });
-            meta(ui, "shield", "Watchtower", "No issues found");
-            column(ui).width_percent(100.).height(1.).background(Color::Literal(0xe4e3e9)).background_alpha(0.7)
-                .end();
-            text(ui, "NOTES").font_size(11).color(MUTED);
-            text(ui, "Recovery codes are in the “Account recovery” note.").width_percent(100.).font_size(13);
-        };
-        surface(ui).padding_x(16).padding_y(12).gap(10) + |ui| {
-            row(ui).width_percent(100.).justify(Justify::SpaceBetween) + |ui| {
-                text(ui, "ATTACHMENTS").font_size(11).color(MUTED);
-                text(ui, "2 files").font_size(12).color(MUTED);
-            };
-            for (name, size) in [
-                ("recovery-codes.txt", "912 bytes"),
-                ("backup-2fa.pdf", "48 KB"),
-            ] {
-                ui.keyed(name, |ui| {
-                    row(ui).width_percent(100.).align(Align::Center).gap(12) + |ui| {
-                        glyph(ui, "note", 24., Color::Literal(0x898994));
-                        column(ui).grow(1.).gap(3) + |ui| {
-                            text(ui, name).font_size(13);
-                            text(ui, size).font_size(12).color(MUTED);
-                        };
-                        if tool(ui, "eye", &format!("Preview {name}"), false) {
-                            self.preview_notice();
-                        }
-                    };
-                });
-            }
-        };
-        text(ui, "Sample data · no connection to Bitwarden or Vaultwarden").font_size(12).color(MUTED).padding_x(8);
+        text(ui, "Sample data · no connection to Bitwarden or Vaultwarden").font_size(11).color(MUTED).padding_x(4);
     }
     fn preview_notice(&mut self) {
         self.notice = "Visual preview only · these are sample values and attachments.".into();
@@ -265,16 +291,16 @@ impl Warden {
     #[rustfmt::skip]
     fn live_detail(&mut self, ui: &mut UiContext, item: &Item) {
         let details = self.details.take();
-        surface(ui).padding_x(20).padding_y(18) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(18) + |ui| {
-                brand(ui, item, 52.);
-                column(ui).width(0.).grow(1.).min_width(0.).gap(6) + |ui| {
-                    text(ui, &item.name).font_size(28).weight(750).width_percent(100.);
+        surface(ui).padding_x(24).padding_y(20).gap(16) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).gap(16) + |ui| {
+                brand(ui, item, 48.);
+                column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
+                    text(ui, &item.name).font_size(22).weight(700).width_percent(100.);
                     text(
                         ui,
                         details.as_ref().and_then(|d| d.uris.first())
                             .map_or(kind_label(&item.kind), String::as_str),
-                    ).color(MUTED).width_percent(100.);
+                    ).font_size(13).color(MUTED).width_percent(100.);
                 };
                 let loading_visible = self.detail_ticket.is_some()
                     && self.selected != item.id
@@ -300,20 +326,20 @@ impl Warden {
                             20.,
                             2.,
                             Color::Accent,
-                            Color::Literal(0xe1dee8),
+                            EDGE,
                         );
                         text(ui, "Opening…").font_size(12).color(MUTED);
                     };
                 }
             };
-        };
         // While details round-trip, keep the pane's shape: same-sized
         // placeholder cards pulse in place of the real fields, so switching items never collapses and
         // re-expands the layout. Screen readers get one Loading status.
         if details.is_none()
             && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
         {
-            surface(ui).padding(16.).gap(8.) + |ui| {
+            detail_divider(ui);
+            inset_card(ui).padding(16.).gap(8.) + |ui| {
                 text(ui, "This item is protected by your master password.").color(MUTED);
                 if button(ui).text("Confirm master password").disabled(self.busy).clicked() {
                     self.require_item_confirmation(Box::new(Request::Details(item.id.clone())), None);
@@ -321,6 +347,7 @@ impl Warden {
             };
         }
         if details.is_none() && self.detail_ticket.is_some() {
+            detail_divider(ui);
             let pulse = ui.loop_progress("detail-pulse", std::time::Duration::from_millis(1200),
                 plico::Easing::EaseInOut);
             let shade = 0.55 + 0.45 * pulse;
@@ -329,27 +356,28 @@ impl Warden {
                 row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
                     column(ui).width(0.).grow(1.).gap(8) + |ui| {
                         column(ui).height(15.).width_percent(72.).radius(RADIUS)
-                            .background(Color::Literal(0xd4d4d8)).background_alpha(shade);
+                            .background(Color::ControlPressed).background_alpha(shade);
                         column(ui).height(13.).width_percent(45.).radius(RADIUS)
-                            .background(Color::Literal(0xe4e4e7)).background_alpha(shade);
+                            .background(Color::ControlHover).background_alpha(shade);
                     };
                 };
             };
-            surface(ui).padding_x(16).padding_y(12).gap(8) + |ui| {
-                text(ui, "Loading details").font_size(13).color(MUTED);
+            inset_card(ui).padding_x(14).padding_y(12).gap(8) + |ui| {
+                text(ui, "Loading details").font_size(12).color(MUTED);
                 bone(ui, "username");
             };
-            surface(ui).padding_x(16).padding_y(12).gap(8) + |ui| {
-                text(ui, "Loading fields").font_size(13).color(MUTED);
+            inset_card(ui).padding_x(14).padding_y(12).gap(8) + |ui| {
+                text(ui, "Loading fields").font_size(12).color(MUTED);
                 bone(ui, "password");
                 bone(ui, "totp");
             };
         }
         if let Some(detail) = &details {
+            detail_divider(ui);
             if let Some(username) = detail.username.as_deref().filter(|s| !s.is_empty()) {
-                surface(ui).padding_x(16).padding_y(12).gap(6) + |ui| {
-                    text(ui, "Username").font_size(12).color(MUTED);
-                    text(ui, username).font_size(14).width_percent(100.);
+                inset_card(ui).padding_x(14).padding_y(10).gap(6) + |ui| {
+                    text(ui, "Username").font_size(11).weight(600).color(MUTED);
+                    text(ui, username).font_size(14).weight(500).width_percent(100.);
                     if button(ui).icon(crate::icons::get("copy")).text("Copy username").ghost().disabled(self.busy)
                         .clicked()
                     {
@@ -363,9 +391,9 @@ impl Warden {
             if detail.has_password || detail.has_totp {
                 row(ui).width_percent(100.).gap(12).wrap(true).align(Align::Stretch).shrink(0.) + |ui| {
                     if detail.has_password {
-                        surface(ui).width(0.).grow(1.).min_width(230.).padding_x(16).padding_y(14).gap(8) + |ui| {
+                        inset_card(ui).width(0.).grow(1.).min_width(230.).padding_x(14).padding_y(12).gap(8) + |ui| {
                             row(ui).width_percent(100.).justify(Justify::SpaceBetween).align(Align::Center) + |ui| {
-                                text(ui, "Password").font_size(12).color(MUTED);
+                                text(ui, "Password").font_size(11).weight(600).color(MUTED);
                                 if button(ui)
                                     .icon(crate::icons::get(if self.reveal { "eye-off" } else { "eye" }))
                                     .text(if self.reveal { "Hide password" } else { "Show password" })
@@ -386,7 +414,7 @@ impl Warden {
                                 } else {
                                     "••••••••••••"
                                 },
-                            ).font_size(16).width_percent(100.);
+                            ).font_size(15).weight(600).font_family(plico::FontFamily::Monospace).width_percent(100.);
                             if button(ui).icon(crate::icons::get("copy")).text("Copy password").ghost()
                                 .disabled(self.busy).clicked()
                             {
@@ -398,11 +426,11 @@ impl Warden {
                         };
                     }
                     if detail.has_totp {
-                        surface(ui).width(0.).grow(1.).min_width(230.).padding_x(16).padding_y(14).gap(8) + |ui| {
-                            text(ui, "One-time code").font_size(12).color(MUTED);
-                            row(ui).width_percent(100.).align(Align::Center).gap(12) + |ui| {
+                        inset_card(ui).width(0.).grow(1.).min_width(230.).padding_x(14).padding_y(12).gap(8) + |ui| {
+                            text(ui, "One-time code").font_size(11).weight(600).color(MUTED);
+                            row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
                                 text(ui, self.code.as_ref().map_or("— — — — — —", |c| c.code.as_str()))
-                                    .font_size(22).weight(650).grow(1.);
+                                    .font_size(20).weight(700).font_family(plico::FontFamily::Monospace).grow(1.);
                                 if let (Some(code), Some(received_at)) = (&self.code, self.code_received_at) {
                                     let (remaining, fraction) = live_totp_remaining(ui, code, received_at);
                                     totp_countdown(ui, remaining, fraction);
@@ -427,21 +455,24 @@ impl Warden {
                 };
             }
             if !detail.passkeys.is_empty() {
-                surface(ui).padding_x(16).padding_y(14).gap(10) + |ui| {
+                detail_divider(ui);
+                column(ui).width_percent(100.).gap(10) + |ui| {
                     text!(
                         ui,
                         "Passkeys · {}",
                         detail.passkeys.len()
-                    ).font_size(12).color(MUTED).width_percent(100.);
+                    ).font_size(11).weight(600).color(MUTED).width_percent(100.);
                     for (index, passkey) in detail.passkeys.iter().enumerate() {
                         ui.keyed(index as u64, |ui| {
-                            row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
-                                glyph(ui, "key", 20., ICON);
-                                column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
+                            row(ui).width_percent(100.).align(Align::Center).gap(10)
+                                .padding_x(10).padding_y(8).radius(RADIUS)
+                                .background(Color::Control).border(1., EDGE) + |ui| {
+                                glyph(ui, "key", 16., Color::Accent);
+                                column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
                                     text(
                                         ui,
                                         passkey.rp_name.as_deref().unwrap_or(&passkey.rp_id),
-                                    ).font_size(14).weight(650).width_percent(100.).ellipsis(true);
+                                    ).font_size(13).weight(600).width_percent(100.).ellipsis(true);
                                     let account = passkey.user_display_name.as_deref()
                                         .or(passkey.user_name.as_deref())
                                         .unwrap_or("Account name unavailable");
@@ -451,13 +482,14 @@ impl Warden {
                                 text(
                                     ui,
                                     relative_time(unix_seconds(), passkey.created_at),
-                                ).font_size(12).color(MUTED);
+                                ).font_size(11).color(MUTED);
                             };
                         });
                     }
                 };
             }
-            surface(ui).padding_x(16).padding_y(12).gap(10) + |ui| {
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(8) + |ui| {
                 for (index, uri) in detail.uris.iter().enumerate() {
                     ui.keyed(index as u64, |ui| {
                         text(ui, "Website").font_size(12).color(MUTED);
@@ -499,11 +531,11 @@ impl Warden {
                     let full_number_is_local = number.chars().filter(char::is_ascii_digit).count() > 4;
                     row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
                         column(ui).width(0.).grow(1.).gap(2.) + |ui| {
-                            text(ui, "Card number").font_size(12).color(MUTED);
+                            text(ui, "Card number").font_size(11).weight(600).color(MUTED);
                             text(ui, if self.reveal_card_number {
                                 self.shown_card_number.as_deref().map_or(masked.as_str(), |number| number.as_str())
-                            } else { masked.as_str() }).
-                                font_size(15);
+                            } else { masked.as_str() })
+                                .font_size(14).weight(600).font_family(plico::FontFamily::Monospace);
                         };
                         if tool(ui, "copy", "Copy card number", self.busy) {
                             if full_number_is_local {
@@ -551,13 +583,15 @@ impl Warden {
                                 self.copy_text(zeroize::Zeroizing::new(public_key.to_owned()));
                             }
                         };
-                        text(ui, public_key).font_size(12).width_percent(100.);
+                        text(ui, public_key).font_size(12)
+                            .font_family(plico::FontFamily::Monospace).width_percent(100.);
                     }
                     if let Some(fingerprint) = detail.ssh_fingerprint.as_deref() {
                         row(ui).width_percent(100.).align(Align::Center).gap(10).padding_y(4) + |ui| {
-                            glyph(ui, "key", 18., Color::Literal(0x777781));
+                            glyph(ui, "key", 16., MUTED);
                             text(ui, "Fingerprint").grow(1.);
-                            text(ui, fingerprint).font_size(13).color(MUTED);
+                            text(ui, fingerprint).font_size(12)
+                                .font_family(plico::FontFamily::Monospace).color(MUTED);
                             if tool(ui, "copy", "Copy fingerprint", self.busy) {
                                 self.copy_text(zeroize::Zeroizing::new(fingerprint.to_owned()));
                             }
@@ -637,19 +671,21 @@ impl Warden {
                     }
                 }
                 if let Some(notes) = detail.notes.as_deref().filter(|s| !s.is_empty()) {
+                    detail_divider(ui);
                     row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
-                        text(ui, "Notes").font_size(11).color(MUTED).grow(1.);
+                        text(ui, "Notes").font_size(11).weight(600).color(MUTED).grow(1.);
                         if tool(ui, "copy", "Copy notes", self.busy) {
                             self.copy_text(zeroize::Zeroizing::new(notes.to_owned()));
                         }
                     };
-                    text(ui, notes).width_percent(100.);
+                    text(ui, notes).font_size(13).width_percent(100.);
                 }
             };
         }
         if let Some(detail) = details.as_ref().filter(|detail| !detail.fields.is_empty()) {
-            surface(ui).padding_x(16).padding_y(14).gap(10) + |ui| {
-                text(ui, "Custom fields").font_size(11).color(MUTED).width_percent(100.);
+            detail_divider(ui);
+            column(ui).width_percent(100.).gap(10) + |ui| {
+                text(ui, "Custom fields").font_size(11).weight(600).color(MUTED).width_percent(100.);
                 for (index, field) in detail.fields.iter().cloned().enumerate() {
                     ui.keyed(index as u64, |ui| {
                         row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
@@ -680,9 +716,10 @@ impl Warden {
             };
             let can_change_attachments = detail.editable && !detail.deleted;
             if !detail.attachments.is_empty() || can_change_attachments {
-                surface(ui).padding_x(16).padding_y(12).gap(8.) + |ui| {
+                detail_divider(ui);
+                column(ui).width_percent(100.).gap(8.) + |ui| {
                     row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
-                        text(ui, "Attachments").font_size(13).weight(650).grow(1.);
+                        text(ui, "Attachments").font_size(11).weight(600).color(MUTED).grow(1.);
                         if can_change_attachments && button(ui).text("Add file…").ghost()
                             .disabled(self.busy || self.transfer_dialog).clicked()
                         {
@@ -691,12 +728,14 @@ impl Warden {
                     };
                     for attachment in &detail.attachments {
                         ui.keyed(crate::model::business_key(&attachment.id), |ui| {
-                            row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
+                            row(ui).width_percent(100.).align(Align::Center).gap(8.)
+                                .padding_x(10).padding_y(8).radius(RADIUS)
+                                .background(Color::Control).border(1., EDGE) + |ui| {
                                 glyph(ui, "file", 16., MUTED);
                                 column(ui).width(0.).grow(1.).min_width(0.) + |ui| {
                                     text(ui, &attachment.name).width_percent(100.).ellipsis(true);
                                     if let Some(size) = &attachment.size {
-                                        text(ui, size).font_size(12).color(MUTED);
+                                        text(ui, size).font_size(11).color(MUTED);
                                     }
                                 };
                                 if button(ui).text("Download…").aria_label(format!("Download {}", attachment.name))
@@ -719,12 +758,13 @@ impl Warden {
                 };
             }
         }
+        };
         self.details = details;
         text!(
             ui,
             "Auto-lock: {} minutes · no offline vault stored on this device",
             self.active_security.auto_lock_minutes
-        ).font_size(12).color(MUTED).width_percent(100.);
+        ).font_size(11).color(MUTED).padding_x(4).width_percent(100.);
     }
     pub fn action(&mut self, id: &str, action: &str) {
         self.request(Request::Action {
