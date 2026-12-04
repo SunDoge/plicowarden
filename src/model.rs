@@ -375,6 +375,9 @@ pub struct Warden {
     pub custom_titlebar: bool,
     pub titlebar_pressed: bool,
     pub reveal: bool,
+    pub show_item_id: bool,
+    /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
+    pub copied_feedback: Option<(String, std::time::Duration)>,
     pub settings_open: bool,
     pub settings_modal: plico::ModalState,
     pub biometric_modal: ModalState,
@@ -531,6 +534,8 @@ impl Default for Warden {
             custom_titlebar: Appearance::default().custom_titlebar,
             titlebar_pressed: false,
             reveal: false,
+            show_item_id: false,
+            copied_feedback: None,
             settings_open: false,
             settings_modal: plico::ModalState::default(),
             biometric_modal: ModalState::default(),
@@ -1066,6 +1071,8 @@ impl Warden {
     }
     pub fn lock(&mut self) {
         self.commands.clear();
+        self.show_item_id = false;
+        self.copied_feedback = None;
         self.move_modal.close();
         self.move_ids.clear();
         self.move_folder.clear();
@@ -2071,8 +2078,24 @@ impl Warden {
         });
     }
 
+    pub fn mark_copied(&mut self, key: impl Into<String>) {
+        self.copied_feedback = Some((key.into(), self.frame_time.now));
+    }
+
     pub fn copy_text(&mut self, value: Zeroizing<String>) {
         self.request(Request::CopyText(value));
+    }
+
+    pub fn copy_item_id(&mut self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        if self.authenticated {
+            self.copy_text(Zeroizing::new(id.to_owned()));
+        } else {
+            self.commands.push(HostCommand::CopyError(id.to_owned()));
+            self.notice = "Item ID copied.".into();
+        }
     }
 
     pub fn copy_selected_login_field(&mut self, field: &str) -> bool {

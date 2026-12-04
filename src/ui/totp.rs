@@ -49,9 +49,10 @@ impl Warden {
             })
             .cloned()
             .collect();
-        let mut copy_code: Option<String> = None;
-        let mut copy_demo = false;
+        let mut copy_code: Option<(String, String)> = None;
+        let mut copy_demo: Option<String> = None;
         let mut open_item: Option<String> = None;
+        let mut copy_id: Option<String> = None;
         let mut refresh_item: Option<String> = None;
 
         surface(ui).padding_x(24).padding_y(20).gap(16) + |ui| {
@@ -152,6 +153,12 @@ impl Warden {
                                                     enabled: true,
                                                     checked: false,
                                                 },
+                                                plico::ContextMenuItem::Item {
+                                                    id: "copy-id".into(),
+                                                    label: "Copy item ID".into(),
+                                                    enabled: true,
+                                                    checked: false,
+                                                },
                                             ];
                                             if self.authenticated {
                                                 items.push(plico::ContextMenuItem::Separator);
@@ -167,12 +174,13 @@ impl Warden {
                                             match choice.command.as_str() {
                                                 "copy" => {
                                                     if let Some(code) = has_live_code.clone() {
-                                                        copy_code = Some(code);
+                                                        copy_code = Some((item.id.clone(), code));
                                                     } else if !self.authenticated {
-                                                        copy_demo = true;
+                                                        copy_demo = Some(item.id.clone());
                                                     }
                                                 }
                                                 "open" => open_item = Some(item.id.clone()),
+                                                "copy-id" => copy_id = Some(item.id.clone()),
                                                 "refresh" => refresh_item = Some(item.id.clone()),
                                                 _ => {}
                                             }
@@ -202,21 +210,32 @@ impl Warden {
                                                 if let Some((code, received_at)) = self.totp_codes.get(&item.id) {
                                                     let formatted = format_totp_code(&code.code);
                                                     let (remaining, fraction) = live_totp_remaining(ui, code, *received_at);
-                                                    text(ui, &formatted).font_size(22).weight(700)
-                                                        .font_family(plico::FontFamily::Monospace)
-                                                        .color(if remaining <= 5 { Color::Warning } else { INK })
-                                                        .grow(1.);
+                                                    row(ui).grow(1.).align(Align::Center)
+                                                        .font_size(22).font_weight(700)
+                                                        .font_family(plico::FontFamily::Monospace) + |ui| {
+                                                        plico::widgets::numeric_text(ui, &formatted, false);
+                                                    };
                                                     totp_countdown(ui, remaining, fraction);
+                                                    let copy_key = format!("totp:{}", item.id);
+                                                    let copied = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), &copy_key);
                                                     if (button_base(ui, format!("Copy code for {}", item.name))
                                                         .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
-                                                        .border(1., EDGE).background(Color::Panel)
-                                                        .hover_background(Color::ControlHover)
+                                                        .border(1., if copied { Color::Literal(0x86efac) } else { EDGE })
+                                                        .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
+                                                        .hover_background(if copied { Color::Literal(0xdcfce7) } else { Color::ControlHover })
                                                         .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                                        glyph(ui, "copy", 13., MUTED);
-                                                        text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                                        glyph(
+                                                            ui,
+                                                            if copied { "check" } else { "copy" },
+                                                            13.,
+                                                            if copied { Color::Success } else { MUTED },
+                                                        );
+                                                        text(ui, if copied { "Copied" } else { "Copy" })
+                                                            .font_size(12).weight(600)
+                                                            .color(if copied { Color::Success } else { INK });
                                                     }).response.clicked()
                                                     {
-                                                        copy_code = Some(code.code.clone());
+                                                        copy_code = Some((item.id.clone(), code.code.clone()));
                                                     }
                                                 } else {
                                                     text(ui, "— — — · — — —").font_size(18).weight(600)
@@ -238,21 +257,32 @@ impl Warden {
                                                 let raw = demo_totp_code(&item.id);
                                                 let formatted = format_totp_code(raw);
                                                 let (remaining, fraction) = demo_totp_remaining(ui, 30);
-                                                text(ui, &formatted).font_size(22).weight(700)
-                                                    .font_family(plico::FontFamily::Monospace)
-                                                    .color(if remaining <= 5 { Color::Warning } else { INK })
-                                                    .grow(1.);
+                                                row(ui).grow(1.).align(Align::Center)
+                                                    .font_size(22).font_weight(700)
+                                                    .font_family(plico::FontFamily::Monospace) + |ui| {
+                                                    plico::widgets::numeric_text(ui, &formatted, false);
+                                                };
                                                 totp_countdown(ui, remaining, fraction);
+                                                let copy_key = format!("totp:{}", item.id);
+                                                let copied = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), &copy_key);
                                                 if (button_base(ui, format!("Copy code for {}", item.name))
                                                     .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
-                                                    .border(1., EDGE).background(Color::Panel)
-                                                    .hover_background(Color::ControlHover)
+                                                    .border(1., if copied { Color::Literal(0x86efac) } else { EDGE })
+                                                    .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
+                                                    .hover_background(if copied { Color::Literal(0xdcfce7) } else { Color::ControlHover })
                                                     .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
-                                                    glyph(ui, "copy", 13., MUTED);
-                                                    text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                                    glyph(
+                                                        ui,
+                                                        if copied { "check" } else { "copy" },
+                                                        13.,
+                                                        if copied { Color::Success } else { MUTED },
+                                                    );
+                                                    text(ui, if copied { "Copied" } else { "Copy" })
+                                                        .font_size(12).weight(600)
+                                                        .color(if copied { Color::Success } else { INK });
                                                 }).response.clicked()
                                                 {
-                                                    copy_demo = true;
+                                                    copy_demo = Some(item.id.clone());
                                                 }
                                             }
                                         };
@@ -269,11 +299,16 @@ impl Warden {
             }
         };
 
-        if let Some(code) = copy_code {
+        if let Some((id, code)) = copy_code {
+            self.mark_copied(format!("totp:{id}"));
             self.copy_text(zeroize::Zeroizing::new(code));
         }
-        if copy_demo {
+        if let Some(id) = copy_demo {
+            self.mark_copied(format!("totp:{id}"));
             self.notice = "Visual preview only · sign in to copy live verification codes.".into();
+        }
+        if let Some(id) = copy_id {
+            self.copy_item_id(&id);
         }
         if let Some(id) = refresh_item {
             self.request_totp_for(id);

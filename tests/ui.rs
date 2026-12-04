@@ -1473,3 +1473,58 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
     assert!(ui.view().0.router.show(plicowarden::model::Page::Vault));
     assert_eq!(ui.view().0.selected, "github");
 }
+
+#[test]
+fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(expected))
+    };
+    assert!(!ui.view().0.show_item_id);
+    assert!(!has_text(&ui, "github"));
+
+    click(&mut ui, "Show item ID");
+    assert!(ui.view().0.show_item_id);
+    assert!(has_text(&ui, "github"));
+
+    click(&mut ui, "Copy item ID");
+    assert!(matches!(
+        ui.view().0.commands.last(),
+        Some(plicowarden::model::HostCommand::CopyError(value)) if value == "github"
+    ));
+
+    click(&mut ui, "Hide item ID");
+    assert!(!ui.view().0.show_item_id);
+    assert!(!has_text(&ui, "github"));
+}
+
+#[test]
+fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers() {
+    for screen in ["login", "vault", "codes", "generator"] {
+        let app = PreviewConfig {
+            screen: screen.into(),
+            ..Default::default()
+        }
+        .app();
+        let ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+        let diagnostics = ui.shader_diagnostics().collect::<Vec<_>>();
+        assert!(
+            diagnostics.is_empty(),
+            "screen `{screen}` produced shader diagnostics: {diagnostics:?}"
+        );
+    }
+
+    // Clicking Copy on the Generator activates ephemeral check-mark feedback.
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    click(&mut ui, "Generator");
+    click(&mut ui, "Copy generated password");
+    assert!(
+        ui.view()
+            .0
+            .copied_feedback
+            .as_ref()
+            .is_some_and(|(key, _)| key == "generator")
+    );
+}

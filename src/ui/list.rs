@@ -279,6 +279,12 @@ impl Warden {
                                                 enabled: true,
                                                 checked: false,
                                             });
+                                            items.push(plico::ContextMenuItem::Item {
+                                                id: "copy-id".into(),
+                                                label: "Copy item ID".into(),
+                                                enabled: true,
+                                                checked: false,
+                                            });
                                             if !item.deleted && item.kind == "login" {
                                                 items.push(plico::ContextMenuItem::Separator);
                                                 if !item.user.is_empty() {
@@ -425,6 +431,7 @@ impl Warden {
                                         }
                                         ui.request_rebuild();
                                     }
+                                    "copy-id" => self.copy_item_id(&id),
                                     "copy-username" => self.request(plicowarden_sdk::Request::CopyField {
                                         id,
                                         field: "username".into(),

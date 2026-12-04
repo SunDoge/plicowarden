@@ -71,6 +71,7 @@ impl Warden {
             ("clock", "One-time Codes"),
             ("sliders", "Generator"),
             ("settings", "Settings"),
+            ("terminal", if self.show_item_id { "Hide item IDs" } else { "Show item IDs" }),
             ("sync", "Sync now"),
             ("lock", "Lock vault"),
             ("person", "Accounts"),
@@ -227,6 +228,7 @@ impl Warden {
                     "One-time Codes" => self.open_totp(),
                     "Generator" => self.open_generator(),
                     "Settings" => self.settings_open = true,
+                    "Show item IDs" | "Hide item IDs" => self.show_item_id = !self.show_item_id,
                     "Sync now" => {
                         if self.authenticated {
                             self.request(Request::Sync);

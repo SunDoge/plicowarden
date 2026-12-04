@@ -74,22 +74,7 @@ fn detail_divider(ui: &mut UiContext) {
 #[component]
 #[rustfmt::skip]
 pub(crate) fn totp_countdown(ui: &mut UiContext, remaining: u32, fraction: f32) {
-    let size = 38.;
-    let urgent = remaining <= 5;
-    let color = if urgent { Color::Warning } else { Color::Accent };
-    column(ui).width(size).height(size).shrink(0.)
-        .position(plico::Position::Relative) + |ui|
-    {
-        plico::widgets::progress_ring_sized(
-            ui, fraction, size, 2.5, color, EDGE,
-        );
-        column(ui).absolute(0., 0.).width(size).height(size)
-            .align(Align::Center).justify(Justify::Center) + |ui| {
-            text!(ui, "{remaining}").font_size(11).weight(650)
-                .font_family(plico::FontFamily::Monospace)
-                .color(if urgent { Color::Warning } else { MUTED });
-        };
-    };
+    crate::ui::effects::totp_ring(ui, remaining, fraction);
 }
 
 fn request_countdown_update(ui: &mut UiContext, remaining: f32) {
@@ -159,7 +144,9 @@ impl Warden {
                 text(ui, "Username").font_size(11).weight(600).color(MUTED);
                 row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
                     text(ui, &item.user).font_size(14).weight(500);
-                    if tool(ui, "copy", "Copy username", false) {
+                    let copied_user = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), "demo-username");
+                    if crate::ui::effects::copy_tool(ui, "Copy username", copied_user, false) {
+                        self.mark_copied("demo-username");
                         self.preview_notice();
                     }
                 };
@@ -176,10 +163,7 @@ impl Warden {
                     };
                     text(ui, if self.reveal { "sample-only-7X!" } else { "••••••••••••••••" })
                         .font_size(15).weight(600).font_family(plico::FontFamily::Monospace);
-                    column(ui).width_percent(100.).height(3.).radius(2.).background(EDGE) + |ui| {
-                        column(ui).width_percent(100.).height(3.).radius(2.).background(Color::Success).end();
-                    };
-                    text(ui, "Strong · unique").font_size(11).weight(600).color(Color::Success);
+                    crate::ui::effects::strength_meter(ui, 98., "Strong · unique");
                 };
                 inset_card(ui).width(0.).grow(1.).min_width(if compact { 220. } else { 0. })
                     .padding_x(14).padding_y(12).gap(8) + |ui| {
@@ -254,6 +238,7 @@ impl Warden {
                     });
                 }
             };
+            self.item_id_section(ui, &item.id);
         };
         text(ui, "Sample data · no connection to Bitwarden or Vaultwarden").font_size(11).color(MUTED).padding_x(4);
     }
@@ -426,6 +411,14 @@ impl Warden {
                                     "••••••••••••"
                                 },
                             ).font_size(15).weight(600).font_family(plico::FontFamily::Monospace).width_percent(100.);
+                            if self.reveal
+                                && let Some(secret) = self.shown_password.as_deref()
+                                && !secret.is_empty()
+                            {
+                                let bits = crate::ui::effects::password_entropy_bits(secret);
+                                let (label, _) = crate::ui::effects::strength_meta(bits);
+                                crate::ui::effects::strength_meter(ui, bits, label);
+                            }
                             if button(ui).icon(crate::icons::get("copy")).text("Copy password").ghost()
                                 .disabled(self.busy).clicked()
                             {
@@ -768,6 +761,7 @@ impl Warden {
                     }
                 };
             }
+            self.item_id_section(ui, &item.id);
         }
         };
         self.details = details;
@@ -776,6 +770,42 @@ impl Warden {
             "Auto-lock: {} minutes · no offline vault stored on this device",
             self.active_security.auto_lock_minutes
         ).font_size(11).color(MUTED).padding_x(4).width_percent(100.);
+    }
+    #[component]
+    #[rustfmt::skip]
+    fn item_id_section(&mut self, ui: &mut UiContext, id: &str) {
+        detail_divider(ui);
+        column(ui).width_percent(100.).gap(8.) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                text(ui, "Item ID").font_size(11).weight(600).color(MUTED);
+                let label = if self.show_item_id { "Hide" } else { "Show" };
+                let aria = if self.show_item_id { "Hide item ID" } else { "Show item ID" };
+                if (button_base(ui, aria)
+                    .height(22.).padding_x(8.).radius(6.)
+                    .border(0., EDGE).background(Color::Panel).background_alpha(0.)
+                    .hover_background(Color::ControlHover)
+                    .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                    text(ui, label).font_size(11).weight(600).color(MUTED);
+                }).response.clicked()
+                {
+                    self.show_item_id = !self.show_item_id;
+                    ui.request_rebuild();
+                }
+            };
+            if self.show_item_id {
+                row(ui).width_percent(100.).align(Align::Center).gap(8.)
+                    .padding_x(10.).padding_y(7.).radius(RADIUS)
+                    .background(Color::Control).border(1., EDGE) + |ui| {
+                    text(ui, id).font_size(12).font_family(plico::FontFamily::Monospace)
+                        .color(INK).width(0.).grow(1.).min_width(0.).ellipsis(true);
+                    let copied_id = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), "item-id");
+                    if crate::ui::effects::copy_tool(ui, "Copy item ID", copied_id, self.busy) {
+                        self.mark_copied("item-id");
+                        self.copy_item_id(id);
+                    }
+                };
+            }
+        };
     }
     pub fn action(&mut self, id: &str, action: &str) {
         self.request(Request::Action {

@@ -214,8 +214,10 @@ pub fn kind_fields(kind: &str) -> &'static [(&'static str, &'static str)] {
 #[rustfmt::skip]
 fn login_brand(ui: &mut UiContext, width: f32) {
     column(ui).width(width.clamp(280., 560.)).height_percent(100.).shrink(0.)
+        .position(plico::Position::Relative)
         .padding_x(48.).padding_top(64.).padding_bottom(48.)
         .justify(Justify::Center).background(Color::Panel) + |ui| {
+        crate::ui::effects::login_vault_field(ui);
         column(ui).width(48.).height(48.).radius(12.).corner_smoothing(1.)
             .background(Color::Selection).border(1., Color::Literal(0xc7dbfb))
             .align(Align::Center).justify(Justify::Center) + |ui| {

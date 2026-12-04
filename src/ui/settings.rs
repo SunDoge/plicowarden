@@ -468,6 +468,17 @@ impl Warden {
                     text(ui, self.generated.as_str()).font_size(22).weight(650)
                         .font_family(plico::FontFamily::Monospace)
                         .color(INK).width_percent(100.);
+                    let bits = match self.generator_mode {
+                        crate::generator::Mode::Password => {
+                            crate::ui::effects::password_entropy_bits(self.generated.as_str())
+                        }
+                        crate::generator::Mode::Passphrase => {
+                            (self.word_count.round() as f32) * 12.92
+                        }
+                        crate::generator::Mode::Username => 38.,
+                    };
+                    let (strength_label, _) = crate::ui::effects::strength_meta(bits);
+                    crate::ui::effects::strength_meter(ui, bits, strength_label);
                 }
                 row(ui).width_percent(100.).gap(10.).wrap(true).padding_top(2.) + |ui| {
                     if button(ui).icon(crate::icons::get("sync")).text(generate_label)
@@ -476,10 +487,17 @@ impl Warden {
                         self.generate();
                         ui.request_rebuild();
                     }
-                    if button(ui).icon(crate::icons::get("copy")).text(copy_label)
-                        .radius(RADIUS).background(Color::Panel).border(1., EDGE)
+                    let copied_gen = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), "generator");
+                    if button(ui)
+                        .icon(crate::icons::get(if copied_gen { "check" } else { "copy" }))
+                        .text(if copied_gen { "Copied" } else { copy_label })
+                        .aria_label(copy_label)
+                        .radius(RADIUS)
+                        .background(if copied_gen { Color::Literal(0xdcfce7) } else { Color::Panel })
+                        .border(1., if copied_gen { Color::Literal(0x86efac) } else { EDGE })
                         .disabled(self.generated.is_empty() || self.busy).clicked()
                     {
+                        self.mark_copied("generator");
                         self.copy_text(self.generated.clone());
                     }
                 };
