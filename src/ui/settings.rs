@@ -443,7 +443,8 @@ impl Warden {
                             .font_size(12).color(MUTED).width_percent(100.);
                     };
                 };
-                row(ui).gap(6).wrap(true) + |ui| {
+                row(ui).gap(2).padding(3.).radius(RADIUS)
+                    .background(Color::Control).border(1., EDGE).wrap(true) + |ui| {
                     for (label, mode) in [
                         ("Password", crate::generator::Mode::Password),
                         ("Passphrase", crate::generator::Mode::Passphrase),
@@ -480,9 +481,9 @@ impl Warden {
                     let (strength_label, _) = crate::ui::effects::strength_meta(bits);
                     crate::ui::effects::strength_meter(ui, bits, strength_label);
                 }
-                row(ui).width_percent(100.).gap(10.).wrap(true).padding_top(2.) + |ui| {
+                row(ui).width_percent(100.).gap(10.).align(Align::Center).wrap(true).padding_top(2.) + |ui| {
                     if button(ui).icon(crate::icons::get("sync")).text(generate_label)
-                        .primary().clicked()
+                        .height(34.).primary().clicked()
                     {
                         self.generate();
                         ui.request_rebuild();
@@ -492,7 +493,7 @@ impl Warden {
                         .icon(crate::icons::get(if copied_gen { "check" } else { "copy" }))
                         .text(if copied_gen { "Copied" } else { copy_label })
                         .aria_label(copy_label)
-                        .radius(RADIUS)
+                        .height(34.).radius(RADIUS)
                         .background(if copied_gen { Color::Literal(0xdcfce7) } else { Color::Panel })
                         .border(1., if copied_gen { Color::Literal(0x86efac) } else { EDGE })
                         .disabled(self.generated.is_empty() || self.busy).clicked()

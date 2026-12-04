@@ -233,7 +233,7 @@ impl Warden {
                                                     let copy_key = format!("totp:{}", item.id);
                                                     let copied = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), &copy_key);
                                                     if (button_base(ui, format!("Copy code for {}", item.name))
-                                                        .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                        .height(32.).padding_x(11.).gap(5.).radius(RADIUS)
                                                         .border(1., if copied { Color::Literal(0x86efac) } else { EDGE })
                                                         .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
                                                         .hover_background(if copied { Color::Literal(0xdcfce7) } else { Color::ControlHover })
@@ -280,7 +280,7 @@ impl Warden {
                                                 let copy_key = format!("totp:{}", item.id);
                                                 let copied = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), &copy_key);
                                                 if (button_base(ui, format!("Copy code for {}", item.name))
-                                                    .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                    .height(32.).padding_x(11.).gap(5.).radius(RADIUS)
                                                     .border(1., if copied { Color::Literal(0x86efac) } else { EDGE })
                                                     .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
                                                     .hover_background(if copied { Color::Literal(0xdcfce7) } else { Color::ControlHover })

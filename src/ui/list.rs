@@ -8,8 +8,8 @@ use plico::prelude::*;
 #[rustfmt::skip]
 fn list_tool(ui: &mut UiContext, name: &str, label: &str, active: bool, disabled: bool) -> bool {
     tooltip(ui, label).children(|ui| {
-        (button_base(ui, label).width(28.).min_width(28.).max_width(28.).height(28.).min_height(28.).max_height(28.)
-            .shrink(0.).padding(6.).radius(RADIUS).corner_smoothing(1.)
+        (button_base(ui, label).width(26.).min_width(26.).max_width(26.).height(26.).min_height(26.).max_height(26.)
+            .shrink(0.).padding(5.).radius(6.).corner_smoothing(1.)
             .background(if active { Color::ControlPressed } else { Color::Panel })
             .background_alpha(if active { 1. } else { 0. })
             .hover_background(if active { Color::ControlPressed } else { Color::ControlHover })
@@ -140,8 +140,8 @@ impl Warden {
                 row(ui).width_percent(100.).height(28.).align(Align::Center).gap(6.) + |ui| {
                     if has_filter {
                         let chip_text_max = (width - 176.).max(56.);
-                        if (button_base(ui, "Clear filter").height(22.)
-                            .padding_x(8.).gap(5.).radius(RADIUS).border(1., Color::Border)
+                        if (button_base(ui, "Clear filter").height(26.)
+                            .padding_x(8.).gap(5.).radius(6.).border(1., Color::Border)
                             .background(Color::Control).hover_background(Color::ControlHover)
                             .justify(Justify::Start) + |ui| {
                             text(ui, &label).font_size(11).weight(600)
@@ -163,7 +163,7 @@ impl Warden {
                         } else {
                             "Z–A"
                         };
-                        if (button_base(ui, "Reverse sort").height(24.).padding_x(7.).gap(4.)
+                        if (button_base(ui, "Reverse sort").height(26.).padding_x(8.).gap(4.)
                             .radius(6.).border(1., EDGE)
                             .background(if !self.ascending { Color::Selection } else { Color::Control })
                             .hover_background(Color::ControlHover)

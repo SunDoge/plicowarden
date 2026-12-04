@@ -429,7 +429,7 @@ pub(crate) fn payment_card_visual(
     } else {
         ([0.10f32, 0.13, 0.22], [0.20, 0.24, 0.36])
     };
-    column(ui).width(340.).height(206.).shrink(0.)
+    column(ui).width(344.).min_height(216.).shrink(0.)
         .radius(14.).corner_smoothing(1.)
         .position(plico::Position::Relative)
         .shadow(plico::BoxShadow {
@@ -566,7 +566,7 @@ pub(crate) fn strength_meter(ui: &mut UiContext, bits: f32, subtitle: &str) {
 #[component]
 #[rustfmt::skip]
 pub(crate) fn totp_ring(ui: &mut UiContext, remaining: u32, fraction: f32) {
-    let size = 38.;
+    let size = 34.;
     let urgent = remaining <= 5;
     let color = if urgent { Color::Warning } else { Color::Accent };
     let active = shader_color(ui.theme(), color);

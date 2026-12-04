@@ -271,27 +271,52 @@ impl Warden {
             }
             return;
         }
-        if toolbar_action(ui, "edit", "Edit", "Edit item", false, self.busy || !editable) {
+        if (button_base(ui, "Edit item")
+            .height(32.).padding_x(12.).gap(6.).radius(RADIUS)
+            .border(1., EDGE).background(Color::Panel)
+            .hover_background(Color::ControlHover)
+            .align(Align::Center).justify(Justify::Center).shrink(0.)
+            .disabled(self.busy || !editable) + |ui| {
+            glyph(ui, "edit", 14., INK);
+            text(ui, "Edit").font_size(12).weight(600).color(INK);
+        }).response.clicked()
+        {
             self.request(Request::Edit(item.id.clone()));
         }
-        row(ui).align(Align::Center).gap(1.).padding(2.).radius(RADIUS)
+        row(ui).height(32.).align(Align::Center).gap(1.).padding_x(2.).radius(RADIUS)
             .background(Color::Control).border(1., EDGE) + |ui| {
-            if toolbar_tool(ui, "star", if item.favorite { "Unfavorite" } else { "Favorite" },
-                self.busy || !editable) {
-                self.action(&item.id, if item.favorite { "unfavorite" } else { "favorite" });
-            }
-            if toolbar_tool(ui, "copy", "Duplicate item", self.busy || !editable) {
-                self.action(&item.id, "clone");
-            }
-            if toolbar_tool(ui, "archive", if item.archived { "Unarchive" } else { "Archive item" },
-                self.busy || !editable) {
-                self.action(&item.id, if item.archived { "unarchive" } else { "archive" });
-            }
-            if toolbar_tool(ui, "folder", "Move to folder", self.busy || !editable) {
-                self.open_move_dialog(vec![item.id.clone()]);
-            }
-            if toolbar_tool(ui, "trash", "Move to trash", self.busy || !editable) {
-                self.ask(&item.id, "trash");
+            for (icon, label, active, action) in [
+                ("star", if item.favorite { "Unfavorite" } else { "Favorite" }, item.favorite, "fav"),
+                ("copy", "Duplicate item", false, "clone"),
+                ("archive", if item.archived { "Unarchive" } else { "Archive item" }, item.archived, "archive"),
+                ("folder", "Move to folder", false, "move"),
+                ("trash", "Move to trash", false, "trash"),
+            ] {
+                if ui.keyed(action, |ui| {
+                    tooltip(ui, label).children(|ui| {
+                        (button_base(ui, label).width(26.).height(26.).padding(0.).radius(5.)
+                            .border(0., EDGE).justify(Justify::Center).align(Align::Center)
+                            .background(Color::Panel).background_alpha(0.)
+                            .hover_background(Color::ControlHover)
+                            .disabled(self.busy || !editable) + |ui| {
+                            glyph(
+                                ui,
+                                icon,
+                                14.,
+                                if active { Color::Literal(0xc39831) } else { MUTED },
+                            );
+                        }).response.clicked()
+                    }).inner
+                }) {
+                    match action {
+                        "fav" => self.action(&item.id, if item.favorite { "unfavorite" } else { "favorite" }),
+                        "clone" => self.action(&item.id, "clone"),
+                        "archive" => self.action(&item.id, if item.archived { "unarchive" } else { "archive" }),
+                        "move" => self.open_move_dialog(vec![item.id.clone()]),
+                        "trash" => self.ask(&item.id, "trash"),
+                        _ => {}
+                    }
+                }
             }
         };
     }
@@ -418,7 +443,7 @@ impl Warden {
                         detail.cardholder_name.as_deref().unwrap_or(""),
                         &expiry,
                     );
-                    inset_card(ui).width(0.).grow(1.).min_width(240.).padding(16.).gap(10.)
+                    inset_card(ui).width(0.).grow(1.).min_width(240.).min_height(216.).padding(14.).gap(6.)
                         .justify(Justify::Center) + |ui| {
                         if let Some(number) = detail.card_number.as_deref() {
                             let masked = mask_card_number(number, detail.card_brand.as_deref());
