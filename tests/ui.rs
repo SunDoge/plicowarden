@@ -1502,7 +1502,7 @@ fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
 
 #[test]
 fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers() {
-    for screen in ["login", "vault", "codes", "generator"] {
+    for screen in ["login", "vault", "card", "codes", "generator"] {
         let app = PreviewConfig {
             screen: screen.into(),
             ..Default::default()

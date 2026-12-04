@@ -216,17 +216,25 @@ fn login_brand(ui: &mut UiContext, width: f32) {
     column(ui).width(width.clamp(280., 560.)).height_percent(100.).shrink(0.)
         .position(plico::Position::Relative)
         .padding_x(48.).padding_top(64.).padding_bottom(48.)
-        .justify(Justify::Center).background(Color::Panel) + |ui| {
+        .justify(Justify::Center).background(Color::Literal(0x090e1c)) + |ui| {
         crate::ui::effects::login_vault_field(ui);
-        column(ui).width(48.).height(48.).radius(12.).corner_smoothing(1.)
-            .background(Color::Selection).border(1., Color::Literal(0xc7dbfb))
+        column(ui).width(52.).height(52.).radius(14.).corner_smoothing(1.)
+            .background(Color::Literal(0x162447)).border(1., Color::Literal(0x3b82f6))
+            .shadow(plico::BoxShadow {
+                offset_x: 0.,
+                offset_y: 6.,
+                blur: 20.,
+                spread: -2.,
+                color: Color::Literal(0x2563eb),
+                opacity: 0.45,
+            })
             .align(Align::Center).justify(Justify::Center) + |ui| {
-            glyph(ui, "shield", 24., Color::Accent);
+            glyph(ui, "shield", 24., Color::Literal(0x93c5fd));
         };
         column(ui).gap(4.).padding_top(24.) + |ui| {
-            text(ui, "Plicowarden").font_size(14).weight(700).color(Color::Accent);
-            text(ui, "Every login,").font_size(28).weight(700).color(INK);
-            text(ui, "behind one door.").font_size(28).weight(700).color(INK);
+            text(ui, "Plicowarden").font_size(14).weight(700).color(Color::Literal(0x60a5fa));
+            text(ui, "Every login,").font_size(28).weight(700).color(Color::Literal(0xf8fafc));
+            text(ui, "behind one door.").font_size(28).weight(700).color(Color::Literal(0xf8fafc));
         };
         column(ui).gap(14.).padding_top(28.) + |ui| {
             for (icon, label) in [
@@ -236,12 +244,12 @@ fn login_brand(ui: &mut UiContext, width: f32) {
             ] {
                 ui.keyed(label, |ui| {
                     row(ui).gap(12.).align(Align::Center) + |ui| {
-                        column(ui).width(28.).height(28.).shrink(0.).radius(RADIUS)
-                            .background(Color::Control).border(1., EDGE)
+                        column(ui).width(30.).height(30.).shrink(0.).radius(8.)
+                            .background(Color::Literal(0x131d36)).border(1., Color::Literal(0x273b66))
                             .align(Align::Center).justify(Justify::Center) + |ui| {
-                            glyph(ui, icon, 14., Color::Accent);
+                            glyph(ui, icon, 14., Color::Literal(0x60a5fa));
                         };
-                        text(ui, label).font_size(13).color(MUTED);
+                        text(ui, label).font_size(13).color(Color::Literal(0xcbd5e1));
                     };
                 });
             }

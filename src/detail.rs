@@ -140,6 +140,15 @@ impl Warden {
                 }
             };
             detail_divider(ui);
+            if item.kind == "card" {
+                crate::ui::effects::payment_card_visual(
+                    ui,
+                    &item.name,
+                    "•••• •••••• •1004",
+                    "DEMO USER",
+                    "08/29",
+                );
+            }
             inset_card(ui).padding_x(14).padding_y(10).gap(4) + |ui| {
                 text(ui, "Username").font_size(11).weight(600).color(MUTED);
                 row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
@@ -191,7 +200,7 @@ impl Warden {
                 };
             };
             detail_divider(ui);
-            column(ui).width_percent(100.).gap(4) + |ui| {
+            inset_card(ui).padding_x(14).padding_y(8).gap(2) + |ui| {
                 meta(ui, "person", "Vault", "My vault");
                 row(ui).width_percent(100.).align(Align::Center).gap(10).padding_y(4) + |ui| {
                     glyph(ui, "key", 16., Color::Literal(0x6366f1));
@@ -265,38 +274,44 @@ impl Warden {
         if toolbar_action(ui, "edit", "Edit", "Edit item", false, self.busy || !editable) {
             self.request(Request::Edit(item.id.clone()));
         }
-        if toolbar_tool(ui, "star", if item.favorite { "Unfavorite" } else { "Favorite" },
-            self.busy || !editable) {
-            self.action(&item.id, if item.favorite { "unfavorite" } else { "favorite" });
-        }
-        if toolbar_tool(ui, "copy", "Duplicate item", self.busy || !editable) {
-            self.action(&item.id, "clone");
-        }
-        if toolbar_tool(ui, "archive", if item.archived { "Unarchive" } else { "Archive item" },
-            self.busy || !editable) {
-            self.action(&item.id, if item.archived { "unarchive" } else { "archive" });
-        }
-        if toolbar_tool(ui, "folder", "Move to folder", self.busy || !editable) {
-            self.open_move_dialog(vec![item.id.clone()]);
-        }
-        if toolbar_tool(ui, "trash", "Move to trash", self.busy || !editable) {
-            self.ask(&item.id, "trash");
-        }
+        row(ui).align(Align::Center).gap(1.).padding(2.).radius(RADIUS)
+            .background(Color::Control).border(1., EDGE) + |ui| {
+            if toolbar_tool(ui, "star", if item.favorite { "Unfavorite" } else { "Favorite" },
+                self.busy || !editable) {
+                self.action(&item.id, if item.favorite { "unfavorite" } else { "favorite" });
+            }
+            if toolbar_tool(ui, "copy", "Duplicate item", self.busy || !editable) {
+                self.action(&item.id, "clone");
+            }
+            if toolbar_tool(ui, "archive", if item.archived { "Unarchive" } else { "Archive item" },
+                self.busy || !editable) {
+                self.action(&item.id, if item.archived { "unarchive" } else { "archive" });
+            }
+            if toolbar_tool(ui, "folder", "Move to folder", self.busy || !editable) {
+                self.open_move_dialog(vec![item.id.clone()]);
+            }
+            if toolbar_tool(ui, "trash", "Move to trash", self.busy || !editable) {
+                self.ask(&item.id, "trash");
+            }
+        };
     }
     #[component]
     #[rustfmt::skip]
     fn live_detail(&mut self, ui: &mut UiContext, item: &Item) {
         let details = self.details.take();
+        let editable = details.as_ref().is_some_and(|d| d.editable);
         surface(ui).padding_x(24).padding_y(20).gap(16) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(16) + |ui| {
-                brand(ui, item, 48.);
-                column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
-                    text(ui, &item.name).font_size(22).weight(700).width_percent(100.);
-                    text(
-                        ui,
-                        details.as_ref().and_then(|d| d.uris.first())
-                            .map_or(kind_label(&item.kind), String::as_str),
-                    ).font_size(13).color(MUTED).width_percent(100.);
+            row(ui).width_percent(100.).align(Align::Center).gap(16).wrap(true) + |ui| {
+                row(ui).width(0.).grow(1.).min_width(200.).align(Align::Center).gap(16) + |ui| {
+                    brand(ui, item, 48.);
+                    column(ui).width(0.).grow(1.).min_width(0.).gap(3) + |ui| {
+                        text(ui, &item.name).font_size(22).weight(700).width_percent(100.);
+                        text(
+                            ui,
+                            details.as_ref().and_then(|d| d.uris.first())
+                                .map_or(kind_label(&item.kind), String::as_str),
+                        ).font_size(13).color(MUTED).width_percent(100.);
+                    };
                 };
                 let loading_visible = self.detail_ticket.is_some()
                     && self.selected != item.id
@@ -325,6 +340,10 @@ impl Warden {
                             EDGE,
                         );
                         text(ui, "Opening…").font_size(12).color(MUTED);
+                    };
+                } else {
+                    row(ui).shrink(0.).align(Align::Center).gap(4) + |ui| {
+                        self.item_actions(ui, item, editable);
                     };
                 }
             };
@@ -370,6 +389,97 @@ impl Warden {
         }
         if let Some(detail) = &details {
             detail_divider(ui);
+            if detail.kind == "card" {
+                let display_num = detail
+                    .card_number
+                    .as_deref()
+                    .map(|number| {
+                        if self.reveal_card_number {
+                            self.shown_card_number
+                                .as_deref()
+                                .map_or_else(
+                                    || mask_card_number(number, detail.card_brand.as_deref()),
+                                    |s| s.to_owned(),
+                                )
+                        } else {
+                            mask_card_number(number, detail.card_brand.as_deref())
+                        }
+                    })
+                    .unwrap_or_else(|| "•••• •••• •••• ••••".into());
+                let expiry = match (detail.card_exp_month.as_deref(), detail.card_exp_year.as_deref()) {
+                    (Some(m), Some(y)) => format!("{m}/{y}"),
+                    _ => String::new(),
+                };
+                row(ui).width_percent(100.).gap(18.).wrap(true).align(Align::Stretch) + |ui| {
+                    crate::ui::effects::payment_card_visual(
+                        ui,
+                        detail.card_brand.as_deref().unwrap_or(&detail.name),
+                        &display_num,
+                        detail.cardholder_name.as_deref().unwrap_or(""),
+                        &expiry,
+                    );
+                    inset_card(ui).width(0.).grow(1.).min_width(240.).padding(16.).gap(10.)
+                        .justify(Justify::Center) + |ui| {
+                        if let Some(number) = detail.card_number.as_deref() {
+                            let masked = mask_card_number(number, detail.card_brand.as_deref());
+                            let full_number_is_local = number.chars().filter(char::is_ascii_digit).count() > 4;
+                            row(ui).width_percent(100.).align(Align::Center).gap(6.) + |ui| {
+                                column(ui).width(0.).grow(1.).min_width(0.).gap(2.) + |ui| {
+                                    text(ui, "Card number").font_size(11).weight(600).color(MUTED);
+                                    text(ui, if self.reveal_card_number {
+                                        self.shown_card_number.as_deref().map_or(masked.as_str(), |number| number.as_str())
+                                    } else { masked.as_str() })
+                                        .font_size(14).weight(600).font_family(plico::FontFamily::Monospace)
+                                        .width_percent(100.).ellipsis(true);
+                                };
+                                let copied_card = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), "card-number");
+                                if crate::ui::effects::copy_tool(ui, "Copy card number", copied_card, self.busy) {
+                                    self.mark_copied("card-number");
+                                    if full_number_is_local {
+                                        self.copy_text(zeroize::Zeroizing::new(number.to_owned()));
+                                    } else {
+                                        self.request(Request::CopyField {
+                                            id: item.id.clone(),
+                                            field: "cardNumber".into(),
+                                        });
+                                    }
+                                }
+                                let (icon, label) = if self.reveal_card_number {
+                                    ("eye-off", "Hide card number")
+                                } else {
+                                    ("eye", "Show card number")
+                                };
+                                if tool(ui, icon, label, self.busy) {
+                                    if self.reveal_card_number {
+                                        self.reveal_card_number = false;
+                                        self.shown_card_number = None;
+                                        ui.request_rebuild();
+                                    } else if full_number_is_local {
+                                        self.shown_card_number = Some(zeroize::Zeroizing::new(number.to_owned()));
+                                        self.reveal_card_number = true;
+                                        ui.request_rebuild();
+                                    } else {
+                                        self.request(Request::RevealCardNumber(item.id.clone()));
+                                    }
+                                }
+                            };
+                            detail_divider(ui);
+                        }
+                        if let Some(holder) = detail.cardholder_name.as_deref() {
+                            meta(ui, "person", "Cardholder", holder);
+                        }
+                        if let Some(brand_name) = detail.card_brand.as_deref() {
+                            meta(ui, "card", "Card brand", brand_name);
+                        }
+                        if !expiry.is_empty() {
+                            meta(ui, "clock", "Expires", &expiry);
+                        }
+                        if detail.has_card_code {
+                            meta(ui, "lock", "Security code", "Available");
+                        }
+                    };
+                };
+            }
             if let Some(username) = detail.username.as_deref().filter(|s| !s.is_empty()) {
                 inset_card(ui).padding_x(14).padding_y(10).gap(6) + |ui| {
                     text(ui, "Username").font_size(11).weight(600).color(MUTED);
@@ -517,8 +627,6 @@ impl Warden {
                     meta(ui, "folder", "Folder", &path);
                 }
                 for (label, value) in [
-                    ("Cardholder", detail.cardholder_name.as_deref()),
-                    ("Card brand", detail.card_brand.as_deref()),
                     ("Title", detail.identity_title.as_deref()),
                     ("First name", detail.first_name.as_deref()),
                     ("Middle name", detail.middle_name.as_deref()),
@@ -529,55 +637,6 @@ impl Warden {
                     if let Some(value) = value {
                         ui.keyed(label, |ui| meta(ui, "person", label, value));
                     }
-                }
-                if let Some(number) = detail.card_number.as_deref() {
-                    let masked = mask_card_number(number, detail.card_brand.as_deref());
-                    let full_number_is_local = number.chars().filter(char::is_ascii_digit).count() > 4;
-                    row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
-                        column(ui).width(0.).grow(1.).gap(2.) + |ui| {
-                            text(ui, "Card number").font_size(11).weight(600).color(MUTED);
-                            text(ui, if self.reveal_card_number {
-                                self.shown_card_number.as_deref().map_or(masked.as_str(), |number| number.as_str())
-                            } else { masked.as_str() })
-                                .font_size(14).weight(600).font_family(plico::FontFamily::Monospace);
-                        };
-                        if tool(ui, "copy", "Copy card number", self.busy) {
-                            if full_number_is_local {
-                                self.copy_text(zeroize::Zeroizing::new(number.to_owned()));
-                            } else {
-                                self.request(Request::CopyField {
-                                    id: item.id.clone(),
-                                    field: "cardNumber".into(),
-                                });
-                            }
-                        }
-                        let (icon, label) = if self.reveal_card_number {
-                            ("eye-off", "Hide card number")
-                        } else {
-                            ("eye", "Show card number")
-                        };
-                        if tool(ui, icon, label, self.busy) {
-                            if self.reveal_card_number {
-                                self.reveal_card_number = false;
-                                self.shown_card_number = None;
-                                ui.request_rebuild();
-                            } else if full_number_is_local {
-                                self.shown_card_number = Some(zeroize::Zeroizing::new(number.to_owned()));
-                                self.reveal_card_number = true;
-                                ui.request_rebuild();
-                            } else {
-                                self.request(Request::RevealCardNumber(item.id.clone()));
-                            }
-                        }
-                    };
-                }
-                if let (Some(month), Some(year)) =
-                    (detail.card_exp_month.as_deref(), detail.card_exp_year.as_deref())
-                {
-                    meta(ui, "clock", "Expires", &format!("{month}/{year}"));
-                }
-                if detail.has_card_code {
-                    meta(ui, "lock", "Security code", "Available");
                 }
                 if detail.kind == "ssh-key" {
                     if let Some(public_key) = detail.ssh_public_key.as_deref() {

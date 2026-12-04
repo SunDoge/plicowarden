@@ -50,54 +50,211 @@ fn shader_color(theme: plico::Theme, color: Color) -> [f32; 4] {
         .map(|channel| f32::from(channel) / 255.)
 }
 
-/// Cryptographic precision background field for the login/lock brand pane:
-/// soft radial ambient light, sub-pixel dot matrix, and delicate concentric
-/// contour rings rendered in a single analytic WGSL pass.
+/// Deep midnight aurora & rotating cryptographic orbital field for the login/lock
+/// brand hero pane: domain-warped plasma aurora, sub-pixel constellation grid,
+/// and dual rotating precision orbital rings with specular arc highlights.
 static LOGIN_VAULT_FIELD: ShaderAsset = ShaderAsset::new(
-    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+    r#"fn hash21(p: vec2<f32>) -> f32 {
+        let q = fract(p * vec2<f32>(123.34, 456.21));
+        return fract(dot(q, q + 45.32));
+    }
+
+    fn noise2(p: vec2<f32>) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (3.0 - 2.0 * f);
+        let a = hash21(i);
+        let b = hash21(i + vec2<f32>(1.0, 0.0));
+        let c = hash21(i + vec2<f32>(0.0, 1.0));
+        let d = hash21(i + vec2<f32>(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
         let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
         let time = plico.resolution_time_scale.z;
         let scale = max(plico.resolution_time_scale.w, 0.001);
-        let accent = vec3<f32>(plico.values[0].x, plico.values[0].y, plico.values[0].z);
-        let is_dark = plico.values[0].w;
 
+        // Deep obsidian-midnight base with subtle vertical vignette.
+        let base_top = vec3<f32>(0.035, 0.055, 0.125);
+        let base_bot = vec3<f32>(0.020, 0.032, 0.075);
+        var col = mix(base_top, base_bot, uv.y);
+
+        // Domain-warped flowing GPU aurora ribbons.
+        let aspect = res.x / res.y;
+        let st = vec2<f32>(uv.x * aspect, uv.y);
+        let w1 = noise2(st * 2.4 + vec2<f32>(time * 0.14, -time * 0.09));
+        let w2 = noise2(st * 3.8 + vec2<f32>(-time * 0.11, time * 0.13) + vec2<f32>(w1 * 1.4));
+        let ribbon1 = exp(-pow((uv.y - 0.28 + 0.14 * sin(uv.x * 3.6 + time * 0.55 + w1 * 2.2)) * 4.2, 2.0));
+        let ribbon2 = exp(-pow((uv.y - 0.68 + 0.16 * cos(uv.x * 2.8 - time * 0.42 + w2 * 2.0)) * 3.6, 2.0));
+        let ribbon3 = exp(-pow((uv.x - 0.72 + 0.18 * sin(uv.y * 3.1 + time * 0.35)) * 3.2, 2.0));
+
+        let c_cobalt = vec3<f32>(0.15, 0.42, 0.98);
+        let c_cyan = vec3<f32>(0.06, 0.76, 0.88);
+        let c_violet = vec3<f32>(0.48, 0.28, 0.96);
+
+        col += c_cobalt * ribbon1 * (0.42 + 0.18 * w2);
+        col += c_cyan * ribbon2 * (0.28 + 0.16 * w1);
+        col += c_violet * ribbon3 * (0.24 + 0.14 * w2);
+
+        // Anchor behind the shield badge.
         let p = uv * res;
-        let anchor = vec2<f32>(res.x * 0.24, res.y * 0.32);
+        let anchor = vec2<f32>(res.x * 0.22, res.y * 0.33);
         let delta = p - anchor;
         let min_side = min(res.x, res.y);
-        let norm_dist = length(delta) / max(min_side, 1.0);
+        let dist = length(delta);
+        let norm_dist = dist / max(min_side, 1.0);
 
-        // Soft radial ambient glow behind the shield mark.
-        let breathe = 0.5 + 0.5 * sin(time * 0.75);
-        let glow_strength = select(0.11, 0.16, is_dark > 0.5) + 0.025 * breathe;
-        let glow = exp(-norm_dist * norm_dist * 3.2) * glow_strength;
-        let secondary_anchor = vec2<f32>(res.x * 0.85, res.y * 0.88);
-        let sec_dist = length(p - secondary_anchor) / max(min_side, 1.0);
-        let sec_glow = exp(-sec_dist * sec_dist * 2.8) * select(0.06, 0.10, is_dark > 0.5);
+        // Soft radial shield bloom.
+        let bloom = exp(-norm_dist * norm_dist * 4.5) * (0.34 + 0.06 * sin(time * 1.2));
+        col += mix(c_cobalt, c_cyan, 0.45) * bloom;
 
-        // Sub-pixel dot matrix masked by a smooth radial envelope.
+        // Crisp sub-pixel precision dot-matrix constellation.
         let spacing = 22.0 * scale;
         let cell = ((p + spacing * 0.5) % spacing) - spacing * 0.5;
-        let dot_d = length(cell);
-        let dot_r = 1.05 * scale;
-        let dot_cov = 1.0 - smoothstep(dot_r - 0.55, dot_r + 0.55, dot_d);
-        let dot_mask = exp(-norm_dist * norm_dist * 2.1);
-        let dot_alpha = dot_cov * dot_mask * select(0.11, 0.16, is_dark > 0.5);
+        let dot_cov = 1.0 - smoothstep(0.65 * scale, 1.35 * scale, length(cell));
+        let dot_mask = exp(-norm_dist * norm_dist * 1.6) * 0.26;
+        col += vec3<f32>(0.65, 0.84, 1.0) * dot_cov * dot_mask;
 
-        // Two delicate concentric cryptographic contour rings.
-        let r1 = min_side * (0.28 + 0.008 * sin(time * 0.6));
-        let r2 = min_side * (0.48 + 0.010 * cos(time * 0.45));
-        let ring_w = 0.85 * scale;
-        let d1 = abs(length(delta) - r1);
-        let d2 = abs(length(delta) - r2);
-        let ring1 = (1.0 - smoothstep(ring_w * 0.4, ring_w + 0.65, d1)) * select(0.10, 0.15, is_dark > 0.5);
-        let ring2 = (1.0 - smoothstep(ring_w * 0.4, ring_w + 0.65, d2)) * select(0.06, 0.10, is_dark > 0.5);
+        // Dual rotating cryptographic orbital rings with bright comet arcs.
+        let ang = atan2(delta.y, delta.x);
+        let r1 = min_side * 0.30;
+        let r2 = min_side * 0.50;
+        let ring_w = 0.95 * scale;
+        let d1 = abs(dist - r1);
+        let d2 = abs(dist - r2);
+        let ring1_base = 1.0 - smoothstep(ring_w * 0.35, ring_w + 0.7, d1);
+        let ring2_base = 1.0 - smoothstep(ring_w * 0.35, ring_w + 0.7, d2);
 
-        // Combine premultiplied tint over the brand panel surface.
-        let cool_tint = mix(accent, vec3<f32>(0.38, 0.58, 0.98), 0.35);
-        let total_a = clamp(glow + sec_glow + dot_alpha + ring1 + ring2, 0.0, 0.45);
-        let rgb = mix(cool_tint, accent, clamp(dot_alpha * 3.0 + ring1 * 4.0, 0.0, 1.0));
-        return vec4<f32>(rgb * total_a, total_a);
+        // Specular comet highlight sweeping along ring 1 & dashed ticks on ring 2.
+        let comet1 = pow(0.5 + 0.5 * cos(ang - time * 0.85), 10.0);
+        let comet2 = pow(0.5 + 0.5 * cos(ang + time * 0.55 + 1.8), 12.0);
+        let dashes = smoothstep(0.15, 0.35, sin(ang * 24.0 + time * 0.25));
+
+        col += vec3<f32>(0.42, 0.78, 1.0) * ring1_base * (0.14 + 0.75 * comet1);
+        col += vec3<f32>(0.62, 0.52, 1.0) * ring2_base * (0.08 * dashes + 0.58 * comet2);
+
+        // Soft edge glow along the comet arc itself.
+        let arc_glow = exp(-d1 / max(9.0 * scale, 1.0)) * comet1 * 0.22;
+        col += vec3<f32>(0.25, 0.75, 1.0) * arc_glow;
+
+        // Subtle right-edge luminous divider hairline.
+        let edge_d = abs(res.x - p.x);
+        let edge_line = (1.0 - smoothstep(0.0, 1.5 * scale, edge_d)) * 0.18;
+        col += vec3<f32>(0.55, 0.76, 1.0) * edge_line;
+
+        return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    }"#,
+);
+
+/// Brushed-metal & iridescent holographic payment card surface with an analytic
+/// gold EMV chip and diagonal specular light sweep.
+static PAYMENT_CARD_SURFACE: ShaderAsset = ShaderAsset::new(
+    r#"fn sd_round_rect(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
+        let q = abs(p) - b + vec2<f32>(r);
+        return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    fn irid_palette(t: f32) -> vec3<f32> {
+        return 0.55 + 0.45 * cos(6.28318 * (vec3<f32>(t) + vec3<f32>(0.00, 0.33, 0.67)));
+    }
+
+    fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
+        let time = plico.resolution_time_scale.z;
+        let scale = max(plico.resolution_time_scale.w, 0.001);
+        let primary = vec3<f32>(plico.values[0].x, plico.values[0].y, plico.values[0].z);
+        let secondary = vec3<f32>(plico.values[0].w, plico.values[1].x, plico.values[1].y);
+
+        // Rich metallic base gradient.
+        let diag = clamp(uv.x * 0.72 + uv.y * 0.55, 0.0, 1.0);
+        var col = mix(primary, secondary, diag);
+
+        // Anisotropic horizontal brushed-metal micro-grain.
+        let brush = sin(uv.y * res.y * 0.85 + sin(uv.x * 14.0) * 1.5) * 0.5 + 0.5;
+        col *= 0.94 + 0.08 * brush;
+
+        // Subtle curved security guilloche arcs in the top-right corner.
+        let p = uv * res;
+        let g_center = vec2<f32>(res.x * 0.92, res.y * 0.14);
+        let g_dist = length(p - g_center);
+        let wave = 0.5 + 0.5 * sin(g_dist / max(9.0 * scale, 1.0));
+        let g_mask = exp(-g_dist * g_dist / max(res.x * res.x * 0.22, 1.0));
+        col += vec3<f32>(0.65, 0.80, 1.0) * pow(wave, 8.0) * g_mask * 0.14;
+
+        // Flowing iridescent holographic specular band.
+        let sweep_pos = fract(time * 0.16) * 2.2 - 0.6;
+        let band_d = (uv.x * 0.85 + uv.y * 0.55) - sweep_pos;
+        let holo_env = exp(-band_d * band_d * 22.0);
+        let holo_rgb = irid_palette(uv.x * 1.4 - uv.y * 0.8 + time * 0.12);
+        col += holo_rgb * holo_env * 0.24;
+
+        // Permanent soft top-left rim sheen for physical thickness.
+        let rim = exp(-pow(uv.x * 0.55 + uv.y * 0.95, 2.0) * 4.5) * 0.18;
+        col += vec3<f32>(0.90, 0.95, 1.0) * rim;
+
+        // Analytic gold EMV chip on the left side.
+        let chip_center = vec2<f32>(res.x * 0.135, res.y * 0.43);
+        let chip_half = vec2<f32>(20.0 * scale, 14.5 * scale);
+        let chip_d = sd_round_rect(p - chip_center, chip_half, 4.0 * scale);
+        let chip_cov = 1.0 - smoothstep(-0.6, 0.6, chip_d);
+        if chip_cov > 0.001 {
+            let local = (p - chip_center) / chip_half;
+            let gold_grad = mix(
+                vec3<f32>(0.95, 0.82, 0.48),
+                vec3<f32>(0.76, 0.58, 0.24),
+                clamp(local.x * 0.4 + local.y * 0.4 + 0.5, 0.0, 1.0),
+            );
+            let h_line1 = 1.0 - smoothstep(0.03, 0.09, abs(local.y - 0.34));
+            let h_line2 = 1.0 - smoothstep(0.03, 0.09, abs(local.y + 0.34));
+            let v_line1 = 1.0 - smoothstep(0.03, 0.08, abs(local.x - 0.36));
+            let v_line2 = 1.0 - smoothstep(0.03, 0.08, abs(local.x + 0.36));
+            let grooves = clamp(max(max(h_line1, h_line2), max(v_line1, v_line2)), 0.0, 1.0);
+            let chip_rgb = mix(gold_grad, vec3<f32>(0.42, 0.30, 0.10), grooves * 0.65);
+            col = mix(col, chip_rgb, chip_cov);
+        }
+
+        // Crisp metallic bevel border along the card perimeter.
+        let border_d = sd_round_rect(p - res * 0.5, res * 0.5 - vec2<f32>(0.75 * scale), 14.0 * scale);
+        let bevel = 1.0 - smoothstep(0.0, 1.2 * scale, abs(border_d));
+        let bevel_tint = mix(vec3<f32>(1.0, 1.0, 1.0), holo_rgb, 0.35);
+        col += bevel_tint * bevel * (0.28 + 0.22 * holo_env);
+
+        return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    }"#,
+);
+
+/// Full-width live WGSL plasma countdown bar for the One-time Codes header,
+/// featuring a luminous comet head and cyan→indigo→amber urgency shift.
+static TOTP_WAVE_BAR: ShaderAsset = ShaderAsset::new(
+    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
+        let time = plico.resolution_time_scale.z;
+        let fraction = clamp(plico.values[0].x, 0.0, 1.0);
+        let urgent = clamp(plico.values[0].y, 0.0, 1.0);
+        let track = vec4<f32>(plico.values[0].zw, plico.values[1].xy);
+
+        let fill_cov = 1.0 - smoothstep(fraction - 0.004, fraction + 0.004, uv.x);
+        let c_normal_l = vec3<f32>(0.14, 0.45, 0.98);
+        let c_normal_r = vec3<f32>(0.06, 0.78, 0.90);
+        let c_urgent_l = vec3<f32>(0.92, 0.34, 0.14);
+        let c_urgent_r = vec3<f32>(0.98, 0.64, 0.12);
+        let left_c = mix(c_normal_l, c_urgent_l, urgent);
+        let right_c = mix(c_normal_r, c_urgent_r, urgent);
+
+        var fill_rgb = mix(left_c, right_c, clamp(uv.x / max(fraction, 0.01), 0.0, 1.0));
+        let flow = 0.5 + 0.5 * sin(uv.x * 18.0 - time * 4.5);
+        fill_rgb += vec3<f32>(0.16, 0.24, 0.32) * flow * 0.35;
+
+        // Bright comet head at the draining edge.
+        let head_d = abs(uv.x - fraction);
+        let head_glow = exp(-head_d * head_d * 420.0);
+        fill_rgb = min(fill_rgb + vec3<f32>(0.65, 0.85, 1.0) * head_glow * 0.85, vec3<f32>(1.0));
+
+        let track_pre = vec4<f32>(track.rgb * track.a, track.a);
+        let active_a = clamp(fill_cov + head_glow * 0.45, 0.0, 1.0);
+        let active_pre = vec4<f32>(fill_rgb * active_a, active_a);
+        return active_pre + track_pre * (1.0 - active_pre.a);
     }"#,
 );
 
@@ -216,21 +373,119 @@ static TOTP_RING: ShaderAsset = ShaderAsset::new(
     }"#,
 );
 
-/// Full-bleed precision cryptographic light field for the login/lock brand pane.
+/// Full-bleed midnight aurora & cryptographic orbital field for the login/lock brand pane.
 #[component]
 #[rustfmt::skip]
 pub(crate) fn login_vault_field(ui: &mut UiContext) {
-    let theme = ui.theme();
-    let accent = shader_color(theme, Color::Accent);
-    let bg = shader_color(theme, Color::Panel);
-    let is_dark = if (bg[0] + bg[1] + bg[2]) / 3. < 0.4 { 1. } else { 0. };
     let reduced_motion = ui.display_preferences().reduce_motion;
     shader(ui, &LOGIN_VAULT_FIELD)
         .absolute(0., 0.)
         .width_percent(100.)
         .height_percent(100.)
-        .values(&[accent[0], accent[1], accent[2], is_dark])
         .animated(!reduced_motion);
+}
+
+/// Live WGSL plasma countdown bar for the One-time Codes header.
+#[component]
+#[rustfmt::skip]
+pub(crate) fn totp_wave_bar(ui: &mut UiContext, remaining: u32, fraction: f32) {
+    let urgent = remaining <= 5;
+    let track = shader_color(ui.theme(), EDGE);
+    let reduced_motion = ui.display_preferences().reduce_motion;
+    let clamped = if fraction.is_finite() { fraction.clamp(0., 1.) } else { 0. };
+    shader(ui, &TOTP_WAVE_BAR)
+        .width_percent(100.)
+        .height(4.)
+        .radius(2.)
+        .values(&[
+            clamped,
+            if urgent { 1. } else { 0. },
+            track[0],
+            track[1],
+            track[2],
+            track[3],
+        ])
+        .animated(!reduced_motion);
+}
+
+/// Interactive-grade brushed-metal & holographic WGSL credit card preview for Card items.
+#[component]
+#[rustfmt::skip]
+pub(crate) fn payment_card_visual(
+    ui: &mut UiContext,
+    brand_label: &str,
+    number_display: &str,
+    holder: &str,
+    expiry: &str,
+) {
+    let reduced_motion = ui.display_preferences().reduce_motion;
+    let lower = brand_label.to_lowercase();
+    let (primary, secondary) = if lower.contains("amex") || lower.contains("american") {
+        ([0.08f32, 0.14, 0.24], [0.16, 0.28, 0.42])
+    } else if lower.contains("visa") {
+        ([0.09f32, 0.16, 0.38], [0.14, 0.34, 0.62])
+    } else if lower.contains("master") {
+        ([0.16f32, 0.11, 0.16], [0.34, 0.17, 0.14])
+    } else {
+        ([0.10f32, 0.13, 0.22], [0.20, 0.24, 0.36])
+    };
+    column(ui).width(340.).height(206.).shrink(0.)
+        .radius(14.).corner_smoothing(1.)
+        .position(plico::Position::Relative)
+        .shadow(plico::BoxShadow {
+            offset_x: 0.,
+            offset_y: 10.,
+            blur: 24.,
+            spread: -4.,
+            color: Color::Literal(0x0b152a),
+            opacity: 0.26,
+        }) + |ui| {
+        shader(ui, &PAYMENT_CARD_SURFACE)
+            .absolute(0., 0.)
+            .width_percent(100.)
+            .height_percent(100.)
+            .radius(14.)
+            .values(&[
+                primary[0],
+                primary[1],
+                primary[2],
+                secondary[0],
+                secondary[1],
+                secondary[2],
+            ])
+            .animated(!reduced_motion);
+        column(ui).width_percent(100.).height_percent(100.).padding(20.)
+            .justify(Justify::SpaceBetween) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                text(ui, if brand_label.is_empty() { "PAYMENT CARD" } else { brand_label })
+                    .font_size(12).weight(700).color(Color::Literal(0xe2ecff));
+                text(ui, "VIRTUAL VAULT")
+                    .font_size(10).weight(600).color(Color::Literal(0x94b2df));
+            };
+            column(ui).width_percent(100.).gap(12.) + |ui| {
+                text(ui, number_display)
+                    .font_size(19).weight(650)
+                    .font_family(plico::FontFamily::Monospace)
+                    .color(Color::Literal(0xf8fbff))
+                    .width_percent(100.).ellipsis(true);
+                row(ui).width_percent(100.).align(Align::End).justify(Justify::SpaceBetween) + |ui| {
+                    column(ui).width(0.).grow(1.).min_width(0.).gap(2.) + |ui| {
+                        text(ui, "CARDHOLDER").font_size(9).weight(600).color(Color::Literal(0x94b2df));
+                        text(ui, if holder.is_empty() { "—" } else { holder })
+                            .font_size(13).weight(600).color(Color::Literal(0xf1f5ff))
+                            .width_percent(100.).ellipsis(true);
+                    };
+                    column(ui).align(Align::End).gap(2.).shrink(0.) + |ui| {
+                        text(ui, "EXPIRES").font_size(9).weight(600).color(Color::Literal(0x94b2df));
+                        text(ui, if expiry.is_empty() { "••/••" } else { expiry })
+                            .font_size(13).weight(600)
+                            .font_family(plico::FontFamily::Monospace)
+                            .color(Color::Literal(0xf1f5ff));
+                    };
+                };
+            };
+        };
+    };
 }
 
 /// Estimate password entropy in bits from character classes and length.

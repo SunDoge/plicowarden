@@ -302,25 +302,6 @@ impl Warden {
         let utility_page = self.router.show(Page::Totp) || self.router.show(Page::Generator);
         let hide_list = utility_page || (single && self.compact_detail && !self.compact_sidebar);
         let hide_detail = !utility_page && single && !self.compact_detail && !self.compact_sidebar;
-        let detail_visible = utility_page || !single || (self.compact_detail && !self.compact_sidebar);
-        let presented_id = self.details.as_ref()
-            .map(|details| details.id.as_str())
-            .filter(|id| self.items.iter().any(|item| item.id == *id))
-            .unwrap_or(self.selected.as_str())
-            .to_owned();
-        let action_item = (self.authenticated
-            && detail_visible
-            && !self.settings_open
-            && self.editor.is_none()
-            && !utility_page)
-            .then(|| {
-                self.items
-                    .iter()
-                    .find(|item| item.id == presented_id)
-                    .cloned()
-            })
-            .flatten();
-        let action_editable = self.details.as_ref().is_some_and(|details| details.editable);
         column(ui).position(plico::Position::Relative).width_percent(100.).height_percent(100.)
             .background(Color::Surface) + |ui|
         {
@@ -403,9 +384,6 @@ impl Warden {
                         self.palette_index = 0;
                         self.palette_modal.open();
                         ui.request_rebuild();
-                    }
-                    if let Some(item) = &action_item {
-                        self.item_actions(ui, item, action_editable);
                     }
                     if self.authenticated {
                         let unread = self.unread_notifications();

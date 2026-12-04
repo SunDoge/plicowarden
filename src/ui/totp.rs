@@ -87,7 +87,16 @@ impl Warden {
                     search_field(ui, "Filter one-time codes", "Filter codes…", &mut self.totp_query);
                 };
             };
-            column(ui).width_percent(100.).height(1.).background(EDGE).end();
+            let (bar_remaining, bar_fraction) = if self.authenticated {
+                if let Some((code, received_at)) = self.totp_codes.values().next() {
+                    live_totp_remaining(ui, code, *received_at)
+                } else {
+                    demo_totp_remaining(ui, 30)
+                }
+            } else {
+                demo_totp_remaining(ui, 30)
+            };
+            crate::ui::effects::totp_wave_bar(ui, bar_remaining, bar_fraction);
 
             if filtered.is_empty() {
                 column(ui).width_percent(100.).padding_y(40.).align(Align::Center).gap(10.) + |ui| {

@@ -502,7 +502,7 @@ impl Warden {
                     }
                 };
             };
-            row(ui).width_percent(100.).gap(14.).align(Align::Start).wrap(true) + |ui| {
+            row(ui).width_percent(100.).gap(14.).align(Align::Stretch).wrap(true) + |ui| {
                 inset_card(ui).width(0.).grow(1.).min_width(260.).padding(16.).gap(12.) + |ui| {
                     text(ui, "Options").font_size(12).weight(650).color(INK);
                     match self.generator_mode {
