@@ -161,7 +161,7 @@ pub fn demo_items() -> Vec<Item> {
         folder: None,
         deleted: false,
         archived: false,
-        has_totp: false,
+        has_totp: matches!(id, "github" | "amazon" | "airbnb" | "linear" | "figma"),
         has_passkey: id == "github",
     })
     .collect()
@@ -349,6 +349,8 @@ pub enum Page {
     Vault,
     #[route(id = "generator", label = "Generator")]
     Generator,
+    #[route(id = "codes", label = "One-time Codes")]
+    Totp,
     #[route(id = "login", label = "Log in")]
     Login,
 }
@@ -414,6 +416,11 @@ pub struct Warden {
     pub shown_password: Option<Zeroizing<String>>,
     pub code: Option<TotpCode>,
     pub code_received_at: Option<std::time::Duration>,
+    /// Live TOTP codes keyed by item id for the dedicated One-time Codes page.
+    pub totp_codes: HashMap<String, (TotpCode, std::time::Duration)>,
+    /// In-flight TOTP request tickets mapped to their item id.
+    pub totp_tickets: HashMap<u64, String>,
+    pub totp_query: String,
     pub frame_time: plico::FrameTime,
     pub editor: Option<Editor>,
     pub move_modal: ModalState,
@@ -553,6 +560,9 @@ impl Default for Warden {
             shown_password: None,
             code: None,
             code_received_at: None,
+            totp_codes: HashMap::new(),
+            totp_tickets: HashMap::new(),
+            totp_query: String::new(),
             frame_time: Default::default(),
             editor: None,
             move_modal: ModalState::default(),
@@ -911,6 +921,9 @@ impl Warden {
         self.previous_passwords.clear();
         self.code = None;
         self.code_received_at = None;
+        self.totp_codes.clear();
+        self.totp_tickets.clear();
+        self.totp_query.clear();
         self.notice.clear();
         if self.authenticated {
             self.request(Request::Details(id.into()));
@@ -940,7 +953,7 @@ impl Warden {
         self.search_matches = None;
     }
     pub fn set_filter(&mut self, filter: &str) {
-        if self.router.show(Page::Generator) {
+        if self.router.show(Page::Generator) || self.router.show(Page::Totp) {
             self.router.go(Page::Vault);
         }
         self.compact_sidebar = false;
@@ -964,6 +977,55 @@ impl Warden {
         if !self.router.show(Page::Vault) {
             self.router.go(Page::Vault);
         }
+    }
+    /// Request a live TOTP code for a specific item without disturbing
+    /// `self.pending` or blocking the UI, so the One-time Codes page can load
+    /// all codes concurrently.
+    pub fn request_totp_for(&mut self, id: String) {
+        if !self.authenticated || self.busy || id.is_empty() {
+            return;
+        }
+        if self.totp_tickets.values().any(|pending_id| pending_id == &id) {
+            return;
+        }
+        self.ticket = self.ticket.wrapping_add(1);
+        self.totp_tickets.insert(self.ticket, id.clone());
+        self.commands.push(HostCommand::Account {
+            ticket: self.ticket,
+            request: Box::new(Request::Totp(id)),
+        });
+    }
+    pub fn refresh_all_totp(&mut self) {
+        if !self.authenticated || self.busy {
+            return;
+        }
+        let ids: Vec<String> = self
+            .items
+            .iter()
+            .filter(|item| !item.deleted && !item.archived && item.has_totp)
+            .map(|item| item.id.clone())
+            .collect();
+        for id in ids {
+            if !self.totp_codes.contains_key(&id) {
+                self.request_totp_for(id);
+            }
+        }
+    }
+    pub fn open_totp(&mut self) {
+        self.router.go(Page::Totp);
+        self.compact_sidebar = false;
+        self.compact_detail = false;
+        self.bulk_selected.clear();
+        self.bulk_mode = false;
+        self.editor = None;
+        self.reveal = false;
+        self.reveal_history = false;
+        self.reveal_card_number = false;
+        self.shown_card_number = None;
+        self.history_ticket = None;
+        self.previous_passwords.clear();
+        self.shown_password = None;
+        self.refresh_all_totp();
     }
     pub fn open_generator(&mut self) {
         self.router.go(Page::Generator);
@@ -1035,6 +1097,9 @@ impl Warden {
         self.shown_password = None;
         self.code = None;
         self.code_received_at = None;
+        self.totp_codes.clear();
+        self.totp_tickets.clear();
+        self.totp_query.clear();
         self.editor = None;
         self.password.clear();
         self.biometric_password.clear();
@@ -1327,6 +1392,9 @@ impl Warden {
         self.previous_passwords.clear();
         self.code = None;
         self.code_received_at = None;
+        self.totp_codes.clear();
+        self.totp_tickets.clear();
+        self.totp_query.clear();
         let visible = self.visible();
         if !visible.iter().any(|i| i.id == self.selected) {
             self.selected = visible.first().map(|i| i.id.clone()).unwrap_or_default();
@@ -1337,7 +1405,11 @@ impl Warden {
                 snapshot.decrypt_failures
             );
         }
-        if !self.selected.is_empty() && self.editor.is_none() && !self.router.show(Page::Generator)
+        if self.router.show(Page::Totp) {
+            self.refresh_all_totp();
+        } else if !self.selected.is_empty()
+            && self.editor.is_none()
+            && !self.router.show(Page::Generator)
         {
             self.request(Request::Details(self.selected.clone()));
         }
@@ -1491,6 +1563,11 @@ impl Warden {
         };
 
         if let Ok(Reply::TotpExpired(expiry)) = &event.result {
+            self.totp_codes
+                .retain(|_, (code, _)| code.expires_at != *expiry);
+            if self.router.show(Page::Totp) {
+                self.refresh_all_totp();
+            }
             if self
                 .code
                 .as_ref()
@@ -1509,6 +1586,16 @@ impl Warden {
                 {
                     self.request(Request::Totp(self.selected.clone()));
                 }
+            }
+            return;
+        }
+        if let Some(item_id) = self.totp_tickets.remove(&event.ticket) {
+            if let Ok(Reply::Totp(code)) = event.result {
+                if item_id == self.selected {
+                    self.code = Some(code.clone());
+                    self.code_received_at = Some(self.frame_time.now);
+                }
+                self.totp_codes.insert(item_id, (code, self.frame_time.now));
             }
             return;
         }

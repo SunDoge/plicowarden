@@ -68,6 +68,7 @@ impl Warden {
         let query = self.palette_query.trim().to_lowercase();
         let mut entries: Vec<PaletteEntry> = [
             ("plus", "New item"),
+            ("clock", "One-time Codes"),
             ("sliders", "Generator"),
             ("settings", "Settings"),
             ("sync", "Sync now"),
@@ -223,6 +224,7 @@ impl Warden {
                         self.editor = Some(crate::model::Editor::new());
                         self.settings_open = false;
                     }
+                    "One-time Codes" => self.open_totp(),
                     "Generator" => self.open_generator(),
                     "Settings" => self.settings_open = true,
                     "Sync now" => {

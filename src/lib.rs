@@ -428,6 +428,7 @@ impl PreviewConfig {
                 app.lock();
             }
             "login" => app.open_login(),
+            "codes" => app.open_totp(),
             "generator" => app.open_generator(),
             "editor" => app.editor = Some(model::Editor::new()),
             _ => {}

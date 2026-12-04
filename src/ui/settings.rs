@@ -429,12 +429,21 @@ impl Warden {
             crate::generator::Mode::Passphrase => ("Generate passphrase", "Copy generated value", "Generated passphrase"),
             crate::generator::Mode::Username => ("Generate username", "Copy generated value", "Generated username"),
         };
-        column(ui).width_percent(100.).gap(16) + |ui| {
-            surface(ui).padding(20.).gap(12.) + |ui| {
-                text(ui, "Generator").font_size(24).weight(700);
-                text(ui, "Generated on this device using the operating system’s cryptographic random source.")
-                    .color(MUTED).width_percent(100.);
-                row(ui).gap(8).wrap(true) + |ui| {
+        surface(ui).padding_x(24).padding_y(20).gap(18) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).gap(14).wrap(true) + |ui| {
+                row(ui).width(0.).grow(1.).min_width(220.).align(Align::Center).gap(12) + |ui| {
+                    column(ui).width(40.).height(40.).shrink(0.).radius(10.).corner_smoothing(1.)
+                        .background(Color::Literal(0xf3e8ff)).border(1., Color::Literal(0xe9d5ff))
+                        .align(Align::Center).justify(Justify::Center) + |ui| {
+                        glyph(ui, "sliders", 20., Color::Literal(0x7c3aed));
+                    };
+                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
+                        text(ui, "Generator").font_size(20).weight(700).color(INK);
+                        text(ui, "Generated on this device using the operating system’s cryptographic random source.")
+                            .font_size(12).color(MUTED).width_percent(100.);
+                    };
+                };
+                row(ui).gap(6).wrap(true) + |ui| {
                     for (label, mode) in [
                         ("Password", crate::generator::Mode::Password),
                         ("Passphrase", crate::generator::Mode::Passphrase),
@@ -449,16 +458,18 @@ impl Warden {
                     }
                 };
             };
-            surface(ui).padding(20.).gap(12.) + |ui| {
-                text(ui, value_label).font_size(12).color(MUTED);
+            column(ui).width_percent(100.).height(1.).background(EDGE).end();
+            inset_card(ui).padding(18.).gap(12.) + |ui| {
+                text(ui, value_label).font_size(11).weight(600).color(MUTED);
                 if self.generated.is_empty() {
-                    text(ui, "Generate a value to see it here.").font_size(18).color(MUTED)
+                    text(ui, "Generate a value to see it here.").font_size(16).color(MUTED)
                         .width_percent(100.);
                 } else {
-                    text(ui, self.generated.as_str()).font_size(24).weight(650)
-                        .width_percent(100.);
+                    text(ui, self.generated.as_str()).font_size(22).weight(650)
+                        .font_family(plico::FontFamily::Monospace)
+                        .color(INK).width_percent(100.);
                 }
-                row(ui).width_percent(100.).gap(10.).wrap(true) + |ui| {
+                row(ui).width_percent(100.).gap(10.).wrap(true).padding_top(2.) + |ui| {
                     if button(ui).icon(crate::icons::get("sync")).text(generate_label)
                         .primary().clicked()
                     {
@@ -466,44 +477,63 @@ impl Warden {
                         ui.request_rebuild();
                     }
                     if button(ui).icon(crate::icons::get("copy")).text(copy_label)
-                        .ghost().disabled(self.generated.is_empty() || self.busy).clicked()
+                        .radius(RADIUS).background(Color::Panel).border(1., EDGE)
+                        .disabled(self.generated.is_empty() || self.busy).clicked()
                     {
                         self.copy_text(self.generated.clone());
                     }
                 };
             };
-            row(ui).width_percent(100.).gap(12.).align(Align::Start).wrap(true) + |ui| {
-                surface(ui).width(0.).grow(1.).min_width(260.).padding(18.).gap(12.) + |ui| {
-                    text(ui, "Options").font_size(13).weight(650);
+            row(ui).width_percent(100.).gap(14.).align(Align::Start).wrap(true) + |ui| {
+                inset_card(ui).width(0.).grow(1.).min_width(260.).padding(16.).gap(12.) + |ui| {
+                    text(ui, "Options").font_size(12).weight(650).color(INK);
                     match self.generator_mode {
                         crate::generator::Mode::Password => {
+                            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                                text(ui, "Password length").font_size(12).color(MUTED);
+                                row(ui).padding_x(7.).padding_y(2.).radius(4.)
+                                    .background(Color::Panel).border(1., EDGE) + |ui| {
+                                    text!(ui, "{} chars", self.length.round() as usize)
+                                        .font_size(11).weight(600).color(Color::Accent);
+                                };
+                            };
                             slider(ui, "Password length", &mut self.length, 8.0..=128.0)
                                 .step(1.).width_percent(100.);
-                            text!(ui, "{} characters", self.length.round() as usize).color(MUTED);
                             switch(ui, "Include symbols", &mut self.symbols);
                         }
                         crate::generator::Mode::Passphrase => {
+                            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
+                                text(ui, "Word count").font_size(12).color(MUTED);
+                                row(ui).padding_x(7.).padding_y(2.).radius(4.)
+                                    .background(Color::Panel).border(1., EDGE) + |ui| {
+                                    text!(ui, "{} words", self.word_count.round() as usize)
+                                        .font_size(11).weight(600).color(Color::Accent);
+                                };
+                            };
                             slider(ui, "Word count", &mut self.word_count, 6.0..=12.0)
                                 .step(1.).width_percent(100.);
-                            text!(ui, "{} independently selected EFF words",
-                                self.word_count.round() as usize).color(MUTED);
+                            text(ui, "Independently selected EFF diceware words")
+                                .font_size(12).color(MUTED);
                         }
                         crate::generator::Mode::Username => {
                             text(ui, "Random username · availability is not checked · not a password")
-                                .color(MUTED).width_percent(100.);
+                                .font_size(12).color(MUTED).width_percent(100.);
                         }
                     }
                 };
                 if !self.history.is_empty() {
-                    surface(ui).width(300.).shrink(0.).max_height(260.).scroll_y(true)
-                        .padding(18.).gap(10.) + |ui| {
-                        text(ui, "History").font_size(13).weight(650);
+                    inset_card(ui).width(320.).shrink(0.).max_height(260.).scroll_y(true)
+                        .padding(16.).gap(8.) + |ui| {
+                        text(ui, "History").font_size(12).weight(650).color(INK);
                         let history: Vec<_> = self.history.iter().cloned().collect();
                         for (index, value) in history.iter().enumerate() {
                             ui.keyed(index as u64, |ui| {
-                                row(ui).width_percent(100.).align(Align::Center).gap(6.) + |ui| {
-                                    text(ui, value.as_str()).font_size(12).width(0.).grow(1.)
-                                        .min_width(0.).ellipsis(true);
+                                row(ui).width_percent(100.).align(Align::Center).gap(6.)
+                                    .padding_x(8).padding_y(4).radius(6.)
+                                    .background(Color::Panel).border(1., EDGE) + |ui| {
+                                    text(ui, value.as_str()).font_size(12)
+                                        .font_family(plico::FontFamily::Monospace)
+                                        .width(0.).grow(1.).min_width(0.).ellipsis(true);
                                     if tool(ui, "copy", "Copy history value", self.busy) {
                                         self.copy_text(value.clone());
                                     }
@@ -514,7 +544,7 @@ impl Warden {
                 }
             };
             text(ui, "Recent generated values stay in memory until you lock or close the app.")
-                .font_size(12).color(MUTED).width_percent(100.);
+                .font_size(11).color(MUTED).width_percent(100.);
         };
     }
 }

@@ -73,7 +73,7 @@ fn detail_divider(ui: &mut UiContext) {
 /// surface, so fractional DPI does not turn it into a jagged dotted wheel.
 #[component]
 #[rustfmt::skip]
-fn totp_countdown(ui: &mut UiContext, remaining: u32, fraction: f32) {
+pub(crate) fn totp_countdown(ui: &mut UiContext, remaining: u32, fraction: f32) {
     let size = 38.;
     let urgent = remaining <= 5;
     let color = if urgent { Color::Warning } else { Color::Accent };
@@ -105,7 +105,7 @@ fn request_countdown_update(ui: &mut UiContext, remaining: f32) {
     }
 }
 
-fn demo_totp_remaining(ui: &mut UiContext, period: u32) -> (u32, f32) {
+pub(crate) fn demo_totp_remaining(ui: &mut UiContext, period: u32) -> (u32, f32) {
     let period = period.max(1);
     let now = ui.now();
     let elapsed = now.as_secs_f32() % period as f32;
@@ -114,7 +114,7 @@ fn demo_totp_remaining(ui: &mut UiContext, period: u32) -> (u32, f32) {
     (remaining.ceil() as u32, remaining / period as f32)
 }
 
-fn live_totp_remaining(
+pub(crate) fn live_totp_remaining(
     ui: &mut UiContext,
     code: &plicowarden_sdk::service::TotpCode,
     received_at: std::time::Duration,

@@ -1,0 +1,232 @@
+use super::*;
+use crate::{
+    detail::{demo_totp_remaining, live_totp_remaining, totp_countdown},
+    model::{Item, Warden},
+};
+use plico::prelude::*;
+
+fn format_totp_code(raw: &str) -> String {
+    let digits: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    if digits.len() == 6 {
+        format!("{} · {}", &digits[..3], &digits[3..])
+    } else if digits.len() == 8 {
+        format!("{} · {}", &digits[..4], &digits[4..])
+    } else {
+        digits
+    }
+}
+
+fn demo_totp_code(id: &str) -> &'static str {
+    match id {
+        "github" => "522719",
+        "amazon" => "841204",
+        "airbnb" => "390618",
+        "linear" => "714932",
+        "figma" => "165480",
+        _ => "408215",
+    }
+}
+
+impl Warden {
+    #[component]
+    #[rustfmt::skip]
+    pub(super) fn totp_ui(&mut self, ui: &mut UiContext) {
+        let query = self.totp_query.trim().to_lowercase();
+        let all_totp: Vec<Item> = self
+            .items
+            .iter()
+            .filter(|item| !item.deleted && !item.archived && item.has_totp)
+            .cloned()
+            .collect();
+        let filtered: Vec<Item> = all_totp
+            .iter()
+            .filter(|item| {
+                query.is_empty()
+                    || item.name.to_lowercase().contains(&query)
+                    || item.user.to_lowercase().contains(&query)
+                    || item.site.to_lowercase().contains(&query)
+            })
+            .cloned()
+            .collect();
+        let mut copy_code: Option<String> = None;
+        let mut copy_demo = false;
+        let mut open_item: Option<String> = None;
+        let mut refresh_item: Option<String> = None;
+
+        surface(ui).padding_x(24).padding_y(20).gap(16) + |ui| {
+            row(ui).width_percent(100.).align(Align::Center).gap(14).wrap(true) + |ui| {
+                row(ui).width(0.).grow(1.).min_width(220.).align(Align::Center).gap(12) + |ui| {
+                    column(ui).width(40.).height(40.).shrink(0.).radius(10.).corner_smoothing(1.)
+                        .background(Color::Literal(0xe0f2fe)).border(1., Color::Literal(0xbae6fd))
+                        .align(Align::Center).justify(Justify::Center) + |ui| {
+                        glyph(ui, "clock", 20., Color::Literal(0x0284c7));
+                    };
+                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
+                        row(ui).align(Align::Center).gap(8) + |ui| {
+                            text(ui, "One-time Codes").font_size(20).weight(700).color(INK);
+                            row(ui).padding_x(7.).padding_y(2.).radius(4.)
+                                .background(Color::Control).border(1., EDGE) + |ui| {
+                                let count = all_totp.len();
+                                text!(ui, "{count} {}", if count == 1 { "code" } else { "codes" })
+                                    .font_size(11).weight(600).color(MUTED);
+                            };
+                        };
+                        text(
+                            ui,
+                            if self.authenticated {
+                                "Live verification codes generated locally on this device."
+                            } else {
+                                "Demonstration verification codes · sign in to view your vault codes."
+                            },
+                        ).font_size(12).color(MUTED).width_percent(100.);
+                    };
+                };
+                column(ui).width(240.).shrink(0.) + |ui| {
+                    search_field(ui, "Filter one-time codes", "Filter codes…", &mut self.totp_query);
+                };
+            };
+            column(ui).width_percent(100.).height(1.).background(EDGE).end();
+
+            if filtered.is_empty() {
+                column(ui).width_percent(100.).padding_y(40.).align(Align::Center).gap(10.) + |ui| {
+                    column(ui).width(44.).height(44.).radius(22.)
+                        .background(Color::Control).border(1., EDGE)
+                        .align(Align::Center).justify(Justify::Center) + |ui| {
+                        glyph(ui, "clock", 18., MUTED);
+                    };
+                    text(
+                        ui,
+                        if query.is_empty() {
+                            "No one-time codes yet"
+                        } else {
+                            "No matching codes"
+                        },
+                    ).font_size(14).weight(600).color(INK);
+                    text(
+                        ui,
+                        if query.is_empty() {
+                            "Add an authenticator key to any login item to see live codes here."
+                        } else {
+                            "Try a different keyword or clear the search filter."
+                        },
+                    ).font_size(12).color(MUTED);
+                    if !query.is_empty()
+                        && button(ui).text("Clear filter").height(28.).radius(RADIUS)
+                            .background(Color::Control).border(1., EDGE).clicked()
+                    {
+                        self.totp_query.clear();
+                        ui.request_rebuild();
+                    }
+                };
+            } else {
+                row(ui).width_percent(100.).gap(12).wrap(true).align(Align::Stretch) + |ui| {
+                    for item in &filtered {
+                        ui.keyed(crate::model::business_key(&item.id), |ui| {
+                            inset_card(ui).width(0.).grow(1.).min_width(270.).max_width(440.)
+                                .padding(14.).gap(12.) + |ui| {
+                                row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                                    brand(ui, item, 36.);
+                                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
+                                        text(ui, &item.name).font_size(14).weight(650).color(INK)
+                                            .width_percent(100.).ellipsis(true);
+                                        text(ui, &item.user).font_size(12).color(MUTED)
+                                            .width_percent(100.).ellipsis(true);
+                                    };
+                                    if (button_base(ui, format!("Open {}", item.name))
+                                        .height(24.).padding_x(8.).radius(6.)
+                                        .border(0., EDGE).background(Color::Panel).background_alpha(0.)
+                                        .hover_background(Color::ControlHover)
+                                        .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                        text(ui, "Open").font_size(11).weight(600).color(MUTED);
+                                    }).response.clicked()
+                                    {
+                                        open_item = Some(item.id.clone());
+                                    }
+                                };
+                                column(ui).width_percent(100.).height(1.).background(EDGE).end();
+                                row(ui).width_percent(100.).align(Align::Center).gap(10) + |ui| {
+                                    if self.authenticated {
+                                        if let Some((code, received_at)) = self.totp_codes.get(&item.id) {
+                                            let formatted = format_totp_code(&code.code);
+                                            let (remaining, fraction) = live_totp_remaining(ui, code, *received_at);
+                                            text(ui, &formatted).font_size(22).weight(700)
+                                                .font_family(plico::FontFamily::Monospace)
+                                                .color(if remaining <= 5 { Color::Warning } else { INK })
+                                                .grow(1.);
+                                            totp_countdown(ui, remaining, fraction);
+                                            if (button_base(ui, format!("Copy code for {}", item.name))
+                                                .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                .border(1., EDGE).background(Color::Panel)
+                                                .hover_background(Color::ControlHover)
+                                                .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                glyph(ui, "copy", 13., MUTED);
+                                                text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                            }).response.clicked()
+                                            {
+                                                copy_code = Some(code.code.clone());
+                                            }
+                                        } else {
+                                            text(ui, "— — — · — — —").font_size(18).weight(600)
+                                                .font_family(plico::FontFamily::Monospace)
+                                                .color(MUTED).grow(1.);
+                                            if (button_base(ui, format!("Load code for {}", item.name))
+                                                .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                                .border(1., EDGE).background(Color::Panel)
+                                                .hover_background(Color::ControlHover)
+                                                .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                                glyph(ui, "sync", 13., MUTED);
+                                                text(ui, "Load").font_size(12).weight(600).color(INK);
+                                            }).response.clicked()
+                                            {
+                                                refresh_item = Some(item.id.clone());
+                                            }
+                                        }
+                                    } else {
+                                        let raw = demo_totp_code(&item.id);
+                                        let formatted = format_totp_code(raw);
+                                        let (remaining, fraction) = demo_totp_remaining(ui, 30);
+                                        text(ui, &formatted).font_size(22).weight(700)
+                                            .font_family(plico::FontFamily::Monospace)
+                                            .color(if remaining <= 5 { Color::Warning } else { INK })
+                                            .grow(1.);
+                                        totp_countdown(ui, remaining, fraction);
+                                        if (button_base(ui, format!("Copy code for {}", item.name))
+                                            .height(28.).padding_x(10.).gap(5.).radius(RADIUS)
+                                            .border(1., EDGE).background(Color::Panel)
+                                            .hover_background(Color::ControlHover)
+                                            .align(Align::Center).justify(Justify::Center).shrink(0.) + |ui| {
+                                            glyph(ui, "copy", 13., MUTED);
+                                            text(ui, "Copy").font_size(12).weight(600).color(INK);
+                                        }).response.clicked()
+                                        {
+                                            copy_demo = true;
+                                        }
+                                    }
+                                };
+                            };
+                        });
+                    }
+                };
+            }
+        };
+
+        if let Some(code) = copy_code {
+            self.copy_text(zeroize::Zeroizing::new(code));
+        }
+        if copy_demo {
+            self.notice = "Visual preview only · sign in to copy live verification codes.".into();
+        }
+        if let Some(id) = refresh_item {
+            self.request_totp_for(id);
+        }
+        if let Some(id) = open_item {
+            self.set_filter("All Items");
+            self.select(&id);
+            self.reveal_list_selection = true;
+            if ui.viewport_width() < 640. {
+                self.compact_detail = true;
+            }
+            ui.request_rebuild();
+        }
+    }
+}

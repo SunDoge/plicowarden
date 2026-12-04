@@ -1418,3 +1418,35 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
     assert_eq!(ui.view().0.visible().len(), 1);
     assert_eq!(ui.view().0.selected, "figma");
 }
+
+#[test]
+fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
+    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    click(&mut ui, "One-time Codes");
+    assert!(ui.view().0.router.show(plicowarden::model::Page::Totp));
+    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
+        ui.placed_nodes()
+            .iter()
+            .any(|node| node.paint.text.as_deref() == Some(expected))
+    };
+    assert!(has_text(&ui, "One-time Codes"));
+    assert!(has_text(&ui, "GitHub"));
+    assert!(has_text(&ui, "Amazon"));
+    // Middle vault list is hidden on the dedicated One-time Codes page.
+    assert!(
+        !ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|n| n.label.as_deref() == Some("Select GitHub"))
+    );
+
+    // Filtering narrows the visible TOTP cards.
+    text(&mut ui, "Filter one-time codes", "github");
+    assert!(has_text(&ui, "GitHub"));
+    assert!(!has_text(&ui, "Amazon"));
+
+    // Clicking Open returns to the vault detail for that item.
+    click(&mut ui, "Open GitHub");
+    assert!(ui.view().0.router.show(plicowarden::model::Page::Vault));
+    assert_eq!(ui.view().0.selected, "github");
+}

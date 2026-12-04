@@ -2,6 +2,7 @@ mod list;
 mod overlays;
 mod settings;
 mod sidebar;
+mod totp;
 
 use crate::{
     icons,
@@ -297,9 +298,10 @@ impl Warden {
         // than squeezing a third column; at 640 the detail replaces the list.
         let narrow = viewport_width < 900.;
         let single = viewport_width < 640.;
-        let hide_list = single && self.compact_detail && !self.compact_sidebar;
-        let hide_detail = single && !self.compact_detail && !self.compact_sidebar;
-        let detail_visible = !single || (self.compact_detail && !self.compact_sidebar);
+        let utility_page = self.router.show(Page::Totp) || self.router.show(Page::Generator);
+        let hide_list = utility_page || (single && self.compact_detail && !self.compact_sidebar);
+        let hide_detail = !utility_page && single && !self.compact_detail && !self.compact_sidebar;
+        let detail_visible = utility_page || !single || (self.compact_detail && !self.compact_sidebar);
         let presented_id = self.details.as_ref()
             .map(|details| details.id.as_str())
             .filter(|id| self.items.iter().any(|item| item.id == *id))
@@ -309,7 +311,7 @@ impl Warden {
             && detail_visible
             && !self.settings_open
             && self.editor.is_none()
-            && !self.router.show(Page::Generator))
+            && !utility_page)
             .then(|| {
                 self.items
                     .iter()
@@ -618,6 +620,8 @@ impl Warden {
                     {
                         if self.editor.is_some() {
                             self.editor_ui(ui);
+                        } else if self.router.show(Page::Totp) {
+                            self.totp_ui(ui);
                         } else if self.router.show(Page::Generator) {
                             self.generator_ui(ui);
                         } else if self.items.is_empty() {

@@ -327,10 +327,12 @@ impl Warden {
                         self.busy || self.editor.is_some(), Color::Literal(0x0891b2)) {
                         self.transfer_modal.open();
                     }
-                    if nav(ui, "clock", "One-time Codes", None,
-                        self.router.show(Page::Vault) && self.filter == "One-time Codes",
-                        !self.authenticated || self.busy || self.editor.is_some(), Color::Literal(0x0284c7)) {
-                        self.set_filter("One-time Codes");
+                    let totp_count = self.items.iter()
+                        .filter(|item| !item.deleted && !item.archived && item.has_totp).count();
+                    if nav(ui, "clock", "One-time Codes", Some(totp_count),
+                        self.router.show(Page::Totp),
+                        self.busy || self.editor.is_some(), Color::Literal(0x0284c7)) {
+                        self.open_totp();
                     }
                     if nav(ui, "key", "Passkeys", None,
                         self.router.show(Page::Vault) && self.filter == "Passkeys",
