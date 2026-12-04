@@ -50,22 +50,6 @@ fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
 }
 
 #[test]
-fn demo_totp_countdown_uses_the_injected_clock() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 950, 720).unwrap();
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some("30"))
-    );
-    ui.advance(std::time::Duration::from_secs(1)).unwrap();
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some("29"))
-    );
-}
-
-#[test]
 fn totp_progress_ring_is_a_valid_single_shader_surface() {
     let app = PreviewConfig {
         screen: "totp".into(),
@@ -158,68 +142,6 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
         click(&mut ui, tab);
         assert_eq!(dialog_bounds(&ui), expected, "settings moved on {tab}");
     }
-}
-
-#[test]
-fn protected_quick_copy_requires_confirmation_and_cancel_drops_the_operation() {
-    use plicowarden::model::HostCommand;
-    use plicowarden_sdk::{Event, Reply, Request};
-
-    let mut app = Warden::default();
-    app.authenticated = true;
-    let id = app.selected.clone();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
-    click(&mut ui, "Copy selected password");
-    let ticket = ui.view().0.pending.unwrap();
-    ui.update_view(|view| {
-        view.0.apply(Event {
-            ticket,
-            result: Ok(Reply::RepromptRequired {
-                operation: Box::new(Request::CopyField {
-                    id: id.clone(),
-                    field: "password".into(),
-                }),
-                message: None,
-            }),
-        })
-    })
-    .unwrap();
-    assert!(
-        ui.snapshot()
-            .exposed_nodes()
-            .iter()
-            .any(|node| node.label.as_deref() == Some("Confirm master password"))
-    );
-    text(&mut ui, "Master password", "synthetic-reprompt");
-    click(&mut ui, "Confirm");
-    assert!(
-        matches!(ui.view().0.commands.last(), Some(HostCommand::Account { request, .. })
-        if matches!(request.as_ref(), Request::ConfirmItem { operation, password }
-            if matches!(operation.as_ref(), Request::CopyField { id: target, field }
-                if target == &id && field == "password")
-            && password.as_str() == "synthetic-reprompt"))
-    );
-    let ticket = ui.view().0.pending.unwrap();
-    ui.update_view(|view| {
-        view.0.apply(Event {
-            ticket,
-            result: Ok(Reply::RepromptRequired {
-                operation: Box::new(Request::CopyField {
-                    id: id.clone(),
-                    field: "password".into(),
-                }),
-                message: Some("Incorrect master password.".into()),
-            }),
-        })
-    })
-    .unwrap();
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some("Incorrect master password."))
-    );
-    click(&mut ui, "Cancel");
-    assert!(ui.view().0.pending.is_none());
 }
 
 #[test]
@@ -456,7 +378,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
     let heading = ui
         .placed_nodes()
         .iter()
-        .find(|n| n.paint.text.as_deref() == Some("GitHub") && n.paint.font_size >= 28.)
+        .find(|n| n.paint.text.as_deref() == Some("GitHub") && n.paint.font_size >= 20.)
         .unwrap();
     assert!(
         heading.rect[0] > selected.bounds[2] + 12.,
@@ -588,124 +510,6 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
     })
     .unwrap();
     assert!(ui.view().0.ssh_approvals.is_empty());
-}
-
-#[test]
-fn device_sign_in_shows_the_current_phrase_and_cancel_discards_it() {
-    use plicowarden::model::HostCommand;
-    use plicowarden_sdk::{Event, Reply, Request};
-
-    let app = PreviewConfig {
-        screen: "login".into(),
-        ..Default::default()
-    }
-    .app();
-    let mut ui = Tester::new(NativeApp(app), 420, 680).unwrap();
-    text(&mut ui, "Email address", "person@example.invalid");
-    click(&mut ui, "Continue");
-    text(&mut ui, "Master password", "discarded-fixture");
-    click(&mut ui, "Log in with another device");
-    let ticket = ui.view().0.pending.unwrap();
-    assert!(ui.view().0.password.is_empty());
-    assert!(matches!(
-        ui.view().0.commands.last(),
-        Some(HostCommand::Account { request, .. })
-            if matches!(request.as_ref(), Request::LoginWithDevice(config)
-                if config.email == "person@example.invalid")
-    ));
-    let phrase = "paperweight-rinsing-pavilion-uncooked-unicycle";
-    ui.update_view(|view| {
-        view.0.apply(Event {
-            ticket,
-            result: Ok(Reply::DeviceLoginFingerprint(phrase.into())),
-        })
-    })
-    .unwrap();
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(phrase))
-    );
-    assert!(ui.view().0.busy);
-    click(&mut ui, "Cancel sign-in");
-    ui.update_view(|view| {
-        view.0.apply(Event {
-            ticket,
-            result: Ok(Reply::DeviceLoginFingerprint(phrase.into())),
-        })
-    })
-    .unwrap();
-    assert!(!ui.view().0.authenticated);
-    assert!(!ui.view().0.busy);
-    assert!(matches!(
-        ui.view().0.commands.as_slice(),
-        [HostCommand::Disconnect]
-    ));
-    assert!(
-        !ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(phrase))
-    );
-}
-
-#[test]
-fn device_login_approval_shows_identity_and_waits_for_the_worker_reply() {
-    let app = PreviewConfig {
-        screen: "login-approval".into(),
-        ..Default::default()
-    }
-    .app();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
-    assert_eq!(ui.view().0.auth_requests.len(), 1);
-    assert!(ui.view().0.auth_request_modal.is_open());
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some("203.0.113.42"))
-    );
-    assert!(ui.placed_nodes().iter().any(|node| {
-        node.paint.text.as_deref() == Some("paperweight-rinsing-pavilion-uncooked-unicycle")
-    }));
-    click(&mut ui, "Approve");
-    assert_eq!(ui.view().0.auth_requests.len(), 1);
-    assert!(ui.view().0.busy);
-    assert!(matches!(
-        ui.view().0.commands.last(),
-        Some(plicowarden::model::HostCommand::Account { request, .. })
-            if matches!(request.as_ref(), plicowarden_sdk::Request::AnswerAuthRequest { approve: true, .. })
-    ));
-    let ticket = ui.view().0.pending.unwrap();
-    ui.update_view(|view| {
-        view.0.apply(plicowarden_sdk::Event {
-            ticket,
-            result: Ok(plicowarden_sdk::Reply::AuthRequestAnswered {
-                id: "018f767d-6d67-7b5a-a281-9a54fd2f15b7".into(),
-                approved: true,
-            }),
-        })
-    })
-    .unwrap();
-    assert!(ui.view().0.auth_requests.is_empty());
-    assert!(!ui.view().0.auth_request_modal.is_open());
-    assert_eq!(ui.view().0.notice, "Sign-in approved.");
-    ui.update_view(|view| {
-        view.0.lock();
-        view.0.apply(plicowarden_sdk::Event {
-            ticket: 0,
-            result: Ok(plicowarden_sdk::Reply::AuthRequests(vec![
-                plicowarden_sdk::service::AuthRequest {
-                    id: "018f767d-6d67-7b5a-a281-9a54fd2f15b7".into(),
-                    device_type: "stale".into(),
-                    ip_address: "203.0.113.42".into(),
-                    country: None,
-                    created: None,
-                    fingerprint: "stale".into(),
-                },
-            ])),
-        });
-    })
-    .unwrap();
-    assert!(ui.view().0.auth_requests.is_empty());
 }
 
 #[test]

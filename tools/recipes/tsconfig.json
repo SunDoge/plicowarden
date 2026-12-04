@@ -5,5 +5,5 @@
     "verbatimModuleSyntax": true, "erasableSyntaxOnly": true,
     "types": ["bun", "node"], "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "../../recipes/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "ui/**/*.ts", "../../recipes/**/*.ts"]
 }

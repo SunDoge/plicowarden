@@ -4,9 +4,23 @@
 不需要 C#、嵌入式 JS 引擎、动态库或应用状态反射。普通运行的 App 不要求序列化。
 已有 `PreviewScenario` JSON 和 `plico capture` 保持原来的接口；recipe 计划是独立协议。
 
-Recipe 不再作为第二套功能测试框架：状态转换、输入、时序、服务边界和回归断言放在 Rust
-单元／集成测试中。默认 recipe 只保留九条有视觉价值的旅程，用少量语义断言确认已经到达
-截图位置。专项 review suite 可以继续覆盖 transfer、bulk、security 等人工验收表面。
+Recipe 用于视觉验收。默认套件保留九条带截图的流程，使用少量语义断言确认截图状态。
+应用功能回归可以用 `bun:test` 驱动原生的 Plico `Tester`。密码库加解密、SDK 契约和
+平台集成继续由 Cargo 测试。
+
+## Bun 交互测试
+
+```sh
+bun install --frozen-lockfile
+bun run check
+bun run test         # recipe 工具单测和 Bun UI 测试
+bun run test:ui      # 只跑 UI，Cargo 构建一次测试宿主
+bun run test:ui:quick -t "device approval"  # 复用上次构建，仅改 TS 时使用
+```
+
+测试在每步操作后读取语义控件和渲染文本，可以按角色和名称操作界面、注入合成的 SDK
+回复或推进虚拟时钟。每个用例获得一个独立的合成预览。宿主不会加载真实账户或连接密码库。
+Rust 或依赖有改动后重新运行 `bun run test:ui`。截图回归继续走以下 recipe 命令。
 
 ## 运行
 
@@ -81,7 +95,7 @@ fixture、主题和窗口参数是显式测试输入，不是任意写入活跃�
 - `typeText`、`key`、`setValue`：对应现有 runtime 命令。
 - `advance(ms)`：推进虚拟时钟，不睡眠、不自动模拟中间 vsync。
 - `expect(selector)`：视觉流程的 waypoint，支持 exists、absent、count、enabled、value、selected；
-  完整行为断言属于 Rust 测试。
+  需要中途读取状态并决定下一步的行为断言放在 Bun 交互测试。
 - `expectText(text)`：确认截图前已到达目标状态，不替代状态级断言。
 - `capture(name)`：捕获当前流程状态，允许一例多个命名截图。
 - `event(value)`：交给应用自己的 synthetic host/service 处理函数。

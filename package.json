@@ -12,7 +12,9 @@
   ],
   "scripts": {
     "check": "bun run --bun --cwd tools/recipes check",
-    "test": "bun run --cwd tools/recipes test",
-    "recipes": "python3 scripts/run-recipes.py"
+    "test": "bun run --cwd tools/recipes test && bun run test:ui",
+    "recipes": "python3 scripts/run-recipes.py",
+    "test:ui": "bun tools/recipes/ui/run.ts",
+    "test:ui:quick": "bun tools/recipes/ui/run.ts --no-build"
   }
 }
