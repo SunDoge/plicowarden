@@ -114,8 +114,7 @@ impl Warden {
     #[component]
     #[rustfmt::skip]
     pub(super) fn item_list(&mut self, ui: &mut UiContext, visible: &[Item], width: f32, hide_detail: bool) {
-        column(ui).width(width).shrink(0.).height_percent(100.).radius(RADIUS).corner_smoothing(1.)
-            .border(1., EDGE).background(Color::Panel).elevation(Elevation::SUBTLE).clip(true) + |ui| {
+        list_surface(ui).width(width).shrink(0.).height_percent(100.).clip(true) + |ui| {
             column(ui).width_percent(100.).shrink(0.).padding_x(10.).padding_top(10.).padding_bottom(6.).gap(6.) + |ui| {
                 let placeholder = "Filter items…";
                 let mut search_cleared = false;
@@ -156,12 +155,24 @@ impl Warden {
                     }
                     text(ui, format!("{} {noun}", visible.len())).font_size(11).color(MUTED).shrink(0.);
                     column(ui).width(0.).grow(1.).end();
-                    row(ui).shrink(0.).align(Align::Center).gap(2.) + |ui| {
-                        if list_tool(ui, "check", "Bulk selection", self.bulk_mode, self.busy || self.editor.is_some()) {
-                            self.bulk_mode = !self.bulk_mode;
-                            self.bulk_selected.clear();
-                        }
-                        if list_tool(ui, "sort", "Reverse sort", !self.ascending, false) {
+                    row(ui).shrink(0.).align(Align::Center).gap(4.) + |ui| {
+                        let sort_label = if self.sort_by_type {
+                            "Type"
+                        } else if self.ascending {
+                            "A–Z"
+                        } else {
+                            "Z–A"
+                        };
+                        if (button_base(ui, "Reverse sort").height(24.).padding_x(7.).gap(4.)
+                            .radius(6.).border(1., EDGE)
+                            .background(if !self.ascending { Color::Selection } else { Color::Control })
+                            .hover_background(Color::ControlHover)
+                            .align(Align::Center).justify(Justify::Center) + |ui| {
+                            glyph(ui, "sort", 12., if !self.ascending { Color::Accent } else { MUTED });
+                            text(ui, sort_label).font_size(11).weight(600)
+                                .color(if !self.ascending { Color::Accent } else { MUTED });
+                        }).response.clicked()
+                        {
                             self.ascending = !self.ascending;
                         }
                         if list_tool(ui, "sliders", if self.sort_by_type {
@@ -170,6 +181,10 @@ impl Warden {
                             "Sort by type"
                         }, self.sort_by_type, false) {
                             self.sort_by_type = !self.sort_by_type;
+                        }
+                        if list_tool(ui, "check", "Bulk selection", self.bulk_mode, self.busy || self.editor.is_some()) {
+                            self.bulk_mode = !self.bulk_mode;
+                            self.bulk_selected.clear();
                         }
                     };
                 };

@@ -53,8 +53,7 @@ pub(crate) fn quiet_nav<'u, 'e, 't>(
     .color(if selected { Color::Accent } else { INK })
 }
 
-/// Opaque content surfaces share one shallow shadow and hairline border across
-/// vault and account screens.
+/// Primary content surfaces use a soft shadow and hairline border.
 #[track_caller]
 pub fn surface<'u, 'e>(ui: &'u mut UiContext<'e>) -> Layout<'u, 'e> {
     column(ui)
@@ -63,7 +62,33 @@ pub fn surface<'u, 'e>(ui: &'u mut UiContext<'e>) -> Layout<'u, 'e> {
         .radius(RADIUS)
         .border(1., EDGE)
         .background(Color::Panel)
-        .elevation(Elevation::SUBTLE)
+        .shadow(BoxShadow {
+            offset_x: 0.,
+            offset_y: 4.,
+            blur: 14.,
+            spread: -2.,
+            color: Color::Literal(0x0f172a),
+            opacity: 0.08,
+        })
+}
+
+/// Secondary pane shadow for the middle item list: distinct from the quiet
+/// sidebar, slightly calmer than the primary detail canvas.
+#[track_caller]
+pub(crate) fn list_surface<'u, 'e>(ui: &'u mut UiContext<'e>) -> Layout<'u, 'e> {
+    column(ui)
+        .radius(RADIUS)
+        .corner_smoothing(1.)
+        .border(1., EDGE)
+        .background(Color::Panel)
+        .shadow(BoxShadow {
+            offset_x: 0.,
+            offset_y: 2.,
+            blur: 8.,
+            spread: -1.,
+            color: Color::Literal(0x0f172a),
+            opacity: 0.05,
+        })
 }
 
 /// Inset grouping surface used inside an already-white sheet or modal,
@@ -111,9 +136,39 @@ pub fn tool(ui: &mut UiContext, name: &str, label: &str, disabled: bool) -> bool
         }).response.clicked()
     }).inner
 }
-/// Compact title/toolbar action. Its visual height is deliberately
-/// smaller than ordinary content controls; the desktop toolbar owns the
-/// surrounding hit corridor and keyboard semantics.
+/// A labeled action with the same height as icon-only toolbar controls.
+#[component]
+#[rustfmt::skip]
+pub fn toolbar_action(
+    ui: &mut UiContext,
+    icon_name: &str,
+    text_label: &str,
+    aria: &str,
+    primary: bool,
+    disabled: bool,
+) -> bool {
+    let bg = if primary { Color::Accent } else { Color::Panel };
+    let hover = if primary { Color::AccentHover } else { Color::ControlHover };
+    let fg = if primary { Color::OnAccent } else { INK };
+    let icon_color = if primary { Color::OnAccent } else { MUTED };
+    let border_w = if primary { 0. } else { 1. };
+    (button_base(ui, aria).height(28.).min_height(28.).max_height(28.)
+        .padding_x(10.).gap(6.).radius(RADIUS).corner_smoothing(1.)
+        .border(border_w, EDGE).background(bg).hover_background(hover)
+        .shadow(BoxShadow {
+            offset_x: 0.,
+            offset_y: 1.,
+            blur: 2.,
+            spread: 0.,
+            color: Color::Literal(0x0f172a),
+            opacity: if primary { 0.14 } else { 0.05 },
+        })
+        .align(Align::Center).justify(Justify::Center).shrink(0.)
+        .disabled(disabled) + |ui| {
+        glyph(ui, icon_name, 14., icon_color);
+        text(ui, text_label).font_size(12).weight(600).color(fg);
+    }).response.clicked()
+}
 #[component]
 #[rustfmt::skip]
 pub fn toolbar_tool(ui: &mut UiContext, name: &str, label: &str, disabled: bool) -> bool {
@@ -372,17 +427,60 @@ impl Warden {
                     }
                     let show_global_actions = !(single && self.compact_detail && !self.compact_sidebar);
                     if show_global_actions {
-                        if toolbar_tool(ui, "settings", "Settings", self.busy || self.editor.is_some()) {
-                            self.settings_open = true;
-                        }
-                        if self.authenticated {
-                            if toolbar_tool(ui, "plus", "New item", self.busy || self.editor.is_some()) {
-                                self.editor = Some(crate::model::Editor::new());
-                                self.settings_open = false;
+                        if !narrow {
+                            if toolbar_action(
+                                ui,
+                                "settings",
+                                "Settings",
+                                "Settings",
+                                false,
+                                self.busy || self.editor.is_some(),
+                            ) {
+                                self.settings_open = true;
                             }
-                        } else if toolbar_tool(ui, "login", "Connect account", false) {
-                            self.open_login();
-                            self.notice.clear();
+                            if self.authenticated {
+                                if toolbar_action(
+                                    ui,
+                                    "plus",
+                                    "New item",
+                                    "New item",
+                                    true,
+                                    self.busy || self.editor.is_some(),
+                                ) {
+                                    self.editor = Some(crate::model::Editor::new());
+                                    self.settings_open = false;
+                                }
+                            } else if toolbar_action(
+                                ui,
+                                "login",
+                                "Sign in",
+                                "Connect account",
+                                true,
+                                false,
+                            ) {
+                                self.open_login();
+                                self.notice.clear();
+                            }
+                        } else {
+                            if toolbar_tool(ui, "settings", "Settings", self.busy || self.editor.is_some()) {
+                                self.settings_open = true;
+                            }
+                            if self.authenticated {
+                                if toolbar_tool(ui, "plus", "New item", self.busy || self.editor.is_some()) {
+                                    self.editor = Some(crate::model::Editor::new());
+                                    self.settings_open = false;
+                                }
+                            } else if toolbar_action(
+                                ui,
+                                "login",
+                                "Sign in",
+                                "Connect account",
+                                true,
+                                false,
+                            ) {
+                                self.open_login();
+                                self.notice.clear();
+                            }
                         }
                     }
                 };
@@ -643,11 +741,11 @@ impl Warden {
     #[rustfmt::skip]
     fn vault_footer(&mut self, ui: &mut UiContext) {
         row(ui).position(plico::Position::Absolute).inset_right(VAULT_EDGE_INSET).inset_bottom(14.)
-            .height(32.).padding_x(4.).gap(4.).radius(16.).corner_smoothing(1.)
+            .height(34.).padding_x(6.).gap(4.).radius(17.).corner_smoothing(1.)
             .background(Color::Panel).border(1., EDGE)
             .shadow(BoxShadow {
-                offset_x: 0., offset_y: 2., blur: 8., spread: 0.,
-                color: Color::Literal(0x0f172a), opacity: 0.08,
+                offset_x: 0., offset_y: 4., blur: 14., spread: -1.,
+                color: Color::Literal(0x0f172a), opacity: 0.14,
             })
             .align(Align::Center) + |ui| {
             let syncing = self.login_progress.steps.iter().any(|step| {

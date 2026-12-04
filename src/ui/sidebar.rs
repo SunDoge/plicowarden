@@ -11,13 +11,14 @@ fn nav(
     count: Option<usize>,
     selected: bool,
     disabled: bool,
+    tint: Color,
 ) -> bool {
     (quiet_nav(ui, label, selected).height(28.).min_height(28.).max_height(28.)
-        .padding_x(8.).padding_y(3.).gap(7.).radius(RADIUS)
+        .padding_x(8.).padding_y(3.).gap(8.).radius(RADIUS)
         .border(0., EDGE).justify(Justify::Start).disabled(disabled).opacity(if disabled { 0.45 } else { 1. })
         .transition(160) + |ui|
     {
-        glyph(ui, name, 15., if selected { Color::Accent } else { ICON });
+        glyph(ui, name, 15., if selected { Color::Accent } else { tint });
         text(ui, label).width(0.).grow(1.).min_width(0.).ellipsis(true)
             .color(if selected { Color::Accent } else { INK })
             .weight(if selected { 600 } else { 400 });
@@ -195,10 +196,9 @@ impl Warden {
             .translate(-16. * (1. - visibility), 0.)
             .disabled(!interactive)
             .border(1., EDGE)
-            .background(Color::Panel)
-            .elevation(if overlay { Elevation::OVERLAY } else { Elevation::SUBTLE });
+            .background(if overlay { Color::Panel } else { Color::Control });
         if overlay {
-            panel = panel.absolute(0., 0.);
+            panel = panel.absolute(0., 0.).elevation(Elevation::OVERLAY);
         }
         panel + |ui| {
             if top_reserved {
@@ -224,14 +224,14 @@ impl Warden {
                 }
                 column(ui).width_percent(100.).height(if self.sidebar_items_open { items_height } else { 0. })
                     .shrink(0.).clip(true).disabled(!self.sidebar_items_open).gap(4.) + |ui| {
-                    for (icon, label, kind) in [
-                        ("grid", "All Items", ""),
-                        ("star", "Favorites", "*"),
-                        ("key", "Logins", "login"),
-                        ("card", "Cards", "card"),
-                        ("person", "Identities", "identity"),
-                        ("note", "Secure Notes", "note"),
-                        ("terminal", "SSH Keys", "ssh-key"),
+                    for (icon, label, kind, tint) in [
+                        ("grid", "All Items", "", Color::Accent),
+                        ("star", "Favorites", "*", Color::Literal(0xd97706)),
+                        ("key", "Logins", "login", Color::Literal(0x0284c7)),
+                        ("card", "Cards", "card", Color::Literal(0x059669)),
+                        ("person", "Identities", "identity", Color::Literal(0x6366f1)),
+                        ("note", "Secure Notes", "note", Color::Literal(0xea580c)),
+                        ("terminal", "SSH Keys", "ssh-key", Color::Literal(0x0d9488)),
                     ] {
                         let count = self.items.iter().filter(|item| {
                             !item.deleted && !item.archived && (kind.is_empty()
@@ -240,23 +240,24 @@ impl Warden {
                         ui.keyed(label, |ui| {
                             if nav(ui, icon, label, Some(count),
                                 self.router.show(Page::Vault) && self.filter == label,
-                                self.busy || self.editor.is_some()) {
+                                self.busy || self.editor.is_some(), tint) {
                                 self.set_filter(label);
                             }
                         });
                     }
                 };
                 if self.authenticated {
-                    for (icon, label, archived) in
-                        [("note", "Archive", true), ("folder", "Trash", false)]
-                    {
+                    for (icon, label, archived, tint) in [
+                        ("note", "Archive", true, MUTED),
+                        ("folder", "Trash", false, Color::Danger),
+                    ] {
                         let count = self.items.iter().filter(|i| {
                             if archived { i.archived && !i.deleted } else { i.deleted }
                         }).count();
                         ui.keyed(label, |ui| {
                             if nav(ui, icon, label, Some(count),
                                 self.router.show(Page::Vault) && self.filter == label,
-                                self.busy || self.editor.is_some()) {
+                                self.busy || self.editor.is_some(), tint) {
                                 self.set_filter(label);
                             }
                         });
@@ -277,7 +278,7 @@ impl Warden {
                         .filter(|item| item.folder.is_none() && !item.deleted && !item.archived).count();
                     if nav(ui, "folder", "No folder", Some(unfiled),
                         self.router.show(Page::Vault) && self.filter == "No folder",
-                        self.busy || self.editor.is_some()) {
+                        self.busy || self.editor.is_some(), Color::Literal(0x475569)) {
                         self.set_filter("No folder");
                     }
                     let mut toggle = None;
@@ -323,21 +324,21 @@ impl Warden {
                 column(ui).width_percent(100.).height(if self.sidebar_utilities_open { utilities_height } else { 0. })
                     .shrink(0.).clip(true).disabled(!self.sidebar_utilities_open).gap(4.) + |ui| {
                     if nav(ui, "sync", "Import / Export", None, self.filter == "Import / Export",
-                        self.busy || self.editor.is_some()) {
+                        self.busy || self.editor.is_some(), Color::Literal(0x0891b2)) {
                         self.transfer_modal.open();
                     }
                     if nav(ui, "clock", "One-time Codes", None,
                         self.router.show(Page::Vault) && self.filter == "One-time Codes",
-                        !self.authenticated || self.busy || self.editor.is_some()) {
+                        !self.authenticated || self.busy || self.editor.is_some(), Color::Literal(0x0284c7)) {
                         self.set_filter("One-time Codes");
                     }
                     if nav(ui, "key", "Passkeys", None,
                         self.router.show(Page::Vault) && self.filter == "Passkeys",
-                        !self.authenticated || self.busy || self.editor.is_some()) {
+                        !self.authenticated || self.busy || self.editor.is_some(), Color::Literal(0x6366f1)) {
                         self.set_filter("Passkeys");
                     }
                     if nav(ui, "sliders", "Generator", None, self.router.show(Page::Generator),
-                        self.busy || self.editor.is_some()) {
+                        self.busy || self.editor.is_some(), Color::Literal(0x7c3aed)) {
                         self.open_generator();
                     }
                 };
@@ -347,7 +348,7 @@ impl Warden {
                 let initial = account_initial(email).to_string();
                 if (button_base(ui, "Switch account").width_percent(100.).padding(8.).gap(10.)
                     .radius(RADIUS).corner_smoothing(1.).border(1., EDGE)
-                    .background(Color::Control).hover_background(Color::ControlHover)
+                    .background(Color::Panel).hover_background(Color::ControlHover)
                     .disabled(self.busy) + |ui| {
                     avatar(ui).fallback(&initial).size(32.).font_size(13).background(Color::Selection)
                         .color(Color::Accent);

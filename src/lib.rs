@@ -31,12 +31,12 @@ impl plico_dev::App for Warden {
         // backend; backing scale must not turn Linux text into a larger system.
         theme.foreground = 0x111827;
         theme.muted = 0x64748b;
-        theme.surface = 0xf3f4f7;
+        theme.surface = 0xeef1f6;
         theme.panel = 0xffffff;
-        theme.control = 0xf5f6f9;
-        theme.control_hover = 0xebedf2;
-        theme.control_pressed = 0xe2e5ec;
-        theme.border = 0xe4e7ee;
+        theme.control = 0xf5f7fa;
+        theme.control_hover = 0xe9edf3;
+        theme.control_pressed = 0xdfe5ee;
+        theme.border = 0xe2e6ef;
         theme.selection = 0xe8f0fe;
         theme.accent = 0x2563eb;
         theme.accent_hover = 0x1d4ed8;

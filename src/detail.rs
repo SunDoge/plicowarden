@@ -209,8 +209,19 @@ impl Warden {
             detail_divider(ui);
             column(ui).width_percent(100.).gap(4) + |ui| {
                 meta(ui, "person", "Vault", "My vault");
-                meta(ui, "key", "Passkey", if item.has_passkey { "1 passkey" } else { "Not configured" });
-                meta(ui, "shield", "Watchtower", "No issues found");
+                row(ui).width_percent(100.).align(Align::Center).gap(10).padding_y(4) + |ui| {
+                    glyph(ui, "key", 16., Color::Literal(0x6366f1));
+                    text(ui, "Passkey").font_size(13).color(INK).grow(1.);
+                    if item.has_passkey {
+                        row(ui).padding_x(7.).padding_y(2.).radius(4.)
+                            .background(Color::Literal(0xeef2ff)).border(1., Color::Literal(0xc7d2fe)) + |ui| {
+                            text(ui, "1 passkey").font_size(11).weight(600).color(Color::Literal(0x4338ca));
+                        };
+                    } else {
+                        text(ui, "Not configured").font_size(13).color(MUTED);
+                    }
+                };
+                meta(ui, "shield", "Watchtower", "Not checked");
             };
             detail_divider(ui);
             column(ui).width_percent(100.).gap(6) + |ui| {
@@ -266,7 +277,7 @@ impl Warden {
             }
             return;
         }
-        if toolbar_tool(ui, "edit", "Edit item", self.busy || !editable) {
+        if toolbar_action(ui, "edit", "Edit", "Edit item", false, self.busy || !editable) {
             self.request(Request::Edit(item.id.clone()));
         }
         if toolbar_tool(ui, "star", if item.favorite { "Unfavorite" } else { "Favorite" },
