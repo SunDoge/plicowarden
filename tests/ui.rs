@@ -1542,8 +1542,14 @@ fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_
     // Switch Vault -> One-time Codes: mid-transition retains both outgoing and incoming panes.
     click(&mut ui, "One-time Codes");
     ui.advance(std::time::Duration::from_millis(60)).unwrap();
-    assert!(has_text(&ui, "One-time Codes"), "incoming page must be mounted mid-transition");
-    assert!(has_text(&ui, "Username"), "outgoing detail pane must stay mounted to prevent blank flash");
+    assert!(
+        has_text(&ui, "One-time Codes"),
+        "incoming page must be mounted mid-transition"
+    );
+    assert!(
+        has_text(&ui, "Username"),
+        "outgoing detail pane must stay mounted to prevent blank flash"
+    );
 
     // After transition settles, outgoing pane and collapsed list unmount cleanly.
     ui.advance(std::time::Duration::from_millis(220)).unwrap();

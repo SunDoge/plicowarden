@@ -994,7 +994,11 @@ impl Warden {
         if !self.authenticated || self.busy || id.is_empty() {
             return;
         }
-        if self.totp_tickets.values().any(|pending_id| pending_id == &id) {
+        if self
+            .totp_tickets
+            .values()
+            .any(|pending_id| pending_id == &id)
+        {
             return;
         }
         self.ticket = self.ticket.wrapping_add(1);
