@@ -1,10 +1,9 @@
 //! Synthetic resize/page stress. RSS includes the driver; counters exclude driver overhead.
-use plico_desktop::NativeApp;
 use plico_renderer::{
     FrameSource, GesturePhase, Modifiers, Point, Scene, TextContext, UiEvent, WheelDeltaMode,
     WheelEvent,
 };
-use plico_runtime::Source;
+use plico_tree::TreeSource as Source;
 use snafu::{ResultExt, Snafu};
 use std::time::Duration;
 
@@ -20,7 +19,9 @@ enum Error {
     #[snafu(display("GPU: {source}"))]
     Gpu { source: plico_wgpu::Error },
     #[snafu(display("Frame: {source}"))]
-    Frame { source: plico_runtime::SourceError },
+    Frame {
+        source: plico_renderer::FrameSourceError,
+    },
 }
 fn report(renderer: &plico_wgpu::Renderer, frame: &str, measured: Option<(usize, f64, f64)>) {
     let rss = std::process::Command::new("ps")
@@ -66,7 +67,7 @@ fn main() -> Result<(), Error> {
             }));
         }
     }
-    let mut source = Source::with_clock(NativeApp(app), clock.clone());
+    let mut source = Source::with_clock(app, clock.clone());
     let mut text = TextContext::new();
     renderer.configure_text(&mut text, 2.).context(GpuSnafu)?;
     let mut scene = Scene::new();
@@ -93,9 +94,9 @@ fn main() -> Result<(), Error> {
                 plicowarden::model::Page::Vault
             };
             source.update(|view| {
-                view.0.settings_open = index % 3 == 1;
-                if !view.0.router.show(page) {
-                    view.0.router.replace(page);
+                view.settings_open = index % 3 == 1;
+                if !view.router.show(page) {
+                    view.router.replace(page);
                 }
             });
         }

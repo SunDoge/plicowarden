@@ -2,26 +2,24 @@
 pub mod appearance;
 mod bulk;
 pub mod desktop;
-mod detail;
+pub mod desktop_source;
 pub mod display;
-mod forms;
 pub mod generator;
 pub mod host;
 mod icons;
 pub mod login_progress;
 mod lucide_icons;
 pub mod model;
+pub mod preview;
 mod reprompt;
 pub mod security;
 pub mod transfer;
 mod ui;
 pub use model::Warden;
 
-impl plico_dev::App for Warden {
-    fn set_frame_time(&mut self, time: plico::FrameTime) {
-        self.frame_time = time;
-    }
-    fn show(&mut self, ui: &mut plico::UiContext<'_>) {
+impl plico_tree::TreeView for Warden {
+    fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
+        self.frame_time = ui.time();
         self.appearance.ui_scale = self.zoom.factor();
         self.show_ui(ui);
     }
@@ -49,7 +47,7 @@ impl plico_dev::App for Warden {
         }
         theme
     }
-    fn on_key_event(&mut self, key: &plico::KeyEvent) -> bool {
+    fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
         if key.phase == plico::KeyPhase::Down && !key.synthetic && key.modifiers.primary_shortcut()
         {
             self.notification_open = false;
@@ -57,39 +55,39 @@ impl plico_dev::App for Warden {
                 "f" | "F" => {
                     self.palette_query.clear();
                     self.palette_index = 0;
-                    self.palette_modal.open();
+                    self.palette_modal_open = true;
                     return true;
                 }
                 "k" | "K" => {
-                    if self.palette_modal.is_open() {
-                        self.palette_modal.close();
+                    if self.palette_modal_open {
+                        self.palette_modal_open = false;
                     } else {
                         self.settings_open = false;
                         self.palette_query.clear();
                         self.palette_index = 0;
-                        self.palette_modal.open();
+                        self.palette_modal_open = true;
                     }
                     return true;
                 }
                 "," => {
-                    self.palette_modal.close();
+                    self.palette_modal_open = false;
                     self.settings_open = !self.settings_open;
                     return true;
                 }
                 "g" | "G" => {
-                    self.palette_modal.close();
+                    self.palette_modal_open = false;
                     self.settings_open = false;
                     self.open_generator();
                     return true;
                 }
                 "n" | "N" if self.authenticated && !self.busy => {
-                    self.palette_modal.close();
+                    self.palette_modal_open = false;
                     self.settings_open = false;
                     self.editor = Some(crate::model::Editor::new());
                     return true;
                 }
                 "l" | "L" if self.authenticated => {
-                    self.palette_modal.close();
+                    self.palette_modal_open = false;
                     self.lock();
                     return true;
                 }
@@ -105,7 +103,7 @@ impl plico_dev::App for Warden {
             && !self.router.show(model::Page::Login)
             && !self.settings_open
             && self.editor.is_none()
-            && !self.palette_modal.is_open()
+            && !self.palette_modal_open
         {
             match key.key.as_str() {
                 "ArrowDown" if self.move_selection(1) => return true,
@@ -130,7 +128,7 @@ impl Warden {
             if self.bulk_mode {
                 self.bulk_mode = false;
                 self.bulk_selected.clear();
-                self.bulk_modal.close();
+                self.bulk_modal_open = false;
                 return true;
             }
             if self.router.show(model::Page::Login) {
@@ -222,7 +220,7 @@ impl PreviewConfig {
                 }
                 app.active_account_id =
                     app.saved_accounts.first().map(|account| account.id.clone());
-                app.accounts_modal.open();
+                app.accounts_modal_open = true;
             }
             "ssh-approval" => {
                 // Synthetic preview only: no host/client, worker, socket or real key.
@@ -294,7 +292,7 @@ impl PreviewConfig {
             "transfer" => {
                 app.authenticated = true;
                 app.account_email = "recipe@example.invalid".into();
-                app.transfer_modal.open();
+                app.transfer_modal_open = true;
             }
             "folders" => {
                 app.authenticated = true;
@@ -346,7 +344,7 @@ impl PreviewConfig {
                         name: format!("Work/Project {index:02}"),
                     })
                     .collect();
-                app.folders_modal.open();
+                app.folders_modal_open = true;
             }
             "notifications" => {
                 app.authenticated = true;

@@ -7,7 +7,7 @@ fn main() -> Result<(), plico_desktop::DesktopError> {
     let host = Host::new(Warden::default(), false).with_desktop(desktop);
     plico_desktop::run_windows(
         vec![(
-            Box::new(plico_runtime::Source::new(host)),
+            Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
             plicowarden::display::window_options(false),
         )],
         plico_desktop::EventLoopOptions {

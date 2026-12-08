@@ -1,0 +1,846 @@
+use crate::{
+    icons,
+    model::{HostCommand, Page, Warden, factor_id},
+    ui::*,
+};
+use plico_tree::prelude::*;
+use plicowarden_sdk::Request;
+
+#[component]
+fn region_selector(ui: &mut Ui, selected: &mut usize, disabled: bool) {
+    row()
+        .gap(2.)
+        .padding(4.)
+        .radius(RADIUS)
+        .background(Color::Control)
+        .show(ui, |ui| {
+            for (index, label) in ["Self-hosted", "Bitwarden US", "Bitwarden EU"]
+                .iter()
+                .enumerate()
+            {
+                ui.keyed(index as u64, |ui| {
+                    let control = button(*label)
+                        .height(30.)
+                        .padding_x(8.)
+                        .radius(RADIUS)
+                        .font_size(13.);
+                    let control = if *selected == index {
+                        control.background(Color::Panel).border(1., EDGE)
+                    } else {
+                        control.ghost()
+                    };
+                    if control.disabled(disabled).show(ui).clicked() {
+                        *selected = index;
+                    }
+                });
+            }
+        });
+}
+
+fn compact_server_target(value: &str) -> String {
+    let value = value.trim();
+    if value.is_empty() {
+        return "Choose a server".into();
+    }
+    plicowarden_sdk::server::validate_url(value)
+        .unwrap_or_else(|_| value.trim_end_matches('/').to_owned())
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+#[component]
+fn login_server_identity(ui: &mut Ui, target: &str, description: &str, disabled: bool) -> bool {
+    let mut change = false;
+    inset_card()
+        .width_full()
+        .padding_x(12.)
+        .padding_y(9.)
+        .gap(10.)
+        .show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(10.)
+                .show(ui, |ui| {
+                    column()
+                        .width(30.)
+                        .height(30.)
+                        .shrink(0.)
+                        .radius(RADIUS)
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .background(Color::Panel)
+                        .border(1., EDGE)
+                        .show(ui, |ui| {
+                            glyph(ui, "globe", 15., Color::Accent);
+                        });
+                    column()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(0.)
+                        .gap(2.)
+                        .show(ui, |ui| {
+                            text(target)
+                                .font_size(13.)
+                                .weight(650)
+                                .color(INK)
+                                .ellipsis(true)
+                                .show(ui);
+                            text(description)
+                                .font_size(11.)
+                                .color(MUTED)
+                                .ellipsis(true)
+                                .show(ui);
+                        });
+                    if button("Change server")
+                        .ghost()
+                        .height(28.)
+                        .padding_x(8.)
+                        .disabled(disabled)
+                        .show(ui)
+                        .clicked()
+                    {
+                        change = true;
+                    }
+                });
+        });
+    change
+}
+
+#[component]
+fn login_brand(ui: &mut Ui, width: f32) {
+    column()
+        .width(width.clamp(280., 560.))
+        .height_full()
+        .shrink(0.)
+        .position(plico::Position::Relative)
+        .padding_x(48.)
+        .padding_top(64.)
+        .padding_bottom(48.)
+        .justify(Justify::Center)
+        .background(Color::Literal(0x090e1c))
+        .show(ui, |ui| {
+            effects::login_vault_field(ui);
+            column()
+                .width(52.)
+                .height(52.)
+                .radius(14.)
+                .corner_smoothing(1.)
+                .background(Color::Literal(0x162447))
+                .border(1., Color::Literal(0x3b82f6))
+                .elevation(Elevation {
+                    contact: Some(plico::BoxShadow {
+                        offset_x: 0.,
+                        offset_y: 6.,
+                        blur: 20.,
+                        spread: -2.,
+                        color: Color::Literal(0x2563eb),
+                        opacity: 0.45,
+                    }),
+                    ambient: None,
+                })
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .show(ui, |ui| {
+                    glyph(ui, "shield", 24., Color::Literal(0x93c5fd));
+                });
+            column().gap(4.).padding_top(24.).show(ui, |ui| {
+                text("Plicowarden")
+                    .font_size(14.)
+                    .weight(700)
+                    .color(Color::Literal(0x60a5fa))
+                    .show(ui);
+                text("Every login,")
+                    .font_size(28.)
+                    .weight(700)
+                    .color(Color::Literal(0xf8fafc))
+                    .show(ui);
+                text("behind one door.")
+                    .font_size(28.)
+                    .weight(700)
+                    .color(Color::Literal(0xf8fafc))
+                    .show(ui);
+            });
+            column().gap(14.).padding_top(28.).show(ui, |ui| {
+                for (icon_name, label) in [
+                    ("lock", "Passwords and passkeys, filled in anywhere"),
+                    ("clock", "One-time codes, one click away"),
+                    ("terminal", "SSH keys that sign without leaving the vault"),
+                ] {
+                    ui.keyed(label, |ui| {
+                        row().gap(12.).align(Align::Center).show(ui, |ui| {
+                            column()
+                                .width(30.)
+                                .height(30.)
+                                .shrink(0.)
+                                .radius(8.)
+                                .background(Color::Literal(0x131d36))
+                                .border(1., Color::Literal(0x273b66))
+                                .align(Align::Center)
+                                .justify(Justify::Center)
+                                .show(ui, |ui| {
+                                    glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
+                                });
+                            text(label)
+                                .font_size(13.)
+                                .color(Color::Literal(0xcbd5e1))
+                                .show(ui);
+                        });
+                    });
+                }
+            });
+        });
+}
+
+impl Warden {
+    pub(crate) fn login_server_target(&self) -> String {
+        match self.region.as_str() {
+            "us" => "bitwarden.com".into(),
+            "eu" => "bitwarden.eu".into(),
+            _ => compact_server_target(if !self.server.trim().is_empty() {
+                &self.server
+            } else if !self.identity_url.trim().is_empty() {
+                &self.identity_url
+            } else {
+                &self.api_url
+            }),
+        }
+    }
+
+    fn login_server_description(&self) -> &'static str {
+        match self.region.as_str() {
+            "us" => "Bitwarden · United States",
+            "eu" => "Bitwarden · Europe",
+            _ if self.server.trim().is_empty() => "Self-hosted · custom endpoints",
+            _ => "Self-hosted server",
+        }
+    }
+
+    fn edit_login_server(&mut self) {
+        if self.busy {
+            return;
+        }
+        if self.login_password_step || !self.factors.is_empty() {
+            self.back_to_email();
+        }
+        self.environment_error.clear();
+        self.environment_open = true;
+    }
+
+    fn sync_persisted_login_identity(&mut self, ui: &mut Ui) {
+        // Login identity persists across launches (the host's persisted
+        // state file): the remembered email, the chosen region and the
+        // self-hosted server URL with its endpoint overrides. The secret
+        // never persists - only what the user would retype anyway.
+        if self.lock_screen || self.authenticated || self.login_password_step || self.adding_account
+        {
+            return;
+        }
+        let remembered_email = ui.persisted_state("login.email", String::new);
+        if self.email.is_empty() {
+            self.email = remembered_email.read().clone();
+        }
+        let region = ui.persisted_state("login.region", || "us".to_owned());
+        if self.region == "us" {
+            self.region = region.read().clone();
+        }
+        let server = ui.persisted_state("login.server", String::new);
+        if self.server.is_empty() {
+            self.server = server.read().clone();
+        }
+        let advanced_urls = ui.persisted_state("login.endpoints", || {
+            (String::new(), String::new(), String::new())
+        });
+        if self.api_url.is_empty() && self.identity_url.is_empty() && self.icons_url.is_empty() {
+            (self.api_url, self.identity_url, self.icons_url) = advanced_urls.read().clone();
+        }
+        // Persist only real changes. Writing the same value every frame
+        // rebuilds the login view and drops an input selection (Ctrl+A)
+        // between a focus and the following edit key.
+        if self.persist_login_email {
+            remembered_email.set(self.email.clone());
+            self.persist_login_email = false;
+        }
+        if self.persist_login_settings {
+            region.set(self.region.clone());
+            server.set(self.server.clone());
+            advanced_urls.set((
+                self.api_url.clone(),
+                self.identity_url.clone(),
+                self.icons_url.clone(),
+            ));
+            self.persist_login_settings = false;
+        }
+    }
+
+    #[component]
+    pub(crate) fn show_account(&mut self, ui: &mut Ui) {
+        let width = (ui.viewport_width() - 48.).clamp(240., 432.);
+        let top = if ui.viewport_size()[1] < 760. { 24 } else { 48 };
+        let focus = std::mem::take(&mut self.login_focus);
+        self.sync_persisted_login_identity(ui);
+        let locked = self.lock_screen && self.factors.is_empty();
+        let split = !locked && ui.viewport_width() >= 900.;
+        row().width_full().height_full().show(ui, |ui| {
+            if split {
+                login_brand(ui, ui.viewport_width() * 0.44);
+                column()
+                    .width(1.)
+                    .height_full()
+                    .shrink(0.)
+                    .background(EDGE)
+                    .show(ui, |_| {});
+            }
+            let height = (ui.viewport_size()[1] - 48.).max(0.);
+            scroll()
+                .width(0.)
+                .grow(1.)
+                .height_full()
+                .background(if split {
+                    Color::Surface
+                } else {
+                    Color::Rgba(0)
+                })
+                .show(ui, |ui| {
+                    column()
+                        .width_full()
+                        .min_height(height)
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .padding(24.)
+                        .padding_top(if split { 40. } else { top as f32 })
+                        .gap(20.)
+                        .show(ui, |ui| {
+                            if !split && !locked {
+                                row().gap(10.).align(Align::Center).show(ui, |ui| {
+                                    glyph(ui, "shield", 24., Color::Accent);
+                                    text("Plicowarden")
+                                        .font_size(20.)
+                                        .weight(700)
+                                        .color(INK)
+                                        .show(ui);
+                                });
+                            }
+                            column()
+                                .width(width)
+                                .gap(16.)
+                                .padding_bottom(24.)
+                                .show(ui, |ui| {
+                                    self.show_login_header(ui, locked, split);
+                                    self.show_login_card(ui, locked, focus);
+                                    if !locked
+                                        && !self.login_password_step
+                                        && self.factors.is_empty()
+                                        && self.environment_open
+                                    {
+                                        self.show_server_config_card(ui);
+                                    }
+                                    if !self.saved_accounts.is_empty()
+                                        && button("Switch account")
+                                            .ghost()
+                                            .width_full()
+                                            .disabled(self.busy)
+                                            .show(ui)
+                                            .clicked()
+                                    {
+                                        self.accounts_modal_open = true;
+                                    }
+                                    if !locked
+                                        && button("Browse demo vault")
+                                            .icon(icons::get("grid"))
+                                            .ghost()
+                                            .width_full()
+                                            .disabled(self.busy)
+                                            .show(ui)
+                                            .clicked()
+                                    {
+                                        self.lock();
+                                        self.items = crate::model::demo_items();
+                                        self.selected = "github".into();
+                                        self.filter = "All Items".into();
+                                        self.show_vault();
+                                        self.notice.clear();
+                                    }
+                                });
+                        });
+                });
+        });
+    }
+
+    #[component]
+    fn show_login_header(&self, ui: &mut Ui, locked: bool, split: bool) {
+        column()
+            .width_full()
+            .align(Align::Center)
+            .gap(6.)
+            .show(ui, |ui| {
+                if locked {
+                    column()
+                        .width(52.)
+                        .height(52.)
+                        .radius(12.)
+                        .background(Color::Control)
+                        .border(1., EDGE)
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .show(ui, |ui| {
+                            glyph(ui, "lock", 24., INK);
+                        });
+                } else if self.login_password_step || !split {
+                    column()
+                        .width(44.)
+                        .height(44.)
+                        .radius(12.)
+                        .background(Color::Selection)
+                        .border(1., Color::Literal(0xc7dbfb))
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .show(ui, |ui| {
+                            glyph(
+                                ui,
+                                if self.login_password_step {
+                                    "key"
+                                } else {
+                                    "shield"
+                                },
+                                22.,
+                                Color::Accent,
+                            );
+                        });
+                }
+                text(if !self.factors.is_empty() {
+                    "Verify your identity"
+                } else if locked {
+                    "Vault locked"
+                } else {
+                    "Welcome back"
+                })
+                .font_size(22.)
+                .weight(700)
+                .color(INK)
+                .show(ui);
+                if locked && self.login_password_step {
+                    text(&self.email)
+                        .font_size(15.)
+                        .weight(600)
+                        .color(INK)
+                        .show(ui);
+                    text(self.login_server_target())
+                        .font_size(12.)
+                        .color(MUTED)
+                        .show(ui);
+                } else if locked {
+                    text("Sign in to open your vault.")
+                        .font_size(13.)
+                        .color(MUTED)
+                        .show(ui);
+                } else if self.login_password_step {
+                    text(&self.email).font_size(14.).color(MUTED).show(ui);
+                } else if self.factors.is_empty() {
+                    text("Sign in to your Plicowarden vault.")
+                        .font_size(13.)
+                        .color(MUTED)
+                        .show(ui);
+                }
+            });
+    }
+
+    #[component]
+    fn show_login_card(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
+        surface().width_full().padding(24.).gap(16.).show(ui, |ui| {
+            let server_target = self.login_server_target();
+            let server_description = self.login_server_description();
+            if !locked && login_server_identity(ui, &server_target, server_description, self.busy) {
+                self.edit_login_server();
+            }
+            if let Some(phrase) = self.device_login_phrase.clone() {
+                if phrase.is_empty() {
+                    text("Sending sign-in request…").show(ui);
+                } else {
+                    text(
+                        "Check the fingerprint phrase on your other device, then approve the request there.",
+                    )
+                    .color(MUTED)
+                    .show(ui);
+                    text("Fingerprint phrase").weight(600).show(ui);
+                    column().width_full().selectable(true).show(ui, |ui| {
+                        text(&phrase).font_size(16.).show(ui);
+                    });
+                    text("Waiting for approval…").color(MUTED).show(ui);
+                }
+            } else if self.factors.is_empty() {
+                if locked && !self.login_password_step {
+                    if button("Sign in").primary().width_full().show(ui).clicked() {
+                        self.back_to_email();
+                    }
+                } else if !self.login_password_step {
+                    column().width_full().gap(8.).show(ui, |ui| {
+                        text("Email address")
+                            .font_size(14.)
+                            .weight(600)
+                            .color(INK)
+                            .show(ui);
+                        let submitted = text_input("Email address", &mut self.email)
+                            .autofocus(true)
+                            .request_focus(focus)
+                            .placeholder("you@example.com")
+                            .width_full()
+                            .disabled(self.busy)
+                            .show(ui)
+                            .submitted();
+                        if submitted {
+                            self.continue_login();
+                        }
+                    });
+                    if button("Continue")
+                        .primary()
+                        .radius(RADIUS)
+                        .corner_smoothing(1.)
+                        .elevation(Elevation::CONTROL)
+                        .width_full()
+                        .disabled(self.busy || self.email.trim().is_empty())
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.continue_login();
+                    }
+                } else {
+                    column().width_full().gap(8.).show(ui, |ui| {
+                        text("Master password")
+                            .font_size(14.)
+                            .weight(600)
+                            .color(INK)
+                            .show(ui);
+                        let submitted = reveal_password_input(
+                            ui,
+                            "Master password",
+                            &self.password,
+                            &mut self.login_show_password,
+                            ("Show master password", "Hide master password"),
+                            self.busy,
+                            |input| input.autofocus(true).request_focus(focus),
+                        )
+                        .submitted();
+                        if submitted {
+                            self.login();
+                        }
+                    });
+                    if button(if self.busy {
+                        if locked {
+                            "Unlocking…"
+                        } else {
+                            "Logging in…"
+                        }
+                    } else if self.has_cached_account() {
+                        "Unlock"
+                    } else {
+                        "Sign in"
+                    })
+                    .primary()
+                    .radius(RADIUS)
+                    .corner_smoothing(1.)
+                    .elevation(Elevation::CONTROL)
+                    .width_full()
+                    .disabled(self.busy || self.password.is_empty())
+                    .show(ui)
+                    .clicked()
+                    {
+                        self.login();
+                    }
+                    if button("Log in with another device")
+                        .ghost()
+                        .width_full()
+                        .disabled(self.busy)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.login_with_device();
+                    }
+                    if plicowarden_sdk::biometric::SUPPORTED
+                        && self
+                            .selected_cached_account()
+                            .is_some_and(|account| account.biometric_unlock)
+                        && button(format!("Unlock with {}", plicowarden_sdk::biometric::NAME))
+                            .width_full()
+                            .disabled(self.busy)
+                            .show(ui)
+                            .clicked()
+                    {
+                        self.unlock_biometric();
+                    }
+                    if self.awaiting_biometric {
+                        text(crate::security::BIOMETRIC_PROMPT_HINT)
+                            .font_size(13.)
+                            .color(MUTED)
+                            .show(ui);
+                    }
+                    if (self.has_cached_account() || !self.error.is_empty())
+                        && button("Connect to server instead")
+                            .ghost()
+                            .width_full()
+                            .disabled(self.busy || self.password.is_empty())
+                            .show(ui)
+                            .clicked()
+                    {
+                        self.reconnect();
+                    }
+                }
+            } else {
+                let previous = self.factor.clone();
+                let choices: Vec<_> = self
+                    .factors
+                    .iter()
+                    .map(|p| (factor_id(p.id).to_owned(), p.label.to_owned()))
+                    .collect();
+                column().width_full().disabled(self.busy).show(ui, |ui| {
+                    picker(ui, "Verification method", &mut self.factor, &choices);
+                });
+                if previous != self.factor {
+                    self.otp.clear();
+                    self.error.clear();
+                    self.notice.clear();
+                    self.login_focus = true;
+                }
+                let choice = self.factors.iter().find(|p| factor_id(p.id) == self.factor);
+                let supported = choice.is_some_and(|p| p.supported);
+                if let Some(hint) = choice.and_then(|p| p.hint.as_deref()) {
+                    text(hint).font_size(13.).color(MUTED).show(ui);
+                }
+                if supported {
+                    text("Verification code")
+                        .font_size(14.)
+                        .weight(600)
+                        .color(INK)
+                        .show(ui);
+                    let submitted = buffer_input(ui, "Verification code", &self.otp, |input| {
+                        input
+                            .autofocus(true)
+                            .request_focus(focus)
+                            .width_full()
+                            .disabled(self.busy)
+                    })
+                    .submitted();
+                    if button(if self.busy { "Verifying…" } else { "Verify" })
+                        .primary()
+                        .radius(RADIUS)
+                        .corner_smoothing(1.)
+                        .elevation(Elevation::CONTROL)
+                        .width_full()
+                        .disabled(self.busy || self.otp.is_empty())
+                        .show(ui)
+                        .clicked()
+                        || submitted
+                    {
+                        self.submit_verification();
+                    }
+                } else {
+                    text("This method is not available in Plicowarden. Choose another verification method or go back.")
+                        .color(Color::Warning)
+                        .show(ui);
+                }
+                if self.factor == "email"
+                    && button("Send email code")
+                        .icon(icons::get("mail"))
+                        .ghost()
+                        .disabled(self.busy)
+                        .show(ui)
+                        .clicked()
+                {
+                    self.request(Request::SendEmail);
+                }
+            }
+            self.show_login_progress(ui);
+            if self.busy
+                && button("Cancel sign-in")
+                    .icon(icons::get("close"))
+                    .ghost()
+                    .show(ui)
+                    .clicked()
+            {
+                self.lock();
+                self.notice = "Sign-in cancelled.".into();
+            }
+            if copyable_error(ui, &self.error) {
+                self.commands
+                    .push(HostCommand::CopyError(self.error.clone()));
+            }
+            if !self.notice.is_empty() && !(locked && self.notice == "Vault locked.") {
+                text(&self.notice).color(MUTED).show(ui);
+            }
+            if !locked
+                && (self.login_password_step || !self.factors.is_empty())
+                && !self.busy
+                && button("Back").width_full().height(32.).show(ui).clicked()
+            {
+                self.back_to_email();
+            }
+        });
+    }
+
+    #[component]
+    fn show_server_config_card(&mut self, ui: &mut Ui) {
+        surface().padding(20.).gap(12.).show(ui, |ui| {
+            text("Server").font_size(16.).weight(650).show(ui);
+            let mut region = match self.region.as_str() {
+                "us" => 1,
+                "eu" => 2,
+                _ => 0,
+            };
+            region_selector(ui, &mut region, self.busy);
+            let next_region = ["self-hosted", "us", "eu"][region.min(2)];
+            if self.region != next_region {
+                self.environment_error.clear();
+            }
+            self.region = next_region.into();
+            if self.region == "self-hosted" {
+                text("Server URL").font_size(13.).weight(600).show(ui);
+                text_input("Server URL", &mut self.server)
+                    .placeholder("https://vault.example.com")
+                    .width_full()
+                    .disabled(self.busy)
+                    .show(ui);
+                checkbox("Custom service endpoints", &mut self.advanced).show(ui);
+                if self.advanced {
+                    for (label, value) in [
+                        ("API URL", &mut self.api_url),
+                        ("Identity URL", &mut self.identity_url),
+                        ("Icons URL", &mut self.icons_url),
+                    ] {
+                        text(label).font_size(13.).color(MUTED).show(ui);
+                        text_input(label, value)
+                            .placeholder("Optional override")
+                            .width_full()
+                            .disabled(self.busy)
+                            .show(ui);
+                    }
+                }
+            }
+            if copyable_error(ui, &self.environment_error) {
+                self.commands
+                    .push(HostCommand::CopyError(self.environment_error.clone()));
+            }
+            if button("Done")
+                .radius(RADIUS)
+                .icon(icons::get("check"))
+                .width_full()
+                .show(ui)
+                .clicked()
+                && self.validate_login_server()
+            {
+                self.persist_login_settings = true;
+                self.environment_open = false;
+            }
+        });
+    }
+
+    #[component]
+    pub(crate) fn show_login_progress(&mut self, ui: &mut Ui) {
+        if !self.login_progress.visible || self.login_progress.steps.is_empty() {
+            return;
+        }
+        let mut hide = false;
+        column()
+            .width_full()
+            .gap(10.)
+            .padding(12.)
+            .radius(RADIUS)
+            .background(Color::Control)
+            .show(ui, |ui| {
+                row()
+                    .width_full()
+                    .align(Align::Center)
+                    .gap(8.)
+                    .show(ui, |ui| {
+                        column()
+                            .width(0.)
+                            .grow(1.)
+                            .min_width(0.)
+                            .gap(2.)
+                            .show(ui, |ui| {
+                                text("Connection progress")
+                                    .font_size(13.)
+                                    .weight(600)
+                                    .show(ui);
+                                text(format!("Target · {}", self.login_server_target()))
+                                    .font_size(11.)
+                                    .color(MUTED)
+                                    .ellipsis(true)
+                                    .show(ui);
+                            });
+                        if !self.router.show(Page::Login)
+                            && button("Hide progress")
+                                .ghost()
+                                .height(28.)
+                                .show(ui)
+                                .clicked()
+                        {
+                            hide = true;
+                        }
+                    });
+                self.show_progress_steps(ui);
+            });
+        if hide {
+            self.login_progress.visible = false;
+        }
+    }
+
+    /// The stage rows shared by the login block and the floating sync card.
+    #[component]
+    pub(crate) fn show_progress_steps(&self, ui: &mut Ui) {
+        use crate::login_progress::StepState;
+        for (index, step) in self.login_progress.steps.iter().cloned().enumerate() {
+            ui.keyed(index as u64, |ui| {
+                let color = match step.state {
+                    StepState::Complete => Color::Success,
+                    StepState::Failed => Color::Danger,
+                    _ => MUTED,
+                };
+                row()
+                    .width_full()
+                    .gap(10.)
+                    .align(Align::Center)
+                    .show(ui, |ui| {
+                        if step.state == StepState::Loading {
+                            spinner(ui, 16.);
+                        } else {
+                            glyph(
+                                ui,
+                                if step.state == StepState::Complete {
+                                    "check"
+                                } else if step.state == StepState::Failed {
+                                    "close"
+                                } else {
+                                    "clock"
+                                },
+                                16.,
+                                color,
+                            );
+                        }
+                        column().width(0.).grow(1.).show(ui, |ui| {
+                            text(if step.state == StepState::Loading {
+                                step.stage.label()
+                            } else {
+                                step.stage.title()
+                            })
+                            .font_size(13.)
+                            .color(color)
+                            .show(ui);
+                        });
+                        text(match step.state {
+                            StepState::Pending => "Pending",
+                            StepState::Loading => "In progress",
+                            StepState::Complete => "Done",
+                            StepState::Failed => "Failed",
+                            StepState::Waiting => "Verification required",
+                            StepState::Paused => "Paused",
+                        })
+                        .font_size(12.)
+                        .color(color)
+                        .show(ui);
+                    });
+            });
+        }
+    }
+}

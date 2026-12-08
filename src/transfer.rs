@@ -2,7 +2,8 @@ use crate::{
     model::{HostCommand, Warden},
     ui::*,
 };
-use plico::prelude::*;
+use plico::TextBuffer;
+use plico_tree::prelude::*;
 use plicowarden_sdk::{Request, service::ExportKind};
 use zeroize::Zeroizing;
 
@@ -190,105 +191,93 @@ impl Warden {
         self.commands.push(HostCommand::Transfer(intent));
     }
     #[component]
-    #[rustfmt::skip]
-    pub fn transfer_modal_ui(&mut self, ui: &mut UiContext) {
-        let mut state = std::mem::take(&mut self.transfer_modal);
-        modal(ui, &mut state).header(false).title("Import / Export").width(600.).children(|ui| {
-            self.transfer_ui(ui);
-        });
-        self.transfer_modal = state;
-        if !self.transfer_modal.is_open() {
+    pub fn show_transfer_modal(&mut self, ui: &mut Ui) {
+        if modal("Import / Export", self.transfer_modal_open)
+            .width(600.)
+            .show(ui, |ui| {
+                self.show_transfer_body(ui);
+            })
+            .dismissed()
+        {
+            self.transfer_modal_open = false;
+        }
+        if !self.transfer_modal_open {
             self.transfer.clear_secrets();
         }
     }
     #[component]
-    #[rustfmt::skip]
-    pub fn transfer_ui(&mut self, ui: &mut UiContext) {
+    fn show_transfer_body(&mut self, ui: &mut Ui) {
         let disabled = !self.authenticated || self.busy || self.transfer_dialog;
-        column(ui).width_percent(100.).gap(12) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(12) + |ui| {
-                text(ui, "Import / Export").font_size(22).weight(700).grow(1.);
+        column().width_full().gap(12.).show(ui, |ui| {
+            row().width_full().align(Align::Center).gap(12.).show(ui, |ui| {
+                column().grow(1.).show(ui, |ui| { text("Import / Export").font_size(22.).weight(700).show(ui); });
                 if tool(ui, "close", "Close import / export", false) {
-                    ui.close_modal();
+                    self.transfer_modal_open = false;
                 }
-            };
-            row(ui).gap(8) + |ui| {
-                choice(ui, "Export", &mut self.transfer.import, false);
-                choice(ui, "Import", &mut self.transfer.import, true);
-            };
+            });
+            row().gap(8.).show(ui, |ui| {
+                choice("Export", &mut self.transfer.import, false).show(ui);
+                choice("Import", &mut self.transfer.import, true).show(ui);
+            });
             if !self.authenticated {
-                text(ui, "Connect your account before importing or exporting your vault.").color(MUTED).width_percent(100.);
+                column().width_full().show(ui, |ui| { text("Connect your account before importing or exporting your vault.").color(MUTED).show(ui); });
             }
             if !self.transfer.import {
-                text(ui, "Export personal vault").font_size(18).weight(650);
-                text(ui, "JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded.")
-                    .font_size(13).color(MUTED).width_percent(100.);
+                text("Export personal vault").font_size(18.).weight(650).show(ui);
+                column().width_full().show(ui, |ui| { text("JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded.").font_size(13.).color(MUTED).show(ui); });
                 let options = [
                     ("encrypted".into(), "Password-protected JSON".into()),
                     ("json".into(), "JSON (unencrypted)".into()),
                 ];
-                column(ui).width_percent(100.).disabled(disabled) + |ui| {
-                    crate::forms::picker(ui, "Export format", &mut self.transfer.format,
-                        self.popups.entry("export-format".into()).or_default(), &options);
-                };
+                column().width_full().disabled(disabled).show(ui, |ui| {
+                    picker(ui, "Export format", &mut self.transfer.format, &options);
+                });
                 if self.transfer.format == "encrypted" {
-                    text(ui, "Export password").font_size(13).weight(600);
-                    text_input(ui, "Export password", &self.transfer.export_password)
-                        .width_percent(100.).disabled(disabled);
-                    text(ui, "Confirm export password").font_size(13).weight(600);
-                    text_input(ui, "Confirm export password", &self.transfer.confirmation)
-                        .width_percent(100.).disabled(disabled);
-                    text(ui, "Use at least 8 characters. You will need this password to restore the export.")
-                        .font_size(12).color(MUTED).width_percent(100.);
+                    text("Export password").font_size(13.).weight(600).show(ui);
+                    buffer_input(ui, "Export password", &self.transfer.export_password, |input| input.width_full().disabled(disabled));
+                    text("Confirm export password").font_size(13.).weight(600).show(ui);
+                    buffer_input(ui, "Confirm export password", &self.transfer.confirmation, |input| input.width_full().disabled(disabled));
+                    column().width_full().show(ui, |ui| { text("Use at least 8 characters. You will need this password to restore the export.").font_size(12.).color(MUTED).show(ui); });
                 } else {
-                    text(ui, "This file will contain your passwords in plain text.").color(Color::Warning)
-                        .width_percent(100.);
-                    checkbox(ui, "Export without encryption", &mut self.transfer.plaintext_ack).disabled(disabled);
+                    column().width_full().show(ui, |ui| { text("This file will contain your passwords in plain text.").color(Color::Warning).show(ui); });
+                    checkbox("Export without encryption", &mut self.transfer.plaintext_ack).disabled(disabled).show(ui);
                 }
-                text(ui, "Choose a new filename; existing files will not be overwritten.").font_size(12).color(MUTED).width_percent(100.);
-                if button(ui).text("Export vault to file").icon(crate::icons::get("save")).primary().radius(RADIUS)
-                    .elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.export_ready()).clicked()
+                column().width_full().show(ui, |ui| { text("Choose a new filename; existing files will not be overwritten.").font_size(12.).color(MUTED).show(ui); });
+                if button("Export vault to file").icon(crate::icons::get("save")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.export_ready()).show(ui).clicked()
                 {
                     self.begin_export();
                 }
             } else {
-                text(ui, "Import into personal vault").font_size(18).weight(650);
-                text(ui, "Choose a file up to 10 MiB. Importing the same file twice creates duplicates.")
-                    .font_size(13).color(MUTED).width_percent(100.);
+                text("Import into personal vault").font_size(18.).weight(650).show(ui);
+                column().width_full().show(ui, |ui| { text("Choose a file up to 10 MiB. Importing the same file twice creates duplicates.").font_size(13.).color(MUTED).show(ui); });
                 let options = [
                     ("backup".into(), "Bitwarden password-protected JSON".into()),
                     ("kdbx".into(), "KeePass database".into()),
                 ];
-                column(ui).width_percent(100.).disabled(disabled) + |ui| {
+                column().width_full().disabled(disabled).show(ui, |ui| {
                     let format = self.transfer.import_format.clone();
-                    crate::forms::picker(ui, "Import format", &mut self.transfer.import_format,
-                        self.popups.entry("import-format".into()).or_default(), &options);
+                    picker(ui, "Import format", &mut self.transfer.import_format, &options);
                     if self.transfer.import_format != format {
                         self.transfer.import_password.clear();
                     }
-                };
+                });
                 let backup = self.transfer.import_format == "backup";
                 let password_label = if backup { "Backup password" } else { "Database password" };
-                text(ui, password_label).font_size(13).weight(600);
-                text_input(ui, password_label, &self.transfer.import_password)
-                    .width_percent(100.).disabled(disabled);
+                text(password_label).font_size(13.).weight(600).show(ui);
+                buffer_input(ui, password_label, &self.transfer.import_password, |input| input.width_full().disabled(disabled));
                 if !backup {
-                    text(ui, "Key file path (optional)").font_size(13).weight(600);
-                    text_input_string(ui, "Key file path", &mut self.transfer.key_file)
-                        .width_percent(100.).disabled(disabled);
+                    text("Key file path (optional)").font_size(13.).weight(600).show(ui);
+                    text_input("Key file path", &mut self.transfer.key_file).width_full().disabled(disabled).show(ui);
                 }
-                checkbox(ui, "Import into my personal vault", &mut self.transfer.import_ack).disabled(disabled);
-                if button(ui).text("Choose file and import").icon(crate::icons::get("plus")).primary()
-                    .radius(RADIUS).elevation(Elevation::CONTROL)
-                    .disabled(disabled || !self.transfer.import_ack || (backup && self.transfer.import_password.is_empty()))
-                    .clicked()
+                checkbox("Import into my personal vault", &mut self.transfer.import_ack).disabled(disabled).show(ui);
+                if button("Choose file and import").icon(crate::icons::get("plus")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.import_ack || (backup && self.transfer.import_password.is_empty())).show(ui).clicked()
                 {
                     self.begin_import();
                 }
             }
             if self.transfer_dialog {
-                text(ui, "Choose a file in the system dialog.").color(MUTED).width_percent(100.);
+                column().width_full().show(ui, |ui| { text("Choose a file in the system dialog.").color(MUTED).show(ui); });
             }
-        };
+        });
     }
 }

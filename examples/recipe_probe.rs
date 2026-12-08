@@ -1,6 +1,9 @@
 //! Experimental recipe runner: one build, independent cases, optional shared GPU.
-use plico_desktop::{CaptureSession, NativeApp, PreviewScenario};
-use plico_runtime::testing::Tester;
+#[path = "../tests/support/retained.rs"]
+mod retained;
+use plico_desktop::{CaptureSession, PreviewScenario};
+use retained::Tester;
+
 use plicowarden::PreviewConfig;
 use serde::{Deserialize, Serialize};
 use snafu::{ResultExt, Snafu};
@@ -50,12 +53,12 @@ enum Error {
     Preview { source: plico_desktop::PreviewError },
     #[snafu(display("input: {source}"))]
     Input {
-        source: plico_runtime::testing::Error,
+        source: plico_renderer::testing::Error,
     },
     #[snafu(display("step {index}: {source}"))]
     Step {
         index: usize,
-        source: plico_runtime::testing::Error,
+        source: plico_renderer::testing::Error,
     },
     #[snafu(display("PNG: {source}"))]
     Capture { source: plico_desktop::CaptureError },
@@ -70,7 +73,7 @@ fn check(case: &Case) -> Result<(), Error> {
         });
     }
     let mut driver = Tester::new(
-        NativeApp(recipe.state.app()),
+        recipe.state.app(),
         recipe.viewport.width,
         recipe.viewport.height,
     )
@@ -99,7 +102,7 @@ fn check(case: &Case) -> Result<(), Error> {
         }
     }
     if driver
-        .placed_nodes()
+        .nodes()
         .iter()
         .any(|node| !node.rect.iter().all(|n| n.is_finite()))
     {
@@ -133,9 +136,9 @@ fn run(options: &Options, case: &Case, session: &mut CaptureSession) -> Outcome 
                 PreviewScenario::<PreviewConfig>::load(&case.scenario).context(PreviewSnafu)?;
             let start = Instant::now();
             let frame = if options.mode == "shared" {
-                recipe.render_in(session, |config| NativeApp(config.app()))
+                plicowarden::preview::render(recipe, session)
             } else {
-                recipe.render(|config| NativeApp(config.app()))
+                plicowarden::preview::render(recipe, &mut CaptureSession::default())
             }
             .context(PreviewSnafu)?;
             outcome.render_ms = start.elapsed().as_secs_f64() * 1000.;

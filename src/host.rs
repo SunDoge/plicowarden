@@ -4,8 +4,7 @@ use crate::{
     model::{HostCommand, Warden},
 };
 use plico_desktop::{EffectPayload, EffectQueue, EffectRequest};
-use plico_dev::App;
-use plico_runtime::HostView;
+use plico_tree::TreeView;
 use plicowarden_sdk::{Client, Wake};
 use std::{
     path::PathBuf,
@@ -163,6 +162,12 @@ impl Host {
         self.security_path = Some(path);
         self
     }
+    pub(crate) fn note_activity(&self) {
+        if let Some(client) = &self.client {
+            client.note_activity();
+        }
+    }
+
     fn flush(&mut self) {
         for command in std::mem::take(&mut self.app.commands) {
             match command {
@@ -248,28 +253,30 @@ impl Host {
         }
     }
 }
-impl HostView for Host {
-    fn on_user_activity(&mut self) {
-        if let Some(client) = &self.client {
-            client.note_activity();
-        }
+impl TreeView for Host {
+    fn discard_declaration(&mut self) {
+        self.app.commands.clear();
     }
     fn take_effect(&mut self) -> Option<EffectRequest> {
         self.effects.pop()
     }
-    fn show(&mut self, ui: &mut plico::UiContext<'_>) {
+    fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
         self.poll_site_icons();
-        App::show(&mut self.app, ui);
-        self.flush();
+        self.app.show(ui);
     }
     fn theme(&self) -> plico::Theme {
-        App::theme(&self.app)
+        self.app.theme()
     }
-    fn set_frame_time(&mut self, time: plico::FrameTime) {
-        App::set_frame_time(&mut self.app, time);
+    fn commit_declaration(&mut self) -> bool {
+        self.flush();
+        false
     }
-    fn on_unhandled_key(&mut self, key: &plico_renderer::KeyEvent) -> bool {
-        let handled = App::on_key_event(&mut self.app, key);
+    fn on_unhandled_key(
+        &mut self,
+        key: &plico_renderer::KeyEvent,
+        now: std::time::Duration,
+    ) -> bool {
+        let handled = self.app.on_unhandled_key(key, now);
         self.flush();
         handled
     }

@@ -1,8 +1,10 @@
-use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Tester};
+#[path = "support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden};
+use retained::Tester;
 
-fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
+fn click(ui: &mut Tester<Warden>, label: &str) {
     ui.execute(Command::Click {
         role: "button".into(),
         label: label.into(),
@@ -10,7 +12,7 @@ fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
     })
     .unwrap();
 }
-fn text(ui: &mut Tester<NativeApp<Warden>>, label: &str, value: &str) {
+fn text(ui: &mut Tester<Warden>, label: &str, value: &str) {
     ui.execute(Command::Focus {
         role: "textbox".into(),
         label: label.into(),
@@ -23,30 +25,67 @@ fn text(ui: &mut Tester<NativeApp<Warden>>, label: &str, value: &str) {
 }
 #[test]
 fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
-    assert_eq!(ui.view().0.selected, "github");
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    assert_eq!(ui.view().selected, "github");
     click(&mut ui, "Select Linear");
-    assert_eq!(ui.view().0.selected, "linear");
+    assert_eq!(ui.view().selected, "linear");
     text(&mut ui, "Search all vaults", "github");
-    assert_eq!(ui.view().0.visible().len(), 1);
-    assert_eq!(ui.view().0.selected, "github");
+    assert_eq!(ui.view().visible().len(), 1);
+    assert_eq!(ui.view().selected, "github");
     click(&mut ui, "Show password");
-    assert!(ui.view().0.reveal);
+    assert!(ui.view().reveal);
     click(&mut ui, "Hide password");
-    assert!(!ui.view().0.reveal);
-    ui.update_view(|view| view.0.query = "nothing-matches".into())
+    assert!(!ui.view().reveal);
+    ui.update_view(|view| view.query = "nothing-matches".into())
         .unwrap();
-    assert!(ui.view().0.visible().is_empty());
-    ui.update_view(|view| view.0.query.clear()).unwrap();
+    assert!(ui.view().visible().is_empty());
+    ui.update_view(|view| view.query.clear()).unwrap();
     click(&mut ui, "Favorites");
-    assert_eq!(ui.view().0.visible().len(), 4);
+    assert_eq!(ui.view().visible().len(), 4);
     click(&mut ui, "All Items");
-    assert_eq!(ui.view().0.visible().len(), 12);
+    assert_eq!(ui.view().visible().len(), 12);
     click(&mut ui, "Reverse sort");
     assert_eq!(
-        ui.view().0.visible().first().unwrap().name,
+        ui.view().visible().first().unwrap().name,
         "Studio workstation"
     );
+}
+
+#[test]
+fn totp_ring_paints_smoothly_between_integer_countdown_updates() {
+    use plico_renderer::PaintCommand;
+    use std::time::Duration;
+
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let ring = |ui: &Tester<Warden>| {
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                PaintCommand::Shader { effect, .. }
+                    if effect.source().wgsl().contains("fn ring_coverage") =>
+                {
+                    Some((effect.time(), effect.values().to_vec()))
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let initial = ring(&ui);
+    assert!(
+        ui.text_evidence().lines().any(|text| text == "30"),
+        "{}",
+        ui.text_evidence()
+    );
+    ui.advance(Duration::from_millis(250)).unwrap();
+    let within_second = ring(&ui);
+    assert!((within_second.0 - initial.0 - 0.25).abs() <= 0.001);
+    assert_eq!(within_second.1, initial.1);
+    assert!(ui.text_evidence().lines().any(|text| text == "30"));
+
+    ui.advance(Duration::from_millis(750)).unwrap();
+    assert!(ui.text_evidence().lines().any(|text| text == "29"));
 }
 
 #[test]
@@ -56,7 +95,7 @@ fn totp_progress_ring_is_a_valid_single_shader_surface() {
         ..Default::default()
     }
     .app();
-    let ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
+    let ui = Tester::new(app, 1000, 720).unwrap();
     let diagnostics = ui.shader_diagnostics().collect::<Vec<_>>();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
@@ -69,7 +108,7 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
     }
     .app();
     app.sync_progress_open = true;
-    let ui = Tester::new(NativeApp(app), 950, 720).unwrap();
+    let ui = Tester::new(app, 950, 720).unwrap();
     let snapshot = ui.snapshot();
     let nodes = snapshot.exposed_nodes();
     let close = nodes
@@ -99,34 +138,34 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
 }
 #[test]
 fn csharp_settings_generator_and_cancelled_login_paths() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
-    assert!(ui.view().0.settings_open);
-    ui.update_view(|view| view.0.appearance.ui_scale = 1.25)
+    assert!(ui.view().settings_open);
+    ui.update_view(|view| view.appearance.ui_scale = 1.25)
         .unwrap();
     click(&mut ui, "Reset appearance");
     assert_eq!(
-        ui.view().0.appearance.ui_scale,
+        ui.view().appearance.ui_scale,
         plicowarden::appearance::Appearance::default().ui_scale
     );
     click(&mut ui, "Close settings");
     click(&mut ui, "Generator");
     click(&mut ui, "Generate password");
-    assert_eq!(ui.view().0.generated.len(), 24);
-    assert_eq!(ui.view().0.history.len(), 2);
+    assert_eq!(ui.view().generated.len(), 24);
+    assert_eq!(ui.view().history.len(), 2);
     click(&mut ui, "Connect account");
-    assert!(ui.view().0.router.show(plicowarden::model::Page::Login));
+    assert!(ui.view().router.show(plicowarden::model::Page::Login));
     click(&mut ui, "Browse demo vault");
-    assert!(ui.view().0.router.show(plicowarden::model::Page::Vault));
-    assert!(ui.view().0.generated.is_empty());
-    assert_eq!(ui.view().0.visible().len(), 12);
+    assert!(ui.view().router.show(plicowarden::model::Page::Vault));
+    assert!(ui.view().generated.is_empty());
+    assert_eq!(ui.view().visible().len(), 12);
 }
 
 #[test]
 fn settings_sheet_keeps_the_same_bounds_across_tabs() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1000, 720).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
     click(&mut ui, "Settings");
-    let dialog_bounds = |ui: &Tester<NativeApp<Warden>>| {
+    let dialog_bounds = |ui: &Tester<Warden>| {
         ui.snapshot()
             .exposed_nodes()
             .iter()
@@ -164,7 +203,7 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
             cached_at: 0,
             biometric_unlock: false,
         });
-    let mut ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
+    let mut ui = Tester::new(app, 1000, 720).unwrap();
     assert!(
         !ui.snapshot()
             .exposed_nodes()
@@ -177,7 +216,7 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
             &format!("Enable {}…", plicowarden_sdk::biometric::NAME),
         );
     } else {
-        ui.update_view(|view| view.0.biometric_modal.open())
+        ui.update_view(|view| view.biometric_modal_open = true)
             .unwrap();
     }
     let enter = Command::Key {
@@ -189,72 +228,56 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
     let secret = "synthetic-touch-id-password";
 
     ui.execute(enter.clone()).unwrap();
-    assert!(ui.view().0.pending.is_none());
+    assert!(ui.view().pending.is_none());
     ui.execute(Command::Text {
         text: secret.into(),
     })
     .unwrap();
     assert!(
-        !ui.view().0.biometric_password.is_empty(),
+        !ui.view().biometric_password.is_empty(),
         "the password field must autofocus"
     );
-    assert!(
-        !serde_json::to_string(&ui.declarations())
-            .unwrap()
-            .contains(secret)
-    );
+    assert!(!ui.text_evidence().contains(secret));
     ui.execute(escape.clone()).unwrap();
-    assert!(!ui.view().0.biometric_modal.is_open());
-    assert!(ui.view().0.biometric_password.is_empty());
-    assert!(ui.view().0.settings_open);
+    assert!(!ui.view().biometric_modal_open);
+    assert!(ui.view().biometric_password.is_empty());
+    assert!(ui.view().settings_open);
 
-    ui.update_view(|view| view.0.biometric_modal.open())
+    ui.update_view(|view| view.biometric_modal_open = true)
         .unwrap();
     text(&mut ui, "Master password", secret);
     ui.execute(enter).unwrap();
-    let ticket = ui
-        .view()
-        .0
-        .pending
-        .expect("Touch ID enrollment in progress");
+    let ticket = ui.view().pending.expect("Touch ID enrollment in progress");
     let prompt_hint = if cfg!(windows) {
         "Complete the Windows Security prompt."
     } else {
         "Complete the Touch ID prompt."
     };
-    assert!(ui.placed_nodes().iter().any(|node| {
-        node.paint
-            .text
-            .as_deref()
+    assert!(ui.nodes().iter().any(|node| {
+        node.text()
             .is_some_and(|text| text.starts_with(prompt_hint))
     }));
-    assert!(ui.view().0.commands.iter().any(|command| matches!(
+    assert!(ui.view().commands.iter().any(|command| matches!(
         command,
         HostCommand::Account { request, .. }
             if matches!(request.as_ref(), Request::ConfigureBiometric { password: Some(password) } if password.as_str() == secret)
     )));
-    assert!(ui.view().0.biometric_password.is_empty());
+    assert!(ui.view().biometric_password.is_empty());
     ui.execute(escape).unwrap();
-    assert!(ui.view().0.biometric_modal.is_open());
+    assert!(ui.view().biometric_modal_open);
 
     let message = "Incorrect master password";
     ui.update_view(|view| {
-        view.0.apply(Event {
+        view.apply(Event {
             ticket,
             result: Err(message.into()),
         })
     })
     .unwrap();
-    assert!(ui.view().0.biometric_modal.is_open());
-    assert!(
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(message))
-    );
-    assert!(!ui.placed_nodes().iter().any(|node| {
-        node.paint
-            .text
-            .as_deref()
+    assert!(ui.view().biometric_modal_open);
+    assert!(ui.nodes().iter().any(|node| node.text() == Some(message)));
+    assert!(!ui.nodes().iter().any(|node| {
+        node.text()
             .is_some_and(|text| text.starts_with(prompt_hint))
     }));
     text(&mut ui, "Master password", secret);
@@ -262,17 +285,17 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
         &mut ui,
         &format!("Enable {}", plicowarden_sdk::biometric::NAME),
     );
-    let ticket = ui.view().0.pending.unwrap();
+    let ticket = ui.view().pending.unwrap();
     ui.update_view(|view| {
-        view.0.apply(Event {
+        view.apply(Event {
             ticket,
             result: Ok(Reply::BiometricConfigured(true)),
         })
     })
     .unwrap();
-    assert!(!ui.view().0.biometric_modal.is_open());
-    assert!(ui.view().0.settings_open);
-    assert!(ui.view().0.biometric_password.is_empty());
+    assert!(!ui.view().biometric_modal_open);
+    assert!(ui.view().settings_open);
+    assert!(ui.view().biometric_password.is_empty());
 }
 
 #[test]
@@ -291,9 +314,9 @@ fn preview_forms_and_compact_layout_have_valid_native_trees() {
                 ..Default::default()
             }
             .app();
-            let ui = Tester::new(NativeApp(app), width, height).unwrap();
+            let ui = Tester::new(app, width, height).unwrap();
             assert!(!ui.snapshot().exposed_nodes().is_empty());
-            for node in ui.placed_nodes() {
+            for node in ui.nodes() {
                 assert!(node.rect.iter().all(|v| v.is_finite()));
             }
         }
@@ -303,8 +326,8 @@ fn preview_forms_and_compact_layout_have_valid_native_trees() {
 #[test]
 fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     // 820: list and detail share the window; the sidebar is a separate pane.
-    let mut ui = Tester::new(NativeApp(Warden::default()), 820, 640).unwrap();
-    let labels = |ui: &Tester<NativeApp<Warden>>| {
+    let mut ui = Tester::new(Warden::default(), 820, 640).unwrap();
+    let labels = |ui: &Tester<Warden>| {
         ui.snapshot()
             .exposed_nodes()
             .into_iter()
@@ -321,7 +344,7 @@ fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
 
     // 600: one pane at a time; selecting an item opens the detail, Back returns.
-    let mut ui = Tester::new(NativeApp(Warden::default()), 600, 640).unwrap();
+    let mut ui = Tester::new(Warden::default(), 600, 640).unwrap();
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
     assert!(!labels(&ui).iter().any(|label| label == "Copy username"));
     click(&mut ui, "Select GitHub");
@@ -340,7 +363,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
             ..Default::default()
         }
         .app();
-        let ui = Tester::new(NativeApp(app), width, height).unwrap();
+        let ui = Tester::new(app, width, height).unwrap();
         let snapshot = ui.snapshot();
         let signin = snapshot
             .exposed_nodes()
@@ -362,7 +385,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         );
         assert!(signin.bounds[0] >= 24. && signin.bounds[2] <= width as f32 - 24.);
     }
-    let ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     let snapshot = ui.snapshot();
     let selected = snapshot
         .exposed_nodes()
@@ -375,10 +398,12 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         "selection bounds {:?}",
         selected.bounds
     );
-    let heading = ui
-        .placed_nodes()
+    let nodes = ui.nodes();
+    let heading = nodes
         .iter()
-        .find(|n| n.paint.text.as_deref() == Some("GitHub") && n.paint.font_size >= 20.)
+        .find(|n| {
+            n.text() == Some("GitHub") && n.text_style().is_some_and(|style| style.font_size >= 20.)
+        })
         .unwrap();
     assert!(
         heading.rect[0] > selected.bounds[2] + 12.,
@@ -390,7 +415,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
 #[test]
 fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
     use plico::{KeyEvent, KeyLocation, KeyPhase, Modifiers};
-    use plico_dev::App;
+    use plico_tree::TreeView;
     fn shortcut(key: &str, modifiers: Modifiers) -> KeyEvent {
         KeyEvent {
             phase: KeyPhase::Down,
@@ -411,31 +436,34 @@ fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
     } else {
         Modifiers::CONTROL
     };
-    assert!(app.on_key_event(&shortcut("f", primary)));
-    assert!(app.palette_modal.is_open());
-    app.palette_modal.close();
-    assert!(app.on_key_event(&shortcut("k", primary)));
-    assert!(app.palette_modal.is_open());
-    assert!(app.on_key_event(&shortcut("k", primary)));
-    assert!(!app.palette_modal.is_open());
-    assert!(app.on_key_event(&shortcut(",", primary)));
+    assert!(app.on_unhandled_key(&shortcut("f", primary), std::time::Duration::ZERO));
+    assert!(app.palette_modal_open);
+    app.palette_modal_open = false;
+    assert!(app.on_unhandled_key(&shortcut("k", primary), std::time::Duration::ZERO));
+    assert!(app.palette_modal_open);
+    assert!(app.on_unhandled_key(&shortcut("k", primary), std::time::Duration::ZERO));
+    assert!(!app.palette_modal_open);
+    assert!(app.on_unhandled_key(&shortcut(",", primary), std::time::Duration::ZERO));
     assert!(app.settings_open);
-    assert!(app.on_key_event(&shortcut(",", primary)));
+    assert!(app.on_unhandled_key(&shortcut(",", primary), std::time::Duration::ZERO));
     assert!(!app.settings_open);
-    assert!(app.on_key_event(&shortcut("g", primary)));
+    assert!(app.on_unhandled_key(&shortcut("g", primary), std::time::Duration::ZERO));
     assert!(app.router.show(plicowarden::model::Page::Generator));
     app.authenticated = true;
-    assert!(app.on_key_event(&shortcut("n", primary)));
+    assert!(app.on_unhandled_key(&shortcut("n", primary), std::time::Duration::ZERO));
     assert!(app.editor.is_some());
-    assert!(app.on_key_event(&shortcut("l", primary)));
+    assert!(app.on_unhandled_key(&shortcut("l", primary), std::time::Duration::ZERO));
     assert!(!app.authenticated);
-    assert!(!app.on_key_event(&shortcut("k", Modifiers::empty())));
+    assert!(!app.on_unhandled_key(
+        &shortcut("k", Modifiers::empty()),
+        std::time::Duration::ZERO
+    ));
 }
 
 #[test]
 fn arrow_keys_move_the_list_selection() {
     use plico::{KeyEvent, KeyLocation, KeyPhase, Modifiers};
-    use plico_dev::App;
+    use plico_tree::TreeView;
     fn arrow(key: &str) -> KeyEvent {
         KeyEvent {
             phase: KeyPhase::Down,
@@ -452,26 +480,26 @@ fn arrow_keys_move_the_list_selection() {
     }
     let mut app = Warden::default();
     let initial = app.selected.clone();
-    assert!(app.on_key_event(&arrow("ArrowDown")));
+    assert!(app.on_unhandled_key(&arrow("ArrowDown"), std::time::Duration::ZERO));
     assert_ne!(app.selected, initial);
-    assert!(app.on_key_event(&arrow("ArrowUp")));
+    assert!(app.on_unhandled_key(&arrow("ArrowUp"), std::time::Duration::ZERO));
     assert_eq!(app.selected, initial);
 }
 
 #[test]
 fn generator_mode_controls_produce_values_through_real_buttons() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     click(&mut ui, "Passphrase");
     click(&mut ui, "Generate passphrase");
-    assert_eq!(ui.view().0.generated.split('-').count(), 6);
+    assert_eq!(ui.view().generated.split('-').count(), 6);
     click(&mut ui, "Username");
-    assert_eq!(ui.view().0.generated.split('-').count(), 3);
+    assert_eq!(ui.view().generated.split('-').count(), 3);
     click(&mut ui, "Generate username");
-    assert_eq!(ui.view().0.generated.split('-').count(), 3);
+    assert_eq!(ui.view().generated.split('-').count(), 3);
     click(&mut ui, "Copy generated value");
     assert!(
-        matches!(ui.view().0.commands.last(), Some(plicowarden::model::HostCommand::Account { request, .. }) if matches!(request.as_ref(), plicowarden_sdk::Request::CopyText(_)))
+        matches!(ui.view().commands.last(), Some(plicowarden::model::HostCommand::Account { request, .. }) if matches!(request.as_ref(), plicowarden_sdk::Request::CopyText(_)))
     );
 }
 
@@ -482,21 +510,21 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
         ..Default::default()
     }
     .app();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
-    assert_eq!(ui.view().0.ssh_approvals.len(), 1);
-    assert!(ui.view().0.commands.is_empty());
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    assert_eq!(ui.view().ssh_approvals.len(), 1);
+    assert!(ui.view().commands.is_empty());
     click(&mut ui, "Allow SSH signature once");
-    assert!(ui.view().0.ssh_approvals.is_empty());
+    assert!(ui.view().ssh_approvals.is_empty());
     assert!(matches!(
-        ui.view().0.commands.last(),
+        ui.view().commands.last(),
         Some(plicowarden::model::HostCommand::SshDecision { id: 1, allow: true })
     ));
-    ui.update_view(|view| view.0.lock()).unwrap();
-    assert!(ui.view().0.ssh_socket.is_none());
-    assert!(!ui.view().0.ssh_modal.is_open());
+    ui.update_view(|view| view.lock()).unwrap();
+    assert!(ui.view().ssh_socket.is_none());
+    assert!(!ui.view().ssh_modal_open);
     // Stale public approval after lock cannot reopen the signing dialog.
     ui.update_view(|view| {
-        view.0.apply(plicowarden_sdk::Event {
+        view.apply(plicowarden_sdk::Event {
             ticket: 0,
             result: Ok(plicowarden_sdk::Reply::SshApproval(
                 plicowarden_sdk::ssh_agent::Approval {
@@ -509,7 +537,7 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
         })
     })
     .unwrap();
-    assert!(ui.view().0.ssh_approvals.is_empty());
+    assert!(ui.view().ssh_approvals.is_empty());
 }
 
 #[test]
@@ -520,14 +548,14 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         ..Default::default()
     }
     .app();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
     for (id, name, outcome) in [
         (1, "Key One", Outcome::Allowed),
         (2, "Key Two", Outcome::Denied),
         (3, "Key Three", Outcome::TimedOut),
     ] {
         ui.update_view(|view| {
-            view.0.apply(plicowarden_sdk::Event {
+            view.apply(plicowarden_sdk::Event {
                 ticket: 0,
                 result: Ok(plicowarden_sdk::Reply::SshAccess(AccessRecord {
                     id,
@@ -541,7 +569,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         })
         .unwrap();
     }
-    assert_eq!(ui.view().0.ssh_history.len(), 3);
+    assert_eq!(ui.view().ssh_history.len(), 3);
     click(&mut ui, "SSH agent");
     ui.execute(Command::Click {
         role: "radio".into(),
@@ -549,12 +577,9 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         occurrence: None,
     })
     .unwrap();
-    assert_eq!(ui.view().0.ssh_view, plicowarden::model::SSH_HISTORY);
-    let shown = |ui: &Tester<NativeApp<Warden>>, value: &str| {
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(value))
-    };
+    assert_eq!(ui.view().ssh_view, plicowarden::model::SSH_HISTORY);
+    let shown =
+        |ui: &Tester<Warden>, value: &str| ui.nodes().iter().any(|node| node.text() == Some(value));
     ui.execute(Command::Snapshot).unwrap();
     assert!(shown(&ui, "Key One"));
     assert!(shown(&ui, "Key Two"));
@@ -566,31 +591,223 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
     assert!(shown(&ui, "Key Two"));
     assert!(shown(&ui, "Key Three"));
     click(&mut ui, "Clear history");
-    assert!(ui.view().0.ssh_history.is_empty());
+    assert!(ui.view().ssh_history.is_empty());
     assert!(matches!(
-        ui.view().0.commands.last(),
+        ui.view().commands.last(),
         Some(plicowarden::model::HostCommand::Account { request, .. })
             if matches!(request.as_ref(), plicowarden_sdk::Request::ClearSshHistory)
     ));
 }
 
 #[test]
-fn interface_scale_setting_changes_the_host_controller_and_resets() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
+    use plico_renderer::{PaintCommand, Point, PointerButton, PointerEvent, PointerPhase, UiEvent};
+    use plico_tree::widgets::SvgWidget;
+
+    let mut app = PreviewConfig {
+        screen: "notifications".into(),
+        ..Default::default()
+    }
+    .app();
+    app.notification_open = false;
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let snapshot = ui.snapshot();
+    let sidebar_entry_width = |label| {
+        let bounds = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds;
+        bounds[2] - bounds[0]
+    };
+    assert_eq!(
+        sidebar_entry_width("Archive"),
+        sidebar_entry_width("All Items")
+    );
+    assert_eq!(
+        sidebar_entry_width("Trash"),
+        sidebar_entry_width("All Items")
+    );
+    let trigger = snapshot
+        .nodes
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Notifications"))
+        .unwrap()
+        .bounds;
+    let bell = ui
+        .nodes()
+        .into_iter()
+        .find(|node| {
+            node.widget.as_any().is::<SvgWidget>()
+                && node.rect[0] >= trigger[0]
+                && node.rect[2] <= trigger[2]
+                && node.rect[1] >= trigger[1]
+                && node.rect[3] <= trigger[3]
+        })
+        .unwrap()
+        .rect;
+    assert!(((bell[1] + bell[3]) - (trigger[1] + trigger[3])).abs() <= 1.);
+
+    click(&mut ui, "Notifications");
+    assert!(ui.view().notification_open);
+    let black_fills = |ui: &Tester<Warden>| {
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                PaintCommand::Fill {
+                    brush: peniko::Brush::Solid(color),
+                    ..
+                } if color.components[..3] == [0.; 3] => Some(color.components[3]),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let resting = black_fills(&ui);
+    assert!(resting.iter().any(|alpha| (alpha - 0.12).abs() < 0.01));
+    for (phase, button, buttons) in [
+        (PointerPhase::Move, None, 0),
+        (PointerPhase::Down, Some(PointerButton::Primary), 1),
+        (PointerPhase::Up, Some(PointerButton::Primary), 0),
+    ] {
+        ui.dispatch_event(UiEvent::Pointer(PointerEvent {
+            phase,
+            position: Point { x: 600., y: 700. },
+            button,
+            buttons,
+            modifiers: Default::default(),
+            properties: Default::default(),
+        }))
+        .unwrap();
+        if phase != PointerPhase::Up {
+            assert!(ui.view().notification_open);
+            assert_eq!(black_fills(&ui), resting);
+        }
+    }
+    assert!(!ui.view().notification_open);
+}
+
+#[test]
+fn sidebar_icons_and_labels_share_the_button_center() {
+    use plico_tree::widgets::SvgWidget;
+
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let check = |ui: &Tester<Warden>, label| {
+        let snapshot = ui.snapshot();
+        let bounds = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds;
+        let nodes = ui.nodes();
+        let title = nodes
+            .iter()
+            .find(|node| {
+                node.text() == Some(label)
+                    && node.rect[0] >= bounds[0]
+                    && node.rect[1] >= bounds[1]
+                    && node.rect[3] <= bounds[3]
+            })
+            .unwrap()
+            .rect;
+        let icon = nodes
+            .iter()
+            .find(|node| {
+                node.widget.as_any().is::<SvgWidget>()
+                    && node.rect[0] >= bounds[0]
+                    && node.rect[2] < title[0]
+                    && node.rect[1] >= bounds[1]
+                    && node.rect[3] <= bounds[3]
+            })
+            .unwrap()
+            .rect;
+        let center = |rect: [f32; 4]| (rect[1] + rect[3]) * 0.5;
+        assert!((center(icon) - center(bounds)).abs() <= 0.5);
+        assert!((center(title) - center(bounds)).abs() <= 0.5);
+    };
+    check(&ui, "All Items");
+    check(&ui, "Generator");
     click(&mut ui, "Settings");
-    ui.execute(Command::SetValue {
-        label: "Interface scale".into(),
-        value: 0.85,
+    check(&ui, "Appearance");
+}
+
+#[test]
+fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
+    use plico_renderer::{PaintCommand, PointerButton, PointerEvent, PointerPhase, UiEvent};
+    use plico_tree::TreeView;
+
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let row = ui
+        .snapshot()
+        .nodes
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Select Linear"))
+        .unwrap()
+        .bounds;
+    let row_title = |ui: &Tester<Warden>| {
+        ui.nodes()
+            .into_iter()
+            .find(|node| node.text() == Some("Linear") && node.rect[0] < row[2])
+            .unwrap()
+            .rect
+    };
+    let outline_count = |ui: &Tester<Warden>| {
+        let focus = plico_tree::style::resolve_color(&ui.view().theme(), plico::Color::Focus);
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .filter(|command| {
+                matches!(command, PaintCommand::Stroke { brush: peniko::Brush::Solid(color), .. } if *color == focus)
+            })
+            .count()
+    };
+    let before = row_title(&ui);
+    let outlines_before = outline_count(&ui);
+    for (phase, buttons) in [(PointerPhase::Down, 1), (PointerPhase::Up, 0)] {
+        ui.dispatch_event(UiEvent::Pointer(PointerEvent {
+            phase,
+            position: plico_renderer::Point {
+                x: ((row[0] + row[2]) / 2.).into(),
+                y: ((row[1] + row[3]) / 2.).into(),
+            },
+            button: Some(PointerButton::Primary),
+            buttons,
+            modifiers: Default::default(),
+            properties: Default::default(),
+        }))
+        .unwrap();
+    }
+    assert_eq!(ui.view().selected, "linear");
+    assert_eq!(row_title(&ui)[0], before[0]);
+    assert_eq!(row_title(&ui)[1], before[1]);
+    assert_eq!(outline_count(&ui), outlines_before);
+}
+
+#[test]
+fn appearance_saves_and_resets_zoom_without_a_live_scale_slider() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "Settings");
+    assert!(
+        !ui.snapshot()
+            .nodes
+            .iter()
+            .any(|node| node.label.as_deref() == Some("Interface scale"))
+    );
+    ui.update_view(|view| {
+        view.zoom.set(0.85);
     })
     .unwrap();
-    assert!((ui.view().0.zoom.factor() - 0.85).abs() < 0.001);
     click(&mut ui, "Save appearance");
     assert!(
-        matches!(ui.view().0.commands.last(), Some(plicowarden::model::HostCommand::SaveAppearance(value)) if (value.ui_scale-0.85).abs()<0.001)
+        matches!(ui.view().commands.last(), Some(plicowarden::model::HostCommand::SaveAppearance(value)) if (value.ui_scale-0.85).abs()<0.001)
     );
     click(&mut ui, "Reset appearance");
     assert_eq!(
-        ui.view().0.zoom.factor(),
+        ui.view().zoom.factor(),
         plicowarden::appearance::Appearance::default().ui_scale
     );
 }
@@ -598,51 +815,47 @@ fn interface_scale_setting_changes_the_host_controller_and_resets() {
 #[test]
 fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     let mut ui = Tester::new(
-        NativeApp(
-            PreviewConfig {
-                screen: "login".into(),
-                ..Default::default()
-            }
-            .app(),
-        ),
+        PreviewConfig {
+            screen: "login".into(),
+            ..Default::default()
+        }
+        .app(),
         820,
         640,
     )
     .unwrap();
-    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(expected))
+    let has_text = |ui: &Tester<Warden>, expected: &str| {
+        ui.nodes().iter().any(|node| node.text() == Some(expected))
     };
     assert!(has_text(&ui, "bitwarden.com"));
     assert!(has_text(&ui, "Bitwarden · United States"));
     text(&mut ui, "Email address", "bad-address");
     click(&mut ui, "Continue");
-    assert!(!ui.view().0.login_password_step);
-    assert!(!ui.view().0.error.is_empty());
-    ui.update_view(|view| view.0.email = "person@example.invalid".into())
+    assert!(!ui.view().login_password_step);
+    assert!(!ui.view().error.is_empty());
+    ui.update_view(|view| view.email = "person@example.invalid".into())
         .unwrap();
     click(&mut ui, "Continue");
     assert!(has_text(&ui, "bitwarden.com"));
     text(&mut ui, "Master password", "synthetic-secret");
     click(&mut ui, "Show master password");
-    assert!(ui.view().0.login_show_password);
+    assert!(ui.view().login_show_password);
     assert_eq!(
-        ui.view().0.password.with_value(str::to_owned),
+        ui.view().password.with_value(str::to_owned),
         "synthetic-secret"
     );
     click(&mut ui, "Hide master password");
-    assert!(!ui.view().0.login_show_password);
+    assert!(!ui.view().login_show_password);
     click(&mut ui, "Back");
-    assert!(ui.view().0.password.is_empty());
-    assert_eq!(ui.view().0.email, "person@example.invalid");
+    assert!(ui.view().password.is_empty());
+    assert_eq!(ui.view().email, "person@example.invalid");
     click(&mut ui, "Change server");
     click(&mut ui, "Self-hosted");
     text(&mut ui, "Server URL", "https://vault.example.invalid");
     click(&mut ui, "Done");
     click(&mut ui, "Continue");
-    assert_eq!(ui.view().0.region, "self-hosted");
-    assert_eq!(ui.view().0.server, "https://vault.example.invalid");
+    assert_eq!(ui.view().region, "self-hosted");
+    assert_eq!(ui.view().server, "https://vault.example.invalid");
     assert!(has_text(&ui, "vault.example.invalid"));
     assert!(has_text(&ui, "Self-hosted server"));
     text(&mut ui, "Master password", "synthetic-secret");
@@ -654,7 +867,7 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
 #[test]
 fn supported_window_sizes_show_navigation_items_and_details_by_default() {
     for (width, height) in [(1440, 1000), (1224, 850), (1000, 720)] {
-        let ui = Tester::new(NativeApp(Warden::default()), width, height).unwrap();
+        let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -692,9 +905,9 @@ fn supported_window_sizes_show_navigation_items_and_details_by_default() {
 
 #[test]
 fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "No folder");
-    assert_eq!(ui.view().0.visible().len(), 12);
+    assert_eq!(ui.view().visible().len(), 12);
     let mut app = PreviewConfig {
         screen: "folders".into(),
         ..Default::default()
@@ -719,11 +932,11 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
                 })
         })
         .count();
-    app.folders_modal.close();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    app.folders_modal_open = false;
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, &folder.name);
-    assert_eq!(ui.view().0.filter, format!("path:{}", folder.name));
-    assert_eq!(ui.view().0.visible().len(), expected);
+    assert_eq!(ui.view().filter, format!("path:{}", folder.name));
+    assert_eq!(ui.view().visible().len(), expected);
     click(&mut ui, "Manage folders");
     assert!(
         ui.snapshot()
@@ -736,7 +949,7 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 #[test]
 fn navigation_columns_follow_triwarden_widths_at_desktop_and_compact_sizes() {
     for (width, height, sidebar, list) in [(1440, 1000, 260., 320.), (1000, 720, 220., 300.)] {
-        let ui = Tester::new(NativeApp(Warden::default()), width, height).unwrap();
+        let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -767,7 +980,7 @@ fn navigation_columns_follow_triwarden_widths_at_desktop_and_compact_sizes() {
 
 #[test]
 fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
-    fn left(ui: &Tester<NativeApp<Warden>>, label: &str) -> f32 {
+    fn left(ui: &Tester<Warden>, label: &str) -> f32 {
         ui.snapshot()
             .nodes
             .iter()
@@ -775,16 +988,20 @@ fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
             .unwrap_or_else(|| panic!("missing {label}"))
             .bounds[0]
     }
-    fn detail_width(ui: &Tester<NativeApp<Warden>>) -> f32 {
-        ui.placed_nodes()
+    fn detail_width(ui: &Tester<Warden>) -> f32 {
+        ui.nodes()
             .iter()
-            .filter(|node| node.scroll.scrollable[1])
+            .filter(|node| {
+                node.scroll().is_some_and(|port| {
+                    port.scrollable() && port.axis() == plico_tree::widgets::ScrollAxis::Vertical
+                })
+            })
             .max_by(|a, b| a.rect[0].total_cmp(&b.rect[0]))
             .map(|node| node.rect[2] - node.rect[0])
             .expect("desktop detail scroll port")
     }
 
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1000, 720).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
     let open_x = left(&ui, "Select GitHub");
     let open_detail_width = detail_width(&ui);
     click(&mut ui, "Toggle sidebar");
@@ -852,18 +1069,19 @@ fn overflowing_sidebar_accepts_wheel_scroll() {
 
     let mut app = Warden::default();
     app.folders.clear();
-    let mut ui = Tester::new(NativeApp(app), 1000, 500).unwrap();
-    let sidebar = ui
-        .placed_nodes()
+    let mut ui = Tester::new(app, 1000, 500).unwrap();
+    let nodes = ui.nodes();
+    let sidebar = nodes
         .iter()
         .find(|node| {
-            node.scroll.scrollable[1]
-                && node.scroll.range[1] > 0.
+            node.scroll().is_some_and(|port| {
+                port.scrollable() && port.axis() == plico_tree::widgets::ScrollAxis::Vertical
+            }) && node.scroll().is_some_and(|port| port.max_scroll() > 0.)
                 && node.rect[0] < 40.
                 && node.rect[2] < 300.
         })
-        .expect("compact sidebar content should overflow instead of shrinking")
-        .clone();
+        .expect("compact sidebar content should overflow instead of shrinking");
+    let sidebar_id = sidebar.id;
     let position = Point {
         x: (sidebar.rect[0] + sidebar.rect[2]) as f64 * 0.5,
         y: (sidebar.rect[1] + sidebar.rect[3]) as f64 * 0.5,
@@ -881,12 +1099,13 @@ fn overflowing_sidebar_accepts_wheel_scroll() {
         .handled
     );
     let offset = ui
-        .placed_nodes()
+        .nodes()
         .iter()
-        .find(|node| node.node_id == sidebar.node_id)
+        .find(|node| node.id == sidebar_id)
         .unwrap()
-        .scroll
-        .offset[1];
+        .scroll()
+        .unwrap()
+        .offset();
     assert!(offset > 0., "wheel should move the sidebar, got {offset}");
 }
 
@@ -903,11 +1122,12 @@ fn large_vault_mounts_only_visible_item_rows() {
             item
         }));
     }
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
-    assert!(ui.view().0.visible().len() > 100);
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    assert!(ui.view().visible().len() > 100);
     assert!(
-        ui.placed_nodes().len() < 500,
-        "the retained tree must stay bounded by the viewport"
+        ui.nodes().len() < 500,
+        "the retained tree must stay bounded by the viewport, mounted {} nodes",
+        ui.nodes().len()
     );
     assert!(
         ui.dispatch_event(UiEvent::Wheel(WheelEvent {
@@ -921,7 +1141,7 @@ fn large_vault_mounts_only_visible_item_rows() {
         .unwrap()
         .handled
     );
-    assert!(ui.placed_nodes().len() < 500);
+    assert!(ui.nodes().len() < 500);
 }
 
 #[test]
@@ -932,19 +1152,18 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         ..Default::default()
     }
     .app();
-    let mut ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
+    let mut ui = Tester::new(app, 1000, 720).unwrap();
     ui.update_view(|view| {
-        view.0.email = "recipe@example.invalid".into();
-        view.0.login_password_step = true;
-        view.0
-            .password
+        view.email = "recipe@example.invalid".into();
+        view.login_password_step = true;
+        view.password
             .edit(plico::InputEdit::Insert(zeroize::Zeroizing::new(
                 "synthetic-only".into(),
             )));
-        view.0.login();
+        view.login();
     })
     .unwrap();
-    let ticket = ui.view().0.pending.unwrap();
+    let ticket = ui.view().pending.unwrap();
     ui.execute(Command::Snapshot).unwrap();
     assert!(
         ui.snapshot()
@@ -958,46 +1177,41 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         LoginStage::Decrypting,
     ] {
         ui.update_view(|view| {
-            view.0.apply(Event {
+            view.apply(Event {
                 ticket,
                 result: Ok(Reply::LoginProgress(stage)),
             })
         })
         .unwrap();
-        assert!(ui.view().0.busy);
-        assert_eq!(ui.view().0.pending, Some(ticket));
-        assert_eq!(ui.view().0.login_stage, Some(stage));
+        assert!(ui.view().busy);
+        assert_eq!(ui.view().pending, Some(ticket));
+        assert_eq!(ui.view().login_stage, Some(stage));
         // Production host events request a declaration rebuild. This test
         // mutates the app directly, so make that boundary explicit while the
         // spinner itself advances on retained presentation frames.
-        assert!(
-            ui.placed_nodes()
-                .iter()
-                .any(|n| n.paint.text.as_deref() == Some(stage.label()))
-        );
+        assert!(ui.nodes().iter().any(|n| n.text() == Some(stage.label())));
     }
     ui.update_view(|view| {
-        view.0.apply(Event {
+        view.apply(Event {
             ticket: ticket + 1,
             result: Ok(Reply::LoginProgress(LoginStage::Authenticating)),
         })
     })
     .unwrap();
-    assert_eq!(ui.view().0.login_stage, Some(LoginStage::Decrypting));
+    assert_eq!(ui.view().login_stage, Some(LoginStage::Decrypting));
     ui.update_view(|view| {
-        view.0.apply(Event {
+        view.apply(Event {
             ticket,
             result: Err("Synthetic failure".into()),
         })
     })
     .unwrap();
-    assert!(!ui.view().0.busy);
-    assert!(ui.view().0.login_stage.is_none());
-    assert!(ui.view().0.error.contains("Unlocking vault"));
+    assert!(!ui.view().busy);
+    assert!(ui.view().login_stage.is_none());
+    assert!(ui.view().error.contains("Unlocking vault"));
     use plicowarden::login_progress::StepState;
     assert_eq!(
         ui.view()
-            .0
             .login_progress
             .steps
             .iter()
@@ -1007,16 +1221,16 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
     );
 
     ui.update_view(|view| {
-        view.0.apply(Event {
+        view.apply(Event {
             ticket: 0,
             result: Ok(Reply::Locked),
         })
     })
     .unwrap();
-    assert_eq!(ui.view().0.login_progress.steps[2].state, StepState::Failed);
+    assert_eq!(ui.view().login_progress.steps[2].state, StepState::Failed);
 
     assert!(
-        ui.view().0.error.contains("Synthetic failure"),
+        ui.view().error.contains("Synthetic failure"),
         "the cleanup lock must preserve the login error"
     );
     assert!(
@@ -1114,11 +1328,11 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
     ];
     app.selected = item_id;
     app.details = Some(detail);
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
-    let texts = ui
-        .placed_nodes()
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let nodes = ui.nodes();
+    let texts = nodes
         .iter()
-        .filter_map(|node| node.paint.text.as_deref())
+        .filter_map(|node| node.text())
         .collect::<Vec<_>>();
     for expected in [
         "Passkeys · 2",
@@ -1130,8 +1344,8 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
         assert!(texts.contains(&expected), "missing passkey text {expected}");
     }
     click(&mut ui, "Passkeys");
-    assert_eq!(ui.view().0.visible().len(), 1);
-    assert_eq!(ui.view().0.visible()[0].id, "github");
+    assert_eq!(ui.view().visible().len(), 1);
+    assert_eq!(ui.view().visible()[0].id, "github");
 }
 
 #[test]
@@ -1146,22 +1360,21 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
         .insert(second.id.clone(), cached_detail(&second.id, &second.name));
     app.selected = first.id.clone();
     app.details = app.detail_cache.get(&first.id).cloned();
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, &format!("Select {}", second.name));
-    assert!(!ui.view().0.busy);
-    assert_eq!(ui.view().0.details.as_ref().unwrap().id, second.id);
-    assert!(ui.view().0.detail_ticket.is_some());
-    assert!(!ui.placed_nodes().iter().any(|n| {
-        n.paint
-            .text
-            .as_deref()
-            .is_some_and(|text| text.starts_with("Loading"))
-    }));
+    assert!(!ui.view().busy);
+    assert_eq!(ui.view().details.as_ref().unwrap().id, second.id);
+    assert!(ui.view().detail_ticket.is_some());
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|n| { n.text().is_some_and(|text| text.starts_with("Loading")) })
+    );
     ui.advance(std::time::Duration::from_millis(200)).unwrap();
-    let ticket = ui.view().0.detail_ticket.unwrap();
+    let ticket = ui.view().detail_ticket.unwrap();
     let refreshed = cached_detail(&second.id, &second.name);
     ui.update_view(|view| {
-        view.0.apply(plicowarden_sdk::Event {
+        view.apply(plicowarden_sdk::Event {
             ticket,
             result: Ok(plicowarden_sdk::Reply::Details(Box::new(refreshed))),
         })
@@ -1173,7 +1386,7 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
     );
     // Switching again after the refresh keeps using the cached fast path.
     click(&mut ui, &format!("Select {}", first.name));
-    assert_eq!(ui.view().0.selected, first.id);
+    assert_eq!(ui.view().selected, first.id);
 }
 
 #[test]
@@ -1184,59 +1397,60 @@ fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
     let second = app.items[1].clone();
     app.selected = first.id.clone();
     app.details = Some(cached_detail(&first.id, &first.name));
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
 
     click(&mut ui, &format!("Select {}", second.name));
 
-    assert_eq!(ui.view().0.selected, second.id);
-    assert_eq!(ui.view().0.details.as_ref().unwrap().id, first.id);
-    assert!(ui.view().0.detail_ticket.is_some());
+    assert_eq!(ui.view().selected, second.id);
+    assert_eq!(ui.view().details.as_ref().unwrap().id, first.id);
+    assert!(ui.view().detail_ticket.is_some());
     assert!(
-        ui.placed_nodes()
+        ui.nodes()
             .iter()
-            .any(|node| { node.paint.text.as_deref() == Some(first.name.as_str()) })
+            .any(|node| { node.text() == Some(first.name.as_str()) })
     );
     assert!(
-        !ui.placed_nodes()
+        !ui.nodes()
             .iter()
-            .any(|node| { node.paint.text.as_deref() == Some("Opening…") }),
+            .any(|node| { node.text() == Some("Opening…") }),
         "a fast local detail read must not flash a one-frame loading label"
     );
-    assert!(!ui.placed_nodes().iter().any(|node| {
-        node.paint
-            .text
-            .as_deref()
-            .is_some_and(|text| text.starts_with("Loading"))
-    }));
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|node| { node.text().is_some_and(|text| text.starts_with("Loading")) })
+    );
 
     ui.advance(std::time::Duration::from_millis(181)).unwrap();
     assert!(
-        ui.placed_nodes()
+        ui.nodes()
             .iter()
-            .any(|node| { node.paint.text.as_deref() == Some("Opening…") }),
+            .any(|node| { node.text() == Some("Opening…") }),
         "a genuinely slow detail read still needs feedback"
     );
 
-    let ticket = ui.view().0.detail_ticket.unwrap();
+    let ticket = ui.view().detail_ticket.unwrap();
     let detail = cached_detail(&second.id, &second.name);
     ui.update_view(|view| {
-        view.0.apply(plicowarden_sdk::Event {
+        view.apply(plicowarden_sdk::Event {
             ticket,
             result: Ok(plicowarden_sdk::Reply::Details(Box::new(detail))),
         })
     })
     .unwrap();
-    assert_eq!(ui.view().0.details.as_ref().unwrap().id, second.id);
+    assert_eq!(ui.view().details.as_ref().unwrap().id, second.id);
     assert!(
         ui.has_animation(),
         "the keyed replacement must request its short enter animation"
     );
     ui.advance(std::time::Duration::from_millis(200)).unwrap();
     assert!(
-        ui.placed_nodes()
+        ui.nodes()
             .iter()
-            .filter(|node| { node.paint.text.as_deref() == Some(second.name.as_str()) })
-            .all(|node| node.paint.opacity >= 0.999)
+            .filter(|node| { node.text() == Some(second.name.as_str()) })
+            .all(|node| node
+                .text_style()
+                .is_some_and(|style| style.opacity >= 0.999))
     );
     assert!(!ui.has_animation());
 }
@@ -1251,11 +1465,14 @@ fn downloaded_site_icon_is_declared_as_an_image_in_list_and_details() {
     ];
     app.items[0].icon = Some(plico::ImageAsset::from_bytes(png));
     app.selected = app.items[0].id.clone();
-    let ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    let ui = Tester::new(app, 1440, 1000).unwrap();
     assert!(
-        ui.placed_nodes()
+        ui.nodes()
             .iter()
-            .filter(|n| n.paint.image.is_some())
+            .filter(|n| n
+                .widget
+                .as_any()
+                .is::<plico_tree::widgets::ImageAssetWidget>())
             .count()
             >= 2
     );
@@ -1300,18 +1517,18 @@ fn account_picker_distinguishes_identical_emails_on_different_servers_and_shows_
                 biometric_unlock: false,
             });
     }
-    let mut ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, "Switch account");
     click(
         &mut ui,
         "Unlock account same@example.invalid on https://two.example.invalid",
     );
-    assert_eq!(ui.view().0.server, "https://two.example.invalid");
+    assert_eq!(ui.view().server, "https://two.example.invalid");
     assert!(
-        ui.view().0.router.show(plicowarden::model::Page::Login) && ui.view().0.login_password_step
+        ui.view().router.show(plicowarden::model::Page::Login) && ui.view().login_password_step
     );
-    assert!(ui.view().0.password.is_empty());
-    assert!(ui.view().0.has_cached_account());
+    assert!(ui.view().password.is_empty());
+    assert!(ui.view().has_cached_account());
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
     assert!(
         ui.snapshot()
@@ -1333,12 +1550,8 @@ fn locked_and_login_screens_show_distinct_headings_at_both_widths() {
                 ..Default::default()
             }
             .app();
-            let ui = Tester::new(NativeApp(app), width, 850).unwrap();
-            let visible = |label: &str| {
-                ui.placed_nodes()
-                    .iter()
-                    .any(|node| node.paint.text.as_deref() == Some(label))
-            };
+            let ui = Tester::new(app, width, 850).unwrap();
+            let visible = |label: &str| ui.nodes().iter().any(|node| node.text() == Some(label));
             assert!(visible(heading));
             assert!(!visible(absent));
             if screen == "locked" {
@@ -1355,7 +1568,7 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
         let mut app = Warden::default();
         app.query = "no-such-item".into();
         app.filter = "Favorites".into();
-        let mut ui = Tester::new(NativeApp(app), width, height).unwrap();
+        let mut ui = Tester::new(app, width, height).unwrap();
 
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
@@ -1390,9 +1603,9 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
             show_all[0].bounds
         );
         assert!(
-            ui.placed_nodes()
+            ui.nodes()
                 .iter()
-                .any(|n| n.paint.text.as_deref() == Some("No matching items")),
+                .any(|n| n.text() == Some("No matching items")),
             "{width}: empty search must show guidance even in single-pane layout"
         );
 
@@ -1403,31 +1616,29 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
             occurrence: Some(1),
         })
         .unwrap();
-        assert!(ui.view().0.query.is_empty());
-        assert_eq!(ui.view().0.visible().len(), 4);
+        assert!(ui.view().query.is_empty());
+        assert_eq!(ui.view().visible().len(), 4);
     }
 
     // Show all items widens an empty filtered search back to All Items.
     let mut app = Warden::default();
     app.filter = "Favorites".into();
     app.query = "figma".into();
-    let mut ui = Tester::new(NativeApp(app), 820, 640).unwrap();
-    assert!(ui.view().0.visible().is_empty());
+    let mut ui = Tester::new(app, 820, 640).unwrap();
+    assert!(ui.view().visible().is_empty());
     click(&mut ui, "Show all items");
-    assert_eq!(ui.view().0.filter, "All Items");
-    assert_eq!(ui.view().0.visible().len(), 1);
-    assert_eq!(ui.view().0.selected, "figma");
+    assert_eq!(ui.view().filter, "All Items");
+    assert_eq!(ui.view().visible().len(), 1);
+    assert_eq!(ui.view().selected, "figma");
 }
 
 #[test]
 fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "One-time Codes");
-    assert!(ui.view().0.router.show(plicowarden::model::Page::Totp));
-    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(expected))
+    assert!(ui.view().router.show(plicowarden::model::Page::Totp));
+    let has_text = |ui: &Tester<Warden>, expected: &str| {
+        ui.nodes().iter().any(|node| node.text() == Some(expected))
     };
     assert!(has_text(&ui, "One-time Codes"));
     assert!(has_text(&ui, "GitHub"));
@@ -1471,33 +1682,31 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
 
     // Clicking Open returns to the vault detail for that item.
     click(&mut ui, "Open GitHub");
-    assert!(ui.view().0.router.show(plicowarden::model::Page::Vault));
-    assert_eq!(ui.view().0.selected, "github");
+    assert!(ui.view().router.show(plicowarden::model::Page::Vault));
+    assert_eq!(ui.view().selected, "github");
 }
 
 #[test]
 fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
-    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(expected))
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let has_text = |ui: &Tester<Warden>, expected: &str| {
+        ui.nodes().iter().any(|node| node.text() == Some(expected))
     };
-    assert!(!ui.view().0.show_item_id);
+    assert!(!ui.view().show_item_id);
     assert!(!has_text(&ui, "github"));
 
     click(&mut ui, "Show item ID");
-    assert!(ui.view().0.show_item_id);
+    assert!(ui.view().show_item_id);
     assert!(has_text(&ui, "github"));
 
     click(&mut ui, "Copy item ID");
     assert!(matches!(
-        ui.view().0.commands.last(),
+        ui.view().commands.last(),
         Some(plicowarden::model::HostCommand::CopyError(value)) if value == "github"
     ));
 
     click(&mut ui, "Hide item ID");
-    assert!(!ui.view().0.show_item_id);
+    assert!(!ui.view().show_item_id);
     assert!(!has_text(&ui, "github"));
 }
 
@@ -1509,7 +1718,7 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
             ..Default::default()
         }
         .app();
-        let ui = Tester::new(NativeApp(app), 1440, 1000).unwrap();
+        let ui = Tester::new(app, 1440, 1000).unwrap();
         let diagnostics = ui.shader_diagnostics().collect::<Vec<_>>();
         assert!(
             diagnostics.is_empty(),
@@ -1518,12 +1727,11 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
     }
 
     // Clicking Copy on the Generator activates ephemeral check-mark feedback.
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     click(&mut ui, "Copy generated password");
     assert!(
         ui.view()
-            .0
             .copied_feedback
             .as_ref()
             .is_some_and(|(key, _)| key == "generator")
@@ -1531,13 +1739,96 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
 }
 
 #[test]
-fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_grid() {
-    let mut ui = Tester::new(NativeApp(Warden::default()), 1440, 1000).unwrap();
-    let has_text = |ui: &Tester<NativeApp<Warden>>, expected: &str| {
-        ui.placed_nodes()
-            .iter()
-            .any(|node| node.paint.text.as_deref() == Some(expected))
+fn reversing_a_page_transition_keeps_both_panes_at_the_current_sample() {
+    use std::time::Duration;
+
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let placement = |ui: &Tester<Warden>, label| {
+        ui.nodes()
+            .into_iter()
+            .find(|node| node.text() == Some(label))
+            .map(|node| (node.id, node.rect))
     };
+    let fading_layers = |ui: &Tester<Warden>| {
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                plico_renderer::PaintCommand::PushLayer {
+                    alpha,
+                    clip: None,
+                    filter: None,
+                    ..
+                } if (0. ..1.).contains(alpha) && *alpha > 0. => Some(*alpha),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let vault_at_rest = placement(&ui, "Username").unwrap();
+    click(&mut ui, "Generator");
+    ui.advance(Duration::from_millis(60)).unwrap();
+    let vault_mid = placement(&ui, "Username").unwrap();
+    let generator_mid = placement(&ui, "Generated password").unwrap();
+    assert_eq!(vault_mid, vault_at_rest);
+    let fading_before = fading_layers(&ui);
+    assert!(fading_before.len() >= 2);
+
+    click(&mut ui, "All Items");
+    assert_eq!(placement(&ui, "Username"), Some(vault_mid));
+    assert_eq!(placement(&ui, "Generated password"), Some(generator_mid));
+    assert_eq!(fading_layers(&ui), fading_before);
+
+    ui.advance(Duration::from_millis(220)).unwrap();
+    assert_eq!(placement(&ui, "Username"), Some(vault_at_rest));
+    assert!(placement(&ui, "Generated password").is_none());
+}
+
+#[test]
+fn a_resize_skips_only_new_page_crossfades() {
+    use std::time::Duration;
+
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let has_text = |ui: &Tester<Warden>, label| {
+        ui.nodes()
+            .into_iter()
+            .any(|node| node.text() == Some(label))
+    };
+    let vault_field = ui
+        .nodes()
+        .into_iter()
+        .find(|node| node.text() == Some("Username"))
+        .unwrap()
+        .id;
+
+    ui.update_view_at_size((1452, 1008), Warden::open_generator)
+        .unwrap();
+    assert!(has_text(&ui, "Generated password"));
+    assert!(!ui.nodes().into_iter().any(|node| node.id == vault_field));
+
+    click(&mut ui, "All Items");
+    ui.advance(Duration::from_millis(60)).unwrap();
+    assert!(has_text(&ui, "Username"));
+    assert!(has_text(&ui, "Generated password"));
+
+    ui.update_view_at_size((1464, 1016), |_| {}).unwrap();
+    assert!(has_text(&ui, "Generated password"));
+    ui.advance(Duration::from_millis(220)).unwrap();
+    assert!(has_text(&ui, "Username"));
+    assert!(!has_text(&ui, "Generated password"));
+}
+
+#[test]
+fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_grid() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let text_node = |ui: &Tester<Warden>, label: &str| {
+        ui.nodes()
+            .iter()
+            .find(|node| node.text() == Some(label))
+            .map(|node| (node.id, node.rect[0]))
+    };
+    let has_text = |ui: &Tester<Warden>, label| text_node(ui, label).is_some();
+    let (vault_id, vault_x) = text_node(&ui, "Username").expect("vault detail is mounted");
 
     // Switch Vault -> One-time Codes: mid-transition retains both outgoing and incoming panes.
     click(&mut ui, "One-time Codes");
@@ -1546,9 +1837,12 @@ fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_
         has_text(&ui, "One-time Codes"),
         "incoming page must be mounted mid-transition"
     );
+    let (outgoing_id, outgoing_x) =
+        text_node(&ui, "Username").expect("outgoing detail must remain mounted");
+    assert_eq!(outgoing_id, vault_id, "outgoing detail was remounted");
     assert!(
-        has_text(&ui, "Username"),
-        "outgoing detail pane must stay mounted to prevent blank flash"
+        (outgoing_x - vault_x).abs() < 0.5,
+        "closing list moved outgoing detail"
     );
 
     // After transition settles, outgoing pane and collapsed list unmount cleanly.
@@ -1559,10 +1853,10 @@ fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_
     // Switch One-time Codes -> Generator: cross-fade retains both without key collision.
     click(&mut ui, "Generator");
     ui.advance(std::time::Duration::from_millis(60)).unwrap();
-    assert!(has_text(&ui, "Generated password"));
+    let incoming = text_node(&ui, "Generated password").expect("generator is mounted");
     assert!(has_text(&ui, "5 codes"));
     ui.advance(std::time::Duration::from_millis(220)).unwrap();
-    assert!(has_text(&ui, "Generated password"));
+    assert_eq!(text_node(&ui, "Generated password"), Some(incoming));
     assert!(!has_text(&ui, "5 codes"));
 
     // Toggling the sidebar on One-time Codes animates smoothly without remount errors.
@@ -1573,4 +1867,51 @@ fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_
     assert!(has_text(&ui, "GitHub"));
     ui.advance(std::time::Duration::from_millis(220)).unwrap();
     assert!(has_text(&ui, "GitHub"));
+}
+
+#[test]
+fn settings_appearance_zoom_controls_update_and_save_ui_scale() {
+    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    click(&mut ui, "Settings");
+    click(&mut ui, "125%");
+    assert!((ui.view().zoom.factor() - 1.25).abs() < 0.001);
+    assert!((ui.view().appearance.ui_scale - 1.25).abs() < 0.001);
+    click(&mut ui, "Zoom out");
+    assert!((ui.view().zoom.factor() - 1.20).abs() < 0.001);
+    click(&mut ui, "Zoom in");
+    assert!((ui.view().zoom.factor() - 1.25).abs() < 0.001);
+    click(&mut ui, "Save appearance");
+    assert!(matches!(
+        ui.view().commands.last(),
+        Some(plicowarden::model::HostCommand::SaveAppearance(value))
+            if (value.ui_scale - 1.25).abs() < 0.001
+    ));
+    click(&mut ui, "Reset appearance");
+    assert!((ui.view().zoom.factor() - 1.0).abs() < 0.001);
+    assert!((ui.view().appearance.ui_scale - 1.0).abs() < 0.001);
+}
+
+#[test]
+fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
+    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    let has_text = |ui: &Tester<Warden>, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|node| node.label.as_deref() == Some(label))
+    };
+    click(&mut ui, "Settings");
+    click(&mut ui, "Statistics");
+    assert_eq!(ui.view().settings_tab, "stats");
+    assert!(has_text(&ui, "Active items"));
+    assert!(has_text(&ui, "Item breakdown"));
+    assert!(has_text(&ui, "Security & organization"));
+    assert!(has_text(&ui, "12"));
+
+    click(&mut ui, "About");
+    assert_eq!(ui.view().settings_tab, "about");
+    assert!(has_text(&ui, "Build & runtime"));
+    assert!(has_text(&ui, "GPL-3.0-only"));
+    assert!(has_text(&ui, "Plico (Apache-2.0)"));
+    assert!(has_text(&ui, &format!("v{}", env!("CARGO_PKG_VERSION"))));
 }

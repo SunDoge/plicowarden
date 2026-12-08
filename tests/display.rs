@@ -1,15 +1,17 @@
-use plico_desktop::NativeApp;
+#[path = "support/retained.rs"]
+mod retained;
+use plico_desktop::ZoomSource;
 use plico_renderer::{
     FrameSource, Modifiers, Point, PointerButton, PointerEvent, PointerPhase, TextContext, UiEvent,
 };
-use plico_runtime::{Source, ZoomSource};
+use plico_tree::TreeSource as Source;
 use plicowarden::{Warden, appearance::Appearance, display};
 
 fn source(factor: f64) -> ZoomSource {
     let app = Warden::default();
     app.zoom.set(factor);
     let zoom = app.zoom.clone();
-    let mut source = ZoomSource::with_controller(Box::new(Source::new(NativeApp(app))), zoom);
+    let mut source = ZoomSource::with_controller(Box::new(Source::new(app)), zoom);
     source.set_semantics_enabled(true);
     source
 }
@@ -150,38 +152,46 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         app.custom_titlebar = true;
         app.sidebar = sidebar;
         app.zoom.set(factor);
-        let zoom = app.zoom.clone();
-        let mut source = ZoomSource::with_controller(Box::new(Source::new(NativeApp(app))), zoom);
+        let mut source = Source::new(app);
         source.set_semantics_enabled(true);
         source
-            .render_frame(
+            .render_logical_frame(
                 &mut plico_renderer::Scene::new(),
                 &mut TextContext::new(),
-                (width, height),
-                2.,
+                (width as f32 / factor as f32, height as f32 / factor as f32),
+                factor * 2.,
             )
             .unwrap();
+        let mounted = retained::mounted_nodes(&source.tree);
         for node in &source.semantic_snapshot().unwrap().nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
+                let Some(rect) = mounted
+                    .iter()
+                    .find(|widget| widget.id.raw() == node.id)
+                    .and_then(|widget| source.tree.visible_rect_of(widget.id))
+                else {
+                    continue;
+                };
+                let [x0, y0, x1, y1] =
+                    [rect.x0, rect.y0, rect.x1, rect.y1].map(|edge| edge * factor);
                 if matches!(
                     node.label.as_deref(),
                     Some("Close window" | "Minimize window" | "Maximize or restore window")
                 ) {
                     assert!(
-                        (node.bounds[2] - node.bounds[0] - 20.).abs() <= 1.5,
-                        "{:?} at {factor}: {:?}",
-                        node.label,
-                        node.bounds
+                        (x1 - x0 - 20.).abs() <= 1.5,
+                        "{:?} at {factor}: {rect:?}",
+                        node.label
                     );
-                    assert!((node.bounds[3] - node.bounds[1] - 24.).abs() < 1.);
+                    assert!((y1 - y0 - 24.).abs() < 1.);
                     continue;
                 }
-                let [x0, y0, x1, y1] = node.bounds;
                 assert!(
                     !(x0 < 76. && x1 > 0. && y0 < 40. && y1 > 0.),
-                    "window controls overlap {:?} at {factor}",
-                    node.label
+                    "window controls overlap {:?} at {factor}: {:?}",
+                    node.label,
+                    node.bounds
                 );
             }
         }
@@ -216,21 +226,21 @@ fn title_toolbar_uses_compact_controls_without_shrinking_content_actions() {
 
 #[test]
 fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearance() {
-    let mut source =
-        Source::with_clock(NativeApp(Warden::default()), plico::VirtualClock::default());
+    let mut source = Source::with_clock(Warden::default(), plico::VirtualClock::default());
     let mut text = TextContext::new();
     let mut scene = plico_renderer::Scene::new();
     source
         .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
         .unwrap();
-    let subtitle = |source: &Source<NativeApp<Warden>>| {
-        source
-            .placed_nodes()
+    let subtitle = |source: &Source<Warden>| {
+        let nodes = retained::mounted_nodes(&source.tree);
+        let style = nodes
             .iter()
-            .find(|node| node.paint.text.as_deref() == Some("Demo vault"))
+            .find(|node| node.text() == Some("Demo vault"))
             .unwrap()
-            .paint
-            .text_color
+            .text_style()
+            .unwrap();
+        source.tree.theme().resolve_rgba(style.color)
     };
     let before = subtitle(&source);
     assert!(
@@ -294,7 +304,7 @@ fn official_client_surfaces_ignore_removed_legacy_preferences_and_render() {
         .app();
         app.appearance = serde_json::from_str(r#"{"liquidGlass":true,"animateReflections":true,"frost":0.1,"tint":0.2,"uiScale":1.25}"#).unwrap();
         assert_eq!(app.appearance.ui_scale, 1.25);
-        let mut source = Source::with_clock(NativeApp(app), plico::VirtualClock::default());
+        let mut source = Source::with_clock(app, plico::VirtualClock::default());
         let mut text = TextContext::new();
         let mut scene = plico_renderer::Scene::new();
         source

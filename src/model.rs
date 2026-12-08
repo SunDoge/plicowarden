@@ -1,5 +1,5 @@
 use crate::{appearance::Appearance, generator};
-use plico::{ModalState, TextBuffer};
+use plico::TextBuffer;
 use plicowarden_sdk::{Reply, Request, service::*};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use zeroize::{Zeroize, Zeroizing};
@@ -366,11 +366,11 @@ pub struct Warden {
     pub sort_by_type: bool,
     pub transfer: crate::transfer::TransferForm,
     pub transfer_dialog: bool,
-    pub transfer_modal: ModalState,
+    pub transfer_modal_open: bool,
     pub bulk_mode: bool,
     pub bulk_selected: std::collections::BTreeSet<String>,
     pub bulk_confirm: Option<String>,
-    pub bulk_modal: ModalState,
+    pub bulk_modal_open: bool,
     pub sidebar: bool,
     pub custom_titlebar: bool,
     pub titlebar_pressed: bool,
@@ -379,8 +379,7 @@ pub struct Warden {
     /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
     pub copied_feedback: Option<(String, std::time::Duration)>,
     pub settings_open: bool,
-    pub settings_modal: plico::ModalState,
-    pub biometric_modal: ModalState,
+    pub biometric_modal_open: bool,
     pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
     pub settings_tab: String,
     pub security: crate::security::SecuritySettings,
@@ -388,7 +387,7 @@ pub struct Warden {
     pub security_saving: bool,
     pub router: plico::Router<Page>,
     pub appearance: Appearance,
-    pub zoom: plico_runtime::ZoomController,
+    pub zoom: plico_desktop::ZoomController,
     pub notice: String,
     pub error: String,
     pub authenticated: bool,
@@ -398,7 +397,7 @@ pub struct Warden {
     pub last_sync_at: Option<i64>,
     pub deferred_snapshot: Option<Box<VaultSnapshot>>,
     pub saved_accounts: Vec<plicowarden_sdk::cache::SavedAccount>,
-    pub accounts_modal: ModalState,
+    pub accounts_modal_open: bool,
     pub account_email: String,
     pub folders: Vec<VaultFolder>,
     pub details: Option<ItemDetails>,
@@ -428,16 +427,16 @@ pub struct Warden {
     pub totp_query: String,
     pub frame_time: plico::FrameTime,
     pub editor: Option<Editor>,
-    pub move_modal: ModalState,
+    pub move_modal_open: bool,
     pub move_ids: Vec<String>,
     pub move_folder: String,
-    pub folders_modal: ModalState,
-    pub confirm_modal: ModalState,
+    pub folders_modal_open: bool,
+    pub confirm_modal_open: bool,
     pub confirm_action: Option<(String, String)>,
     pub(crate) attachment_delete: Option<(String, String, String)>,
     pub folder_name: String,
     pub folder_names: BTreeMap<String, String>,
-    pub popups: BTreeMap<String, plico::PopoverState>,
+
     pub lock_screen: bool,
     pub login_password_step: bool,
     pub(crate) device_login_phrase: Option<String>,
@@ -474,7 +473,7 @@ pub struct Warden {
     pub sidebar_items_open: bool,
     pub sidebar_folders_open: bool,
     pub sidebar_utilities_open: bool,
-    pub palette_modal: plico::ModalState,
+    pub palette_modal_open: bool,
     pub palette_query: String,
     pub palette_index: usize,
     pub notifications: VecDeque<AppNotification>,
@@ -505,9 +504,9 @@ pub struct Warden {
     pub ssh_view: usize,
     pub ssh_history: Vec<plicowarden_sdk::ssh_agent::AccessRecord>,
     pub ssh_history_filter: SshHistoryFilter,
-    pub ssh_modal: ModalState,
+    pub ssh_modal_open: bool,
     pub auth_requests: VecDeque<plicowarden_sdk::service::AuthRequest>,
-    pub auth_request_modal: ModalState,
+    pub auth_request_modal_open: bool,
     ticket: u64,
     pub(crate) save_in_flight: bool,
 }
@@ -525,11 +524,11 @@ impl Default for Warden {
             sort_by_type: false,
             transfer: Default::default(),
             transfer_dialog: false,
-            transfer_modal: ModalState::default(),
+            transfer_modal_open: false,
             bulk_mode: false,
             bulk_selected: Default::default(),
             bulk_confirm: None,
-            bulk_modal: ModalState::default(),
+            bulk_modal_open: false,
             sidebar: true,
             custom_titlebar: Appearance::default().custom_titlebar,
             titlebar_pressed: false,
@@ -537,8 +536,7 @@ impl Default for Warden {
             show_item_id: false,
             copied_feedback: None,
             settings_open: false,
-            settings_modal: plico::ModalState::default(),
-            biometric_modal: ModalState::default(),
+            biometric_modal_open: false,
             item_confirmation: Default::default(),
             settings_tab: "appearance".into(),
             security: Default::default(),
@@ -556,7 +554,7 @@ impl Default for Warden {
             last_sync_at: None,
             deferred_snapshot: None,
             saved_accounts: Vec::new(),
-            accounts_modal: ModalState::default(),
+            accounts_modal_open: false,
             account_email: String::new(),
             folders: Vec::new(),
             details: None,
@@ -573,16 +571,16 @@ impl Default for Warden {
             totp_query: String::new(),
             frame_time: Default::default(),
             editor: None,
-            move_modal: ModalState::default(),
+            move_modal_open: false,
             move_ids: Vec::new(),
             move_folder: String::new(),
-            folders_modal: ModalState::default(),
-            confirm_modal: ModalState::default(),
+            folders_modal_open: false,
+            confirm_modal_open: false,
             confirm_action: None,
             attachment_delete: None,
             folder_name: String::new(),
             folder_names: BTreeMap::new(),
-            popups: BTreeMap::new(),
+
             lock_screen: false,
             login_password_step: false,
             device_login_phrase: None,
@@ -612,7 +610,7 @@ impl Default for Warden {
             sidebar_items_open: true,
             sidebar_folders_open: true,
             sidebar_utilities_open: true,
-            palette_modal: plico::ModalState::default(),
+            palette_modal_open: false,
             palette_query: String::new(),
             palette_index: 0,
             notifications: VecDeque::new(),
@@ -641,9 +639,9 @@ impl Default for Warden {
             ssh_view: SSH_PERMISSIONS,
             ssh_history: Vec::new(),
             ssh_history_filter: SshHistoryFilter::All,
-            ssh_modal: ModalState::default(),
+            ssh_modal_open: false,
             auth_requests: VecDeque::new(),
-            auth_request_modal: ModalState::default(),
+            auth_request_modal_open: false,
             ticket: 0,
             save_in_flight: false,
         }
@@ -684,6 +682,7 @@ pub fn folder_path(name: &str) -> String {
 impl Warden {
     pub fn visible(&self) -> Vec<Item> {
         let query = self.query.to_lowercase();
+        let query_terms: Vec<_> = query.split_whitespace().collect();
         let mut result: Vec<_> = self
             .items
             .iter()
@@ -721,10 +720,11 @@ impl Warden {
                         "Passkeys" => i.has_passkey,
                         _ => true,
                     }
-                    && if self.authenticated
+                    && if query.is_empty() {
+                        true
+                    } else if self.authenticated
                         && self.search_submitted == self.query
                         && self.search_ticket.is_none()
-                        && !query.is_empty()
                     {
                         self.search_matches.as_ref().map_or_else(
                             || {
@@ -734,27 +734,24 @@ impl Warden {
                             },
                             |ids| ids.contains(&i.id),
                         )
-                    } else if self.authenticated
-                        && self.search_ticket.is_some()
-                        && !query.is_empty()
-                    {
+                    } else if self.authenticated && self.search_ticket.is_some() {
                         self.search_matches
                             .as_ref()
                             .is_none_or(|ids| ids.contains(&i.id))
                     } else {
                         let target = format!("{} {} {}", i.name, i.user, i.site).to_lowercase();
-                        query.split_whitespace().all(|part| target.contains(part))
+                        query_terms.iter().all(|part| target.contains(part))
                     }
             })
             .cloned()
             .collect();
-        result.sort_by(|a, b| {
+        result.sort_by_cached_key(|item| {
             let rank = if self.sort_by_type {
-                kind_rank(&a.kind).cmp(&kind_rank(&b.kind))
+                kind_rank(&item.kind)
             } else {
-                std::cmp::Ordering::Equal
+                0
             };
-            rank.then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            (rank, item.name.to_lowercase())
         });
         if !self.ascending {
             result.reverse();
@@ -793,14 +790,10 @@ impl Warden {
         };
         self.error.clear();
         self.move_ids = ids;
-        self.move_modal.open();
+        self.move_modal_open = true;
     }
     pub fn move_items(&mut self) {
-        if !self.authenticated
-            || self.busy
-            || !self.move_modal.is_open()
-            || self.move_ids.is_empty()
-        {
+        if !self.authenticated || self.busy || !self.move_modal_open || self.move_ids.is_empty() {
             return;
         }
         if !self.move_folder.is_empty()
@@ -814,7 +807,7 @@ impl Warden {
         }
         let ids = std::mem::take(&mut self.move_ids);
         let folder_id = (!self.move_folder.is_empty()).then(|| self.move_folder.clone());
-        self.move_modal.close();
+        self.move_modal_open = false;
         self.request(Request::MoveToFolder { ids, folder_id });
     }
     pub fn apply_bulk_action(&mut self, action: &str) {
@@ -1077,16 +1070,16 @@ impl Warden {
         self.commands.clear();
         self.show_item_id = false;
         self.copied_feedback = None;
-        self.move_modal.close();
+        self.move_modal_open = false;
         self.move_ids.clear();
         self.move_folder.clear();
-        self.transfer_modal.close();
+        self.transfer_modal_open = false;
         self.transfer.clear_secrets();
         self.transfer_dialog = false;
         self.bulk_selected.clear();
         self.bulk_mode = false;
         self.bulk_confirm = None;
-        self.bulk_modal.close();
+        self.bulk_modal_open = false;
         self.commands.push(HostCommand::Disconnect);
         self.pending = None;
         self.device_login_phrase = None;
@@ -1105,15 +1098,15 @@ impl Warden {
         self.offline = false;
         self.last_sync_at = None;
         self.deferred_snapshot = None;
-        self.accounts_modal.close();
+        self.accounts_modal_open = false;
         self.ssh_socket = None;
         self.ssh_approvals.clear();
         self.auth_requests.clear();
         self.notifications
             .retain(|notification| notification.kind != NotificationKind::LoginRequest);
         self.ssh_history.clear();
-        self.ssh_modal.close();
-        self.auth_request_modal.close();
+        self.ssh_modal_open = false;
+        self.auth_request_modal_open = false;
         self.items.clear();
         self.folders.clear();
         self.detail_cache.clear();
@@ -1150,11 +1143,10 @@ impl Warden {
         self.previous_passwords.clear();
         self.open_login();
         self.settings_open = false;
-        self.settings_modal.close();
-        self.biometric_modal.close();
+        self.biometric_modal_open = false;
         self.item_confirmation = Default::default();
-        self.folders_modal.close();
-        self.confirm_modal.close();
+        self.folders_modal_open = false;
+        self.confirm_modal_open = false;
         self.confirm_action = None;
         self.attachment_delete = None;
         self.error.clear();
@@ -1736,7 +1728,7 @@ impl Warden {
                         }
                     }
                     if !self.auth_requests.is_empty() {
-                        self.auth_request_modal.open();
+                        self.auth_request_modal_open = true;
                     }
                     return;
                 }
@@ -1773,7 +1765,7 @@ impl Warden {
                         && !self.ssh_approvals.iter().any(|a| a.id == approval.id)
                     {
                         self.ssh_approvals.push_back(approval.clone());
-                        self.ssh_modal.open();
+                        self.ssh_modal_open = true;
                         self.push_notification(
                             NotificationKind::LoginRequest,
                             "Device signing request",
@@ -1798,7 +1790,7 @@ impl Warden {
                 Ok(Reply::SshStatus(None)) => {
                     self.ssh_socket = None;
                     self.ssh_approvals.clear();
-                    self.ssh_modal.close();
+                    self.ssh_modal_open = false;
                     return;
                 }
                 _ => {}
@@ -1834,7 +1826,7 @@ impl Warden {
         self.busy = false;
         self.awaiting_biometric = false;
         if !matches!(&event.result, Ok(Reply::RepromptRequired { .. })) {
-            self.item_confirmation.dialog.close();
+            self.item_confirmation.dialog = false;
         }
         let login_stage = self.login_stage.take();
         match event.result {
@@ -1913,7 +1905,7 @@ impl Warden {
                     self.ssh_socket = if self.authenticated { socket } else { None };
                     if self.ssh_socket.is_none() {
                         self.ssh_approvals.clear();
-                        self.ssh_modal.close();
+                        self.ssh_modal_open = false;
                     }
                 }
                 Reply::SshClosed(id) => self.close_ssh_approval(id),
@@ -1923,11 +1915,7 @@ impl Warden {
                 Reply::AuthRequests(_) => {}
                 Reply::AuthRequestAnswered { id, approved } => {
                     self.auth_requests.retain(|request| request.id != id);
-                    if self.auth_requests.is_empty() {
-                        self.auth_request_modal.close();
-                    } else {
-                        self.auth_request_modal.open();
-                    }
+                    self.auth_request_modal_open = !self.auth_requests.is_empty();
                     self.notice = if approved {
                         "Sign-in approved.".into()
                     } else {
@@ -1989,7 +1977,7 @@ impl Warden {
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
                 Reply::BiometricConfigured(enabled) => {
                     if enabled {
-                        self.biometric_modal.close();
+                        self.biometric_modal_open = false;
                     }
                     self.notice = if enabled {
                         format!(
@@ -2056,7 +2044,7 @@ impl Warden {
         self.notifications
             .retain(|notification| notification.approval_id != Some(id));
         if self.ssh_approvals.is_empty() {
-            self.ssh_modal.close();
+            self.ssh_modal_open = false;
         }
     }
 

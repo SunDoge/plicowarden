@@ -1,6 +1,8 @@
-use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Tester};
+#[path = "support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand, transfer::TransferIntent};
+use retained::Tester;
 use zeroize::Zeroizing;
 #[test]
 fn export_requires_matching_passwords_and_drops_ui_secrets_before_file_selection() {
@@ -60,11 +62,7 @@ fn transfer_passwords_do_not_enter_declaration_snapshots() {
     app.transfer
         .export_password
         .set(Zeroizing::new("synthetic-export-secret".into()));
-    let mut ui = Tester::new(NativeApp(app), 1000, 720).unwrap();
+    let mut ui = Tester::new(app, 1000, 720).unwrap();
     ui.execute(Command::Snapshot).unwrap();
-    assert!(
-        !serde_json::to_string(&ui.declarations())
-            .unwrap()
-            .contains("synthetic-export-secret")
-    );
+    assert!(!ui.text_evidence().contains("synthetic-export-secret"));
 }

@@ -12,12 +12,11 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19" }
-plico-dev = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19" }
-plico-runtime = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "aa7eda2422729e3160b64d9787a9f07584c03b19" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
@@ -98,11 +97,11 @@ signing-identity = "-"
 [dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 plico.workspace = true
-plico-dev.workspace = true
-plico-runtime.workspace = true
+plico-tree.workspace = true
 plico-desktop.workspace = true
 plico-renderer.workspace = true
 plicowarden-sdk.workspace = true
+peniko = "0.6.1"
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true

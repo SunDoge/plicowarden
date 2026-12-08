@@ -63,8 +63,7 @@ fn main() -> Result<(), Error> {
             scenario.viewport.width = options.width;
             scenario.viewport.height = options.height;
         }
-        scenario
-            .render(|config| plico_desktop::NativeApp(config.app()))
+        plicowarden::preview::render(scenario, &mut plico_desktop::CaptureSession::default())
             .context(PreviewSnafu)?
             .write_png(output)
             .context(CaptureSnafu)?;
@@ -90,8 +89,8 @@ fn main() -> Result<(), Error> {
     }
     plico_desktop::run_windows(
         vec![(
-            Box::new(plico_runtime::ZoomSource::with_controller(
-                Box::new(plico_runtime::Source::new(host)),
+            Box::new(plico_desktop::ZoomSource::with_controller(
+                Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
                 zoom,
             )),
             window_options,

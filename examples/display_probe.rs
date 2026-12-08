@@ -1,6 +1,6 @@
 //! Synthetic density/Retina probe; never starts an account or preferences worker.
-use plico_desktop::{CaptureOptions, NativeApp};
-use plico_runtime::{Source, ZoomSource};
+use plico_desktop::{CaptureOptions, ZoomSource};
+use plico_tree::TreeSource as Source;
 use plicowarden::Warden;
 use snafu::{ResultExt, Snafu};
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ fn main() -> Result<(), Error> {
         app.busy = busy;
         app.zoom.set(factor);
         let zoom = app.zoom.clone();
-        let source = Source::with_clock(NativeApp(app), plico::VirtualClock::default());
+        let source = Source::with_clock(app, plico::VirtualClock::default());
         let mut source = ZoomSource::with_controller(Box::new(source), zoom);
         plico_desktop::capture(
             &mut source,

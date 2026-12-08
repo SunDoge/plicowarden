@@ -1,6 +1,6 @@
 //! Typed TS-generated plans; only synthetic app state and service events.
 use plico_desktop::{
-    CaptureSession, NativeApp,
+    CaptureSession,
     recipe::{RecipeError, RecipeMode, RecipePlan},
 };
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
@@ -34,19 +34,18 @@ enum FixtureEvent {
     TwoFactorRequired,
     Locked,
 }
-fn inject(view: &mut NativeApp<Warden>, value: &serde_json::Value) -> Result<(), String> {
+fn inject(view: &mut Warden, value: &serde_json::Value) -> Result<(), String> {
     let event: FixtureEvent =
         serde_json::from_value(value.clone()).map_err(|error| error.to_string())?;
     match event {
         FixtureEvent::AccountError { message } => {
             let index = view
-                .0
                 .commands
                 .iter()
-                .position(|command| matches!(command, HostCommand::Account { ticket, .. } if Some(*ticket) == view.0.pending))
+                .position(|command| matches!(command, HostCommand::Account { ticket, .. } if Some(*ticket) == view.pending))
                 .ok_or("account_error requires a pending account request")?;
-            if let HostCommand::Account { ticket, .. } = view.0.commands.remove(index) {
-                view.0.apply(plicowarden_sdk::Event {
+            if let HostCommand::Account { ticket, .. } = view.commands.remove(index) {
+                view.apply(plicowarden_sdk::Event {
                     ticket,
                     result: Err(message),
                 });
@@ -57,11 +56,11 @@ fn inject(view: &mut NativeApp<Warden>, value: &serde_json::Value) -> Result<(),
                 Reply, Request,
                 service::{LoginOutcome, TwoFactorOption, TwoFactorProviderId},
             };
-            let index = view.0.commands.iter().position(|command| matches!(command,
-                HostCommand::Account { ticket, request } if Some(*ticket) == view.0.pending && matches!(request.as_ref(), Request::Login { .. })))
+            let index = view.commands.iter().position(|command| matches!(command,
+                HostCommand::Account { ticket, request } if Some(*ticket) == view.pending && matches!(request.as_ref(), Request::Login { .. })))
                 .ok_or("two_factor_required requires a pending login request")?;
-            if let HostCommand::Account { ticket, .. } = view.0.commands.remove(index) {
-                view.0.apply(plicowarden_sdk::Event {
+            if let HostCommand::Account { ticket, .. } = view.commands.remove(index) {
+                view.apply(plicowarden_sdk::Event {
                     ticket,
                     result: Ok(Reply::Login(LoginOutcome::TwoFactorRequired {
                         providers: vec![
@@ -88,7 +87,7 @@ fn inject(view: &mut NativeApp<Warden>, value: &serde_json::Value) -> Result<(),
                 });
             }
         }
-        FixtureEvent::Locked => view.0.apply(plicowarden_sdk::Event {
+        FixtureEvent::Locked => view.apply(plicowarden_sdk::Event {
             ticket: 0,
             result: Ok(plicowarden_sdk::Reply::Locked),
         }),
@@ -111,7 +110,7 @@ fn main() -> Result<(), Error> {
                 RecipeMode::Visual
             },
             &options.output,
-            |config| NativeApp(config.app()),
+            |config| config.app(),
             inject,
         )
         .context(RecipeSnafu)?;

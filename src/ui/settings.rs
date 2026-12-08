@@ -1,6 +1,9 @@
 use super::*;
-use crate::model::{HostCommand, Warden};
-use plico::prelude::*;
+use crate::{
+    icons,
+    model::{HostCommand, Warden},
+};
+use plico_tree::prelude::*;
 use plicowarden_sdk::{
     Request,
     ssh_agent::{AccessRecord, Outcome},
@@ -9,9 +12,8 @@ use plicowarden_sdk::{
 /// One SSH history record: who asked and which key on the left, a quiet
 /// outlined outcome badge on the right, and the relative time below it.
 #[component]
-#[rustfmt::skip]
-fn ssh_history_row(ui: &mut UiContext, record: &AccessRecord, now: i64) {
-    let (icon, label, color) = match record.outcome {
+fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
+    let (icon_name, label, color) = match record.outcome {
         Outcome::Allowed => ("check", "Allowed", MUTED),
         Outcome::Denied => ("close", "Denied", Color::Danger),
         Outcome::TimedOut => ("clock", "Timed out", MUTED),
@@ -22,36 +24,85 @@ fn ssh_history_row(ui: &mut UiContext, record: &AccessRecord, now: i64) {
         Some(pid) => format!("PID {pid}"),
         None => "Local process".into(),
     };
-    row(ui).width_percent(100.).padding_y(10).gap(16).align(Align::Start) + |ui| {
-        column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
-            text(ui, &record.name).font_size(13).weight(600).width_percent(100.).ellipsis(true);
-            text!(ui, "{} · {}", peer, record.fingerprint).font_size(11).color(MUTED)
-                .width_percent(100.).ellipsis(true);
-        };
-        column(ui).shrink(0.).align(Align::End).gap(5) + |ui| {
-            row(ui).padding_x(7).padding_y(3).radius(RADIUS).corner_smoothing(1.)
-                .border(1., Color::Border).gap(4).align(Align::Center) + |ui|
-            {
-                glyph(ui, icon, 9., color);
-                text(ui, label).font_size(10).weight(600).color(color);
-            };
-            text(ui, relative_time(now, record.at)).font_size(10).color(MUTED);
-        };
-    };
+    row()
+        .width_full()
+        .padding_y(10.)
+        .gap(16.)
+        .align(Align::Start)
+        .show(ui, |ui| {
+            column()
+                .width(0.)
+                .grow(1.)
+                .min_width(0.)
+                .gap(2.)
+                .show(ui, |ui| {
+                    text(&record.name)
+                        .font_size(13.)
+                        .weight(600)
+                        .ellipsis(true)
+                        .show(ui);
+                    text(format!("{} · {}", peer, record.fingerprint))
+                        .font_size(11.)
+                        .color(MUTED)
+                        .ellipsis(true)
+                        .show(ui);
+                });
+            column()
+                .shrink(0.)
+                .align(Align::End)
+                .gap(5.)
+                .show(ui, |ui| {
+                    row()
+                        .padding_x(7.)
+                        .padding_y(3.)
+                        .radius(RADIUS)
+                        .corner_smoothing(1.)
+                        .border(1., Color::Border)
+                        .gap(4.)
+                        .align(Align::Center)
+                        .show(ui, |ui| {
+                            glyph(ui, icon_name, 9., color);
+                            text(label).font_size(10.).weight(600).color(color).show(ui);
+                        });
+                    text(relative_time(now, record.at))
+                        .font_size(10.)
+                        .color(MUTED)
+                        .show(ui);
+                });
+        });
 }
 
 #[component]
-#[rustfmt::skip]
-fn settings_nav(ui: &mut UiContext, icon: &str, label: &str, selected: bool) -> bool {
-    (quiet_nav(ui, label, selected).height(30.).padding_x(10.).padding_y(4.)
-        .gap(8.).radius(RADIUS).justify(Justify::Start).border(0., EDGE)
-        .transition(140) + |ui|
-    {
-        glyph(ui, icon, 15., if selected { Color::Accent } else { MUTED });
-        text(ui, label).weight(if selected { 600 } else { 400 })
-            .color(if selected { Color::Accent } else { INK })
-            .width(0.).grow(1.).min_width(0.).ellipsis(true);
-    }).response.clicked()
+fn settings_nav(ui: &mut Ui, icon_name: &str, label: &str, selected: bool) -> bool {
+    quiet_nav(label, selected)
+        .height(30.)
+        .padding_x(10.)
+        .padding_y(4.)
+        .gap(8.)
+        .radius(RADIUS)
+        .justify(Justify::Start)
+        .border(0., EDGE)
+        .animate_style(plico::Animation::tween(
+            std::time::Duration::from_millis(140),
+            Easing::EaseOut,
+        ))
+        .show_children(ui, |ui| {
+            glyph(
+                ui,
+                icon_name,
+                15.,
+                if selected { Color::Accent } else { MUTED },
+            );
+            column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
+                text(label)
+                    .weight(if selected { 600 } else { 400 })
+                    .color(if selected { Color::Accent } else { INK })
+                    .ellipsis(true)
+                    .show(ui);
+            });
+        })
+        .response
+        .clicked()
 }
 
 impl Warden {
@@ -59,8 +110,7 @@ impl Warden {
     /// sidebar, like Triwarden's System Settings layout, instead of replacing
     /// the detail column.
     #[component]
-    #[rustfmt::skip]
-    pub(super) fn settings_modal_ui(&mut self, ui: &mut UiContext, state: &mut plico::ModalState) -> bool {
+    pub(super) fn show_settings_modal(&mut self, ui: &mut Ui) -> bool {
         let [viewport_width, viewport_height] = ui.viewport_size();
         let width = (viewport_width - 48.).clamp(560., 840.);
         // The sheet belongs to the window, not to the selected tab. Keep its
@@ -70,111 +120,192 @@ impl Warden {
         // Settings is a full sheet of controls; an enter animation over that
         // much content reads as a stutter. It opens and closes in one step,
         // like a system settings window.
-        let response = modal(ui, state)
-            .header(false)
-            .title("Settings")
+        let response = modal("Settings", self.settings_open)
             .width(width)
             .motion(plico::Motion::None)
-            .children(|ui| {
-            column(ui).width_percent(100.).height(height).gap(0) + |ui| {
-                row(ui).width_percent(100.).height(44.).shrink(0.).padding_x(8.).align(Align::Center).gap(12) + |ui| {
-                    text(ui, "Settings").font_size(15).weight(650).color(INK);
-                    column(ui).width(0.).grow(1.).end();
-                    if button(ui).icon(crate::icons::get("close")).text("Close settings").ghost()
-                        .clicked()
-                    {
-                        self.settings_open = false;
-                    }
-                };
-                column(ui).width_percent(100.).height(1.).shrink(0.)
-                    .background(EDGE);
-                row(ui).width_percent(100.).height(0.).grow(1.).gap(0) + |ui| {
-                    column(ui).width(178.).shrink(0.).height_percent(100.).padding_x(8.).padding_y(12.).gap(2)
-                        .background(Color::Surface) + |ui| {
-                        if settings_nav(ui, "sliders", "Appearance", self.settings_tab == "appearance") {
-                            self.settings_tab = "appearance".into();
-                            ui.request_rebuild();
-                        }
-                        if settings_nav(ui, "shield", "Security", self.settings_tab == "security") {
-                            self.settings_tab = "security".into();
-                            ui.request_rebuild();
-                        }
-                        if settings_nav(ui, "terminal", "SSH agent", self.settings_tab == "ssh") {
-                            self.settings_tab = "ssh".into();
-                            ui.request_rebuild();
-                        }
-                        if settings_nav(ui, "person", "Account", self.settings_tab == "account") {
-                            self.settings_tab = "account".into();
-                            ui.request_rebuild();
-                        }
-                    };
-                    column(ui).width(1.).height_percent(100.).shrink(0.)
-                        .background(EDGE);
-                    column(ui).width(0.).grow(1.).min_width(0.).height_percent(100.)
-                        .scroll_y(true).padding(20.).gap(14) + |ui| {
-                        let title = match self.settings_tab.as_str() {
-                            "security" => "Security",
-                            "ssh" => "SSH agent",
-                            "account" => "Account",
-                            _ => "Appearance",
-                        };
-                        text(ui, title).font_size(18).weight(700).width_percent(100.);
-                        match self.settings_tab.as_str() {
-                            "account" => self.account_settings(ui),
-                            "security" => self.security_ui(ui),
-                            "ssh" => {
-                                text(ui, "Sign with vault SSH keys from OpenSSH and Git.")
-                                    .font_size(13).color(MUTED).width_percent(100.);
-                                self.ssh_settings_ui(ui);
+            .show(ui, |ui| {
+                column().width_full().height(height).gap(0.).show(ui, |ui| {
+                    row()
+                        .width_full()
+                        .height(44.)
+                        .shrink(0.)
+                        .padding_x(8.)
+                        .align(Align::Center)
+                        .gap(12.)
+                        .show(ui, |ui| {
+                            text("Settings")
+                                .font_size(15.)
+                                .weight(650)
+                                .color(INK)
+                                .show(ui);
+                            spacer().show(ui);
+                            if button("Close settings")
+                                .icon(icons::get("close"))
+                                .ghost()
+                                .show(ui)
+                                .clicked()
+                            {
+                                self.settings_open = false;
                             }
-                            _ => self.appearance_settings(ui),
-                        }
-                    };
-                };
-            };
-        });
+                        });
+                    hairline_divider(ui);
+                    row()
+                        .width_full()
+                        .height(0.)
+                        .grow(1.)
+                        .gap(0.)
+                        .show(ui, |ui| {
+                            column()
+                                .width(178.)
+                                .shrink(0.)
+                                .height_full()
+                                .padding_x(8.)
+                                .padding_y(12.)
+                                .gap(2.)
+                                .background(Color::Surface)
+                                .show(ui, |ui| {
+                                    for (icon_name, label, tab) in [
+                                        ("sliders", "Appearance", "appearance"),
+                                        ("shield", "Security", "security"),
+                                        ("terminal", "SSH agent", "ssh"),
+                                        ("person", "Account", "account"),
+                                        ("grid", "Statistics", "stats"),
+                                        ("globe", "About", "about"),
+                                    ] {
+                                        ui.keyed(tab, |ui| {
+                                            if settings_nav(
+                                                ui,
+                                                icon_name,
+                                                label,
+                                                self.settings_tab == tab,
+                                            ) {
+                                                self.settings_tab = tab.into();
+                                                ui.request_rebuild();
+                                            }
+                                        });
+                                    }
+                                });
+                            column()
+                                .width(1.)
+                                .height_full()
+                                .shrink(0.)
+                                .background(EDGE)
+                                .show(ui, |_| {});
+                            scroll()
+                                .width(0.)
+                                .grow(1.)
+                                .min_width(0.)
+                                .height_full()
+                                .padding(20.)
+                                .gap(14.)
+                                .show(ui, |ui| {
+                                    let title = match self.settings_tab.as_str() {
+                                        "security" => "Security",
+                                        "ssh" => "SSH agent",
+                                        "account" => "Account",
+                                        "stats" => "Statistics",
+                                        "about" => "About",
+                                        _ => "Appearance",
+                                    };
+                                    text(title).font_size(18.).weight(700).show(ui);
+                                    match self.settings_tab.as_str() {
+                                        "account" => self.show_account_settings(ui),
+                                        "security" => self.show_security_settings(ui),
+                                        "ssh" => {
+                                            text("Sign with vault SSH keys from OpenSSH and Git.")
+                                                .font_size(13.)
+                                                .color(MUTED)
+                                                .show(ui);
+                                            self.show_ssh_settings(ui);
+                                        }
+                                        "stats" => self.show_stats_settings(ui),
+                                        "about" => self.show_about_settings(ui),
+                                        _ => self.show_appearance_settings(ui),
+                                    }
+                                });
+                        });
+                });
+            });
         response.dismissed()
     }
+
     #[component]
-    #[rustfmt::skip]
-    fn account_settings(&mut self, ui: &mut UiContext) {
+    fn show_account_settings(&mut self, ui: &mut Ui) {
         let email = if self.account_email.is_empty() {
             "hello@example.com".to_owned()
         } else {
             self.account_email.clone()
         };
         let initial = account_initial(&email);
-        inset_card(ui).padding(16.).gap(14.) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(12.) + |ui| {
-                column(ui).width(40.).height(40.).radius(20.).shrink(0.)
-                    .background(Color::Selection).align(Align::Center).justify(Justify::Center) + |ui| {
-                    text!(ui, "{initial}").font_size(16).weight(700).color(Color::Accent);
-                };
-                column(ui).width(0.).grow(1.).min_width(0.).gap(2.) + |ui| {
-                    text(ui, &email).font_size(14).weight(650).width_percent(100.).ellipsis(true);
-                    text(ui, if self.authenticated { "Encrypted vault" } else { "Demo vault" })
-                        .font_size(12).color(MUTED);
-                };
-                if tool(ui, "copy", "Copy email", self.busy) {
-                    self.copy_text(zeroize::Zeroizing::new(email.clone()));
-                }
-            };
-            separator(ui);
-            row(ui).width_percent(100.).gap(10.).wrap(true) + |ui| {
-                if button(ui).icon(crate::icons::get("sync")).text("Sync now").ghost()
-                    .disabled(!self.authenticated || self.busy).clicked()
+        inset_card().padding(16.).gap(14.).show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(12.)
+                .show(ui, |ui| {
+                    column()
+                        .width(40.)
+                        .height(40.)
+                        .radius(20.)
+                        .shrink(0.)
+                        .background(Color::Selection)
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .show(ui, |ui| {
+                            text(format!("{initial}"))
+                                .font_size(16.)
+                                .weight(700)
+                                .color(Color::Accent)
+                                .show(ui);
+                        });
+                    column()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(0.)
+                        .gap(2.)
+                        .show(ui, |ui| {
+                            text(&email)
+                                .font_size(14.)
+                                .weight(650)
+                                .ellipsis(true)
+                                .show(ui);
+                            text(if self.authenticated {
+                                "Encrypted vault"
+                            } else {
+                                "Demo vault"
+                            })
+                            .font_size(12.)
+                            .color(MUTED)
+                            .show(ui);
+                        });
+                    if tool(ui, "copy", "Copy email", self.busy) {
+                        self.copy_text(zeroize::Zeroizing::new(email.clone()));
+                    }
+                });
+            divider().show(ui);
+            row().width_full().gap(10.).wrap(true).show(ui, |ui| {
+                if button("Sync now")
+                    .icon(icons::get("sync"))
+                    .ghost()
+                    .disabled(!self.authenticated || self.busy)
+                    .show(ui)
+                    .clicked()
                 {
                     self.request(Request::Sync);
                 }
-                if button(ui).icon(crate::icons::get("person")).text("Manage accounts").ghost()
-                    .disabled(self.busy).clicked()
+                if button("Manage accounts")
+                    .icon(icons::get("person"))
+                    .ghost()
+                    .disabled(self.busy)
+                    .show(ui)
+                    .clicked()
                 {
-                    self.accounts_modal.open();
+                    self.accounts_modal_open = true;
                 }
-            };
-        };
-        inset_card(ui).padding(16.).gap(10.) + |ui| {
-            text(ui, "Connection").font_size(13).weight(650);
+            });
+        });
+        inset_card().padding(16.).gap(10.).show(ui, |ui| {
+            text("Connection").font_size(13.).weight(650).show(ui);
             let server = if self.region == "self-hosted" {
                 self.server.clone()
             } else if self.region == "eu" {
@@ -182,82 +313,164 @@ impl Warden {
             } else {
                 "https://bitwarden.com".to_owned()
             };
-            let synced = self.last_sync_at
+            let synced = self
+                .last_sync_at
                 .map(|at| format!("Synced {}", relative_time(unix_seconds(), at)))
                 .unwrap_or_else(|| "Not yet".to_owned());
             for (label, value) in [
                 ("Server", server.as_str()),
-                ("Region", match self.region.as_str() {
-                    "eu" => "Bitwarden EU",
-                    "self-hosted" => "Self-hosted",
-                    _ => "Bitwarden US",
-                }),
-                ("Status", if self.authenticated { "Unlocked" } else { "Demo vault" }),
+                (
+                    "Region",
+                    match self.region.as_str() {
+                        "eu" => "Bitwarden EU",
+                        "self-hosted" => "Self-hosted",
+                        _ => "Bitwarden US",
+                    },
+                ),
+                (
+                    "Status",
+                    if self.authenticated {
+                        "Unlocked"
+                    } else {
+                        "Demo vault"
+                    },
+                ),
                 ("Last sync", synced.as_str()),
             ] {
                 ui.keyed(label, |ui| {
-                    row(ui).width_percent(100.).padding_y(4.).align(Align::Center).gap(10.) + |ui| {
-                        text(ui, label).font_size(13).color(MUTED);
-                        column(ui).width(0.).grow(1.);
-                        text(ui, value).font_size(13).ellipsis(true);
-                        if label == "Server" && tool(ui, "copy", "Copy server URL", self.busy) {
-                            self.copy_text(zeroize::Zeroizing::new(value.to_owned()));
-                        }
-                    };
+                    row()
+                        .width_full()
+                        .padding_y(4.)
+                        .align(Align::Center)
+                        .gap(10.)
+                        .show(ui, |ui| {
+                            text(label).font_size(13.).color(MUTED).show(ui);
+                            spacer().show(ui);
+                            text(value).font_size(13.).ellipsis(true).show(ui);
+                            if label == "Server" && tool(ui, "copy", "Copy server URL", self.busy) {
+                                self.copy_text(zeroize::Zeroizing::new(value.to_owned()));
+                            }
+                        });
                 });
             }
-            text(ui, "Change the server from the lock screen.").font_size(12).color(MUTED)
-                .width_percent(100.);
-        };
-        inset_card(ui).padding(16.).gap(10.) + |ui| {
-            text(ui, "Session").font_size(13).weight(650);
-            text!(ui, "Auto-lock after {} minutes while the app is idle.",
-                self.active_security.auto_lock_minutes).font_size(12).color(MUTED)
-                .width_percent(100.);
-            row(ui).width_percent(100.).gap(10.).wrap(true) + |ui| {
-                if button(ui).icon(crate::icons::get("lock")).text("Lock vault").ghost()
-                    .disabled(!self.authenticated || self.busy).clicked()
+            text("Change the server from the lock screen.")
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+        });
+        inset_card().padding(16.).gap(10.).show(ui, |ui| {
+            text("Session").font_size(13.).weight(650).show(ui);
+            text(format!(
+                "Auto-lock after {} minutes while the app is idle.",
+                self.active_security.auto_lock_minutes
+            ))
+            .font_size(12.)
+            .color(MUTED)
+            .show(ui);
+            row().width_full().gap(10.).wrap(true).show(ui, |ui| {
+                if button("Lock vault")
+                    .icon(icons::get("lock"))
+                    .ghost()
+                    .disabled(!self.authenticated || self.busy)
+                    .show(ui)
+                    .clicked()
                 {
                     self.lock();
                 }
-            };
-        };
+            });
+        });
     }
+
     #[component]
-    #[rustfmt::skip]
-    fn appearance_settings(&mut self, ui: &mut UiContext) {
-        inset_card(ui).padding(16.).gap(12.) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                text(ui, "Interface scale").font_size(13).weight(600);
-                row(ui).padding_x(7.).padding_y(2.).radius(4.).background(Color::Panel).border(1., EDGE) + |ui| {
-                    text!(ui, "{:.0}%", self.appearance.ui_scale * 100.)
-                        .font_size(11).weight(600).color(Color::Accent);
-                };
-            };
-            let before = self.appearance.ui_scale;
-            slider(ui, "Interface scale", &mut self.appearance.ui_scale, 0.5..=3.0).step(0.05).width_percent(100.);
-            if self.appearance.ui_scale != before {
-                self.zoom.set(self.appearance.ui_scale);
+    fn show_appearance_settings(&mut self, ui: &mut Ui) {
+        let current_percent = (self.zoom.factor() * 100.).round().clamp(50., 300.) as i32;
+        let mut next_percent = current_percent;
+        inset_card().padding(16.).gap(12.).show(ui, |ui| {
+            column().width_full().gap(10.).show(ui, |ui| {
+                row()
+                    .width_full()
+                    .align(Align::Center)
+                    .gap(8.)
+                    .show(ui, |ui| {
+                        text("Interface zoom")
+                            .font_size(13.)
+                            .weight(650)
+                            .color(INK)
+                            .show(ui);
+                        spacer().show(ui);
+                        if tool(ui, "minus", "Zoom out", current_percent <= 50) {
+                            next_percent = (current_percent - 5).max(50);
+                        }
+                        row()
+                            .padding_x(8.)
+                            .padding_y(3.)
+                            .radius(4.)
+                            .background(Color::Panel)
+                            .border(1., EDGE)
+                            .show(ui, |ui| {
+                                text(format!("{current_percent}%"))
+                                    .font_size(12.)
+                                    .weight(650)
+                                    .font_family("monospace")
+                                    .color(Color::Accent)
+                                    .show(ui);
+                            });
+                        if tool(ui, "plus", "Zoom in", current_percent >= 200) {
+                            next_percent = (current_percent + 5).min(200);
+                        }
+                    });
+                let mut slider_percent = f64::from(current_percent).clamp(50., 200.);
+                let slider_before = slider_percent;
+                slider("Interface zoom", &mut slider_percent, 50.0..=200.0)
+                    .step(5.)
+                    .width_full()
+                    .show(ui);
+                if (slider_percent - slider_before).abs() >= 0.5 {
+                    next_percent = slider_percent.round() as i32;
+                }
+                row().width_full().gap(6.).wrap(true).show(ui, |ui| {
+                    for preset in [75, 90, 100, 110, 125, 150] {
+                        let label = format!("{preset}%");
+                        let active = current_percent == preset;
+                        ui.keyed(preset as u64, |ui| {
+                            let control = button(&label)
+                                .height(26.)
+                                .padding_x(9.)
+                                .radius(RADIUS)
+                                .font_size(12.);
+                            let control = if active {
+                                control
+                                    .background(Color::Selection)
+                                    .border(1., Color::Accent)
+                                    .text_color(Color::Accent)
+                            } else {
+                                control.background(Color::Panel).border(1., EDGE)
+                            };
+                            if control.show(ui).clicked() {
+                                next_percent = preset;
+                            }
+                        });
+                    }
+                });
+                text("Scales text, panels and controls immediately. Save to keep your choice.")
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
+            });
+            if next_percent != current_percent {
+                let factor = f64::from(next_percent) / 100.;
+                self.appearance.ui_scale = factor;
+                self.zoom.set(factor);
                 ui.request_rebuild();
             }
-            text(
-                ui,
-                if cfg!(target_os = "macos") {
-                    "⌘ + / − to zoom · ⌘ 0 for 100% · Save appearance to keep your scale"
-                } else {
-                    "Ctrl + / − to zoom · Ctrl 0 for 100% · Save appearance to keep your scale"
-                },
-            ).font_size(12).color(MUTED).width_percent(100.);
             if cfg!(target_os = "linux") {
-                column(ui).width_percent(100.).height(1.).background(EDGE).end();
+                hairline_divider(ui);
                 let before = self.appearance.custom_titlebar;
-                checkbox(
-                    ui,
-                    "Use custom title bar",
-                    &mut self.appearance.custom_titlebar,
-                );
-                text(ui, "Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.")
-                    .font_size(12).color(MUTED).width_percent(100.);
+                checkbox("Use custom title bar", &mut self.appearance.custom_titlebar).show(ui);
+                text("Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.")
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
                 if self.appearance.custom_titlebar != before {
                     self.custom_titlebar = self.appearance.custom_titlebar;
                     self.commands.push(HostCommand::Window(
@@ -266,304 +479,598 @@ impl Warden {
                     ui.request_rebuild();
                 }
             }
-            row(ui).width_percent(100.).gap(10.).wrap(true).padding_top(4.) + |ui| {
-                if button(ui).icon(crate::icons::get("save")).text("Save appearance").primary()
-                    .disabled(self.settings_saving).clicked()
-                {
-                    self.settings_saving = true;
-                    self.commands.push(HostCommand::SaveAppearance(self.appearance.clone()));
-                }
-                if button(ui).icon(crate::icons::get("restore")).text("Reset appearance").ghost().clicked() {
-                    let previous_titlebar = self.custom_titlebar;
-                    self.appearance = Default::default();
-                    self.zoom.set(self.appearance.ui_scale);
-                    self.custom_titlebar = self.appearance.custom_titlebar;
-                    if self.custom_titlebar != previous_titlebar {
-                        self.commands.push(HostCommand::Window(
-                            plico_renderer::WindowCommand::SetDecorations(!self.custom_titlebar),
-                        ));
+            row()
+                .width_full()
+                .gap(10.)
+                .wrap(true)
+                .padding_top(4.)
+                .show(ui, |ui| {
+                    if button("Save appearance")
+                        .icon(icons::get("save"))
+                        .primary()
+                        .disabled(self.settings_saving)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.settings_saving = true;
+                        self.commands
+                            .push(HostCommand::SaveAppearance(self.appearance.clone()));
                     }
-                    ui.request_rebuild();
-                    self.notice = "Defaults restored. Save to keep them.".into();
-                }
-            };
-        };
-        text(ui, "Panels, rows and controls keep one compact scale across the vault, forms and settings.")
-            .font_size(13).color(MUTED).width_percent(100.);
+                    if button("Reset appearance")
+                        .icon(icons::get("restore"))
+                        .ghost()
+                        .show(ui)
+                        .clicked()
+                    {
+                        let previous_titlebar = self.custom_titlebar;
+                        self.appearance = Default::default();
+                        self.zoom.set(self.appearance.ui_scale);
+                        self.custom_titlebar = self.appearance.custom_titlebar;
+                        if self.custom_titlebar != previous_titlebar {
+                            self.commands.push(HostCommand::Window(
+                                plico_renderer::WindowCommand::SetDecorations(
+                                    !self.custom_titlebar,
+                                ),
+                            ));
+                        }
+                        ui.request_rebuild();
+                        self.notice = "Defaults restored. Save to keep them.".into();
+                    }
+                });
+        });
+        text("Panels, rows and controls keep one compact scale across the vault, forms and settings.")
+            .font_size(13.)
+            .color(MUTED)
+            .show(ui);
     }
+
     #[component]
-    #[rustfmt::skip]
-    fn ssh_settings_ui(&mut self, ui: &mut UiContext) {
-        row(ui).width_percent(100.).wrap(true).align(Align::Center)
-            .justify(Justify::End).gap(12) + |ui|
-        {
-            if segmented(ui, &mut self.ssh_view, &["Permissions", "History"]) {
-                ui.request_rebuild();
-            }
-        };
+    fn show_ssh_settings(&mut self, ui: &mut Ui) {
+        row()
+            .width_full()
+            .wrap(true)
+            .align(Align::Center)
+            .justify(Justify::End)
+            .gap(12.)
+            .show(ui, |ui| {
+                if segmented(&mut self.ssh_view, &["Permissions", "History"]).show(ui) {
+                    ui.request_rebuild();
+                }
+            });
         if self.ssh_view == crate::model::SSH_HISTORY {
-            self.ssh_history_ui(ui);
+            self.show_ssh_history(ui);
             return;
         }
         let enabled = self.ssh_socket.is_some();
-        surface(ui).padding(16).gap(12) + |ui| {
-            row(ui).width_percent(100.).gap(12).align(Align::Center) + |ui| {
-                column(ui).width(34.).height(34.).shrink(0.).radius(RADIUS).background(Color::Control)
-                    .align(Align::Center).justify(Justify::Center) + |ui|
-                {
-                    glyph(ui, "key", 16., if enabled { INK } else { MUTED });
-                };
-                column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
-                    text(ui, if enabled { "Agent enabled" } else { "Agent off" })
-                        .font_size(13).weight(600).width_percent(100.);
-                    text(ui, if enabled {
-                        "Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds."
-                    } else {
-                        "Enable the agent to let local tools ask this vault to sign."
-                    }).font_size(12).color(MUTED).width_percent(100.);
-                };
-            };
+        surface().padding(16.).gap(12.).show(ui, |ui| {
+            row()
+                .width_full()
+                .gap(12.)
+                .align(Align::Center)
+                .show(ui, |ui| {
+                    column()
+                        .width(34.)
+                        .height(34.)
+                        .shrink(0.)
+                        .radius(RADIUS)
+                        .background(Color::Control)
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .show(ui, |ui| {
+                            glyph(ui, "key", 16., if enabled { INK } else { MUTED });
+                        });
+                    column()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(0.)
+                        .gap(2.)
+                        .show(ui, |ui| {
+                            text(if enabled { "Agent enabled" } else { "Agent off" })
+                                .font_size(13.)
+                                .weight(600)
+                                .show(ui);
+                            text(if enabled {
+                                "Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds."
+                            } else {
+                                "Enable the agent to let local tools ask this vault to sign."
+                            })
+                            .font_size(12.)
+                            .color(MUTED)
+                            .show(ui);
+                        });
+                });
             if let Some(socket) = self.ssh_socket.clone() {
-                column(ui).width_percent(100.).gap(4).padding(10).radius(RADIUS)
-                    .background(Color::Control) + |ui|
-                {
-                    text(ui, "Socket · set SSH_AUTH_SOCK to this path").font_size(12)
-                        .color(MUTED).width_percent(100.);
-                    row(ui).width_percent(100.).align(Align::Center).gap(8.) + |ui| {
-                        text(ui, &socket).font_size(12).width(0.).grow(1.).min_width(0.).ellipsis(true);
-                        if tool(ui, "copy", "Copy socket path", self.busy) {
-                            self.copy_text(zeroize::Zeroizing::new(socket.clone()));
-                        }
-                    };
-                };
+                column()
+                    .width_full()
+                    .gap(4.)
+                    .padding(10.)
+                    .radius(RADIUS)
+                    .background(Color::Control)
+                    .show(ui, |ui| {
+                        text("Socket · set SSH_AUTH_SOCK to this path")
+                            .font_size(12.)
+                            .color(MUTED)
+                            .show(ui);
+                        row()
+                            .width_full()
+                            .align(Align::Center)
+                            .gap(8.)
+                            .show(ui, |ui| {
+                                column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
+                                    text(&socket).font_size(12.).ellipsis(true).show(ui);
+                                });
+                                if tool(ui, "copy", "Copy socket path", self.busy) {
+                                    self.copy_text(zeroize::Zeroizing::new(socket.clone()));
+                                }
+                            });
+                    });
             }
-            if button(ui).icon(crate::icons::get(if enabled { "power" } else { "terminal" }))
-                .text(if enabled { "Disable SSH agent" } else { "Enable SSH agent" })
-                .disabled(self.busy || (!self.authenticated && !enabled) || !cfg!(unix))
-                .clicked()
+            if button(if enabled {
+                "Disable SSH agent"
+            } else {
+                "Enable SSH agent"
+            })
+            .icon(icons::get(if enabled { "power" } else { "terminal" }))
+            .disabled(self.busy || (!self.authenticated && !enabled) || !cfg!(unix))
+            .show(ui)
+            .clicked()
             {
                 self.request(Request::SshAgent(!enabled));
             }
-            text(ui, "Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting.")
-                .font_size(12).color(MUTED).width_percent(100.);
+            text("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting.")
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
             if !cfg!(unix) {
-                text(ui, "SSH agent currently requires a Unix socket; Windows support is pending.")
-                    .font_size(12).color(MUTED).width_percent(100.);
+                text("SSH agent currently requires a Unix socket; Windows support is pending.")
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
             } else if !self.authenticated {
-                text(ui, "Connect your account to enable SSH agent.").font_size(12)
-                    .color(MUTED).width_percent(100.);
+                text("Connect your account to enable SSH agent.")
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
             }
-        };
-        surface(ui).padding(20).gap(6) + |ui| {
-            text(ui, "Nothing has lasting access").font_size(14).weight(650)
-                .width_percent(100.);
-            text(ui, "Every signature is approved once. No app receives standing access, so there are no grants to end here.")
-                .font_size(12).color(MUTED).width_percent(100.);
-            text(ui, "Finished requests appear under History with the key, the requesting process and the outcome.")
-                .font_size(12).color(MUTED).width_percent(100.);
-        };
+        });
+        surface().padding(20.).gap(6.).show(ui, |ui| {
+            text("Nothing has lasting access")
+                .font_size(14.)
+                .weight(650)
+                .show(ui);
+            text("Every signature is approved once. No app receives standing access, so there are no grants to end here.")
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+            text("Finished requests appear under History with the key, the requesting process and the outcome.")
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+        });
     }
+
     #[component]
-    #[rustfmt::skip]
-    fn ssh_history_ui(&mut self, ui: &mut UiContext) {
+    fn show_ssh_history(&mut self, ui: &mut Ui) {
         let now = unix_seconds();
-        row(ui).width_percent(100.).gap(8).wrap(true).align(Align::Center) + |ui| {
-            for (label, filter) in [
-                ("All results", crate::model::SshHistoryFilter::All),
-                ("Allowed", crate::model::SshHistoryFilter::Allowed),
-                ("Not allowed", crate::model::SshHistoryFilter::NotAllowed),
-            ] {
-                ui.keyed(label, |ui| {
-                    if choice(ui, label, &mut self.ssh_history_filter, filter).clicked() {
-                        ui.request_rebuild();
-                    }
-                });
-            }
-            column(ui).grow(1.);
-            if !self.ssh_history.is_empty()
-                && button(ui).icon(crate::icons::get("trash")).text("Clear history").ghost().clicked()
-            {
-                self.clear_ssh_history();
-            }
-        };
-        let records: Vec<_> = self.ssh_history.iter()
+        row()
+            .width_full()
+            .gap(8.)
+            .wrap(true)
+            .align(Align::Center)
+            .show(ui, |ui| {
+                for (label, filter) in [
+                    ("All results", crate::model::SshHistoryFilter::All),
+                    ("Allowed", crate::model::SshHistoryFilter::Allowed),
+                    ("Not allowed", crate::model::SshHistoryFilter::NotAllowed),
+                ] {
+                    ui.keyed(label, |ui| {
+                        if choice(label, &mut self.ssh_history_filter, filter).show(ui) {
+                            ui.request_rebuild();
+                        }
+                    });
+                }
+                spacer().show(ui);
+                if !self.ssh_history.is_empty()
+                    && button("Clear history")
+                        .icon(icons::get("trash"))
+                        .ghost()
+                        .show(ui)
+                        .clicked()
+                {
+                    self.clear_ssh_history();
+                }
+            });
+        let records: Vec<_> = self
+            .ssh_history
+            .iter()
             .filter(|record| self.ssh_history_filter.includes(record.outcome))
-            .cloned().collect();
+            .cloned()
+            .collect();
         if records.is_empty() {
-            surface(ui).padding(28).gap(8) + |ui| {
-                text(ui, if self.ssh_history.is_empty() {
+            surface().padding(28.).gap(8.).show(ui, |ui| {
+                text(if self.ssh_history.is_empty() {
                     "No SSH requests yet"
                 } else {
                     "No matching requests"
-                }).font_size(15).weight(650);
-                text(ui, if self.ssh_history.is_empty() {
+                })
+                .font_size(15.)
+                .weight(650)
+                .show(ui);
+                text(if self.ssh_history.is_empty() {
                     "Each time an app asks to sign with an SSH key, the request and its outcome appear here."
                 } else {
                     "Try another result filter."
-                }).font_size(13).color(MUTED).width_percent(100.);
-            };
+                })
+                .font_size(13.)
+                .color(MUTED)
+                .show(ui);
+            });
             return;
         }
-        surface(ui).padding_x(14).padding_y(4) + |ui| {
+        surface().padding_x(14.).padding_y(4.).show(ui, |ui| {
             for (index, record) in records.iter().enumerate() {
                 ui.keyed(record.id, |ui| {
                     ssh_history_row(ui, record, now);
                     if index + 1 < records.len() {
-                        separator(ui);
+                        divider().show(ui);
                     }
                 });
             }
-        };
-        text(ui, "Last 200 signing requests. Key listings and signatures are not recorded.")
-            .font_size(12).color(MUTED).width_percent(100.);
+        });
+        text("Last 200 signing requests. Key listings and signatures are not recorded.")
+            .font_size(12.)
+            .color(MUTED)
+            .show(ui);
     }
+
     #[component]
-    #[rustfmt::skip]
-    pub(super) fn generator_ui(&mut self, ui: &mut UiContext) {
-        if self.generated.is_empty() {
-            self.generate();
-            ui.request_rebuild();
+    fn show_stats_settings(&self, ui: &mut Ui) {
+        let mut active = 0usize;
+        let mut favorites = 0usize;
+        let mut logins = 0usize;
+        let mut cards = 0usize;
+        let mut identities = 0usize;
+        let mut notes = 0usize;
+        let mut ssh_keys = 0usize;
+        let mut totp = 0usize;
+        let mut passkeys = 0usize;
+        let mut unfiled = 0usize;
+        let mut archived = 0usize;
+        let mut trashed = 0usize;
+
+        for item in &self.items {
+            if item.deleted {
+                trashed += 1;
+                continue;
+            }
+            if item.archived {
+                archived += 1;
+                continue;
+            }
+            active += 1;
+            if item.favorite {
+                favorites += 1;
+            }
+            if item.has_totp {
+                totp += 1;
+            }
+            if item.has_passkey {
+                passkeys += 1;
+            }
+            if item.folder.is_none() {
+                unfiled += 1;
+            }
+            match item.kind.as_str() {
+                "login" => logins += 1,
+                "card" => cards += 1,
+                "identity" => identities += 1,
+                "note" => notes += 1,
+                "ssh-key" => ssh_keys += 1,
+                _ => {}
+            }
         }
-        let (generate_label, copy_label, value_label) = match self.generator_mode {
-            crate::generator::Mode::Password => ("Generate password", "Copy generated password", "Generated password"),
-            crate::generator::Mode::Passphrase => ("Generate passphrase", "Copy generated value", "Generated passphrase"),
-            crate::generator::Mode::Username => ("Generate username", "Copy generated value", "Generated username"),
-        };
-        surface(ui).padding_x(24).padding_y(20).gap(18) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).gap(14).wrap(true) + |ui| {
-                row(ui).width(0.).grow(1.).min_width(220.).align(Align::Center).gap(12) + |ui| {
-                    column(ui).width(40.).height(40.).shrink(0.).radius(10.).corner_smoothing(1.)
-                        .background(Color::Literal(0xf3e8ff)).border(1., Color::Literal(0xe9d5ff))
-                        .align(Align::Center).justify(Justify::Center) + |ui| {
-                        glyph(ui, "sliders", 20., Color::Literal(0x7c3aed));
-                    };
-                    column(ui).width(0.).grow(1.).min_width(0.).gap(2) + |ui| {
-                        text(ui, "Generator").font_size(20).weight(700).color(INK);
-                        text(ui, "Generated on this device using the operating system’s cryptographic random source.")
-                            .font_size(12).color(MUTED).width_percent(100.);
-                    };
+        let folders = self.folders.len();
+        let totp_coverage = ((totp * 100) + logins / 2).checked_div(logins).unwrap_or(0);
+        let ssh_allowed = self
+            .ssh_history
+            .iter()
+            .filter(|record| record.outcome == Outcome::Allowed)
+            .count();
+        let ssh_blocked = self.ssh_history.len().saturating_sub(ssh_allowed);
+
+        text(if self.authenticated {
+            "Computed locally from your unlocked vault metadata."
+        } else {
+            "Showing statistics for the demonstration vault."
+        })
+        .font_size(13.)
+        .color(MUTED)
+        .show(ui);
+
+        row()
+            .width_full()
+            .gap(10.)
+            .wrap(true)
+            .align(Align::Stretch)
+            .show(ui, |ui| {
+                for (icon_name, label, value, hint, tint) in [
+                    (
+                        "grid",
+                        "Active items",
+                        active.to_string(),
+                        format!("{archived} archived · {trashed} trash"),
+                        Color::Accent,
+                    ),
+                    (
+                        "star",
+                        "Favorites",
+                        favorites.to_string(),
+                        "Pinned for quick access".to_owned(),
+                        Color::Literal(0xd97706),
+                    ),
+                    (
+                        "clock",
+                        "2FA codes",
+                        totp.to_string(),
+                        if logins > 0 {
+                            format!("{totp_coverage}% of logins")
+                        } else {
+                            "No login items".to_owned()
+                        },
+                        Color::Literal(0x0284c7),
+                    ),
+                    (
+                        "folder",
+                        "Folders",
+                        folders.to_string(),
+                        format!("{unfiled} unfiled"),
+                        Color::Literal(0x475569),
+                    ),
+                ] {
+                    ui.keyed(label, |ui| {
+                        inset_card()
+                            .width(0.)
+                            .grow(1.)
+                            .min_width(126.)
+                            .padding(12.)
+                            .gap(6.)
+                            .show(ui, |ui| {
+                                row()
+                                    .width_full()
+                                    .align(Align::Center)
+                                    .gap(6.)
+                                    .show(ui, |ui| {
+                                        glyph(ui, icon_name, 14., tint);
+                                        text(label)
+                                            .font_size(11.)
+                                            .weight(600)
+                                            .color(MUTED)
+                                            .show(ui);
+                                    });
+                                text(&value)
+                                    .font_size(22.)
+                                    .weight(700)
+                                    .font_family("monospace")
+                                    .color(INK)
+                                    .show(ui);
+                                text(&hint)
+                                    .font_size(11.)
+                                    .color(MUTED)
+                                    .ellipsis(true)
+                                    .show(ui);
+                            });
+                    });
+                }
+            });
+
+        inset_card().padding(16.).gap(10.).show(ui, |ui| {
+            text("Item breakdown")
+                .font_size(13.)
+                .weight(650)
+                .color(INK)
+                .show(ui);
+            let denom = active.max(1) as f32;
+            for (icon_name, label, count, tint) in [
+                ("key", "Logins", logins, Color::Literal(0x0284c7)),
+                ("card", "Cards", cards, Color::Literal(0x059669)),
+                ("person", "Identities", identities, Color::Literal(0x6366f1)),
+                ("note", "Secure Notes", notes, Color::Literal(0xea580c)),
+                ("terminal", "SSH Keys", ssh_keys, Color::Literal(0x0d9488)),
+            ] {
+                let pct = if active > 0 {
+                    (count as f32 / denom * 100.).round() as usize
+                } else {
+                    0
                 };
-                row(ui).gap(2).padding(3.).radius(RADIUS)
-                    .background(Color::Control).border(1., EDGE).wrap(true) + |ui| {
-                    for (label, mode) in [
-                        ("Password", crate::generator::Mode::Password),
-                        ("Passphrase", crate::generator::Mode::Passphrase),
-                        ("Username", crate::generator::Mode::Username),
-                    ] {
-                        ui.keyed(label, |ui| {
-                            if choice(ui, label, &mut self.generator_mode, mode).clicked() {
-                                ui.request_rebuild();
-                                self.generated.clear();
+                let bar_pct = if count > 0 {
+                    (count as f32 / denom * 100.).clamp(4., 100.)
+                } else {
+                    0.
+                };
+                ui.keyed(label, |ui| {
+                    column().width_full().gap(5.).show(ui, |ui| {
+                        row()
+                            .width_full()
+                            .align(Align::Center)
+                            .gap(8.)
+                            .show(ui, |ui| {
+                                glyph(ui, icon_name, 14., tint);
+                                text(label).font_size(12.).weight(550).color(INK).show(ui);
+                                spacer().show(ui);
+                                text(format!("{count} ({pct}%)"))
+                                    .font_size(12.)
+                                    .font_family("monospace")
+                                    .color(MUTED)
+                                    .show(ui);
+                            });
+                        column()
+                            .width_full()
+                            .height(6.)
+                            .radius(3.)
+                            .background(Color::Panel)
+                            .border(1., EDGE)
+                            .clip(true)
+                            .show(ui, |ui| {
+                                if bar_pct > 0. {
+                                    column()
+                                        .width_percent(bar_pct)
+                                        .height_full()
+                                        .radius(3.)
+                                        .background(tint)
+                                        .show(ui, |_| {});
+                                }
+                            });
+                    });
+                });
+            }
+        });
+
+        inset_card().padding(16.).gap(8.).show(ui, |ui| {
+            text("Security & organization")
+                .font_size(13.)
+                .weight(650)
+                .color(INK)
+                .show(ui);
+            let ssh_summary = if self.ssh_history.is_empty() {
+                "No requests".to_owned()
+            } else {
+                format!("{ssh_allowed} allowed · {ssh_blocked} not allowed")
+            };
+            for (label, value) in [
+                ("Passkeys configured", passkeys.to_string()),
+                ("Unfiled items", unfiled.to_string()),
+                ("Archived items", archived.to_string()),
+                ("Items in Trash", trashed.to_string()),
+                ("SSH signing history", ssh_summary),
+            ] {
+                ui.keyed(label, |ui| {
+                    row()
+                        .width_full()
+                        .padding_y(3.)
+                        .align(Align::Center)
+                        .gap(10.)
+                        .show(ui, |ui| {
+                            text(label).font_size(12.).color(MUTED).show(ui);
+                            spacer().show(ui);
+                            text(&value)
+                                .font_size(12.)
+                                .weight(600)
+                                .font_family("monospace")
+                                .color(INK)
+                                .show(ui);
+                        });
+                });
+            }
+        });
+    }
+
+    #[component]
+    fn show_about_settings(&mut self, ui: &mut Ui) {
+        let version = env!("CARGO_PKG_VERSION");
+        let repository = env!("CARGO_PKG_REPOSITORY");
+        let platform = format!("{} · {}", std::env::consts::OS, std::env::consts::ARCH);
+
+        inset_card().padding(16.).gap(12.).show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(12.)
+                .show(ui, |ui| {
+                    column()
+                        .width(44.)
+                        .height(44.)
+                        .shrink(0.)
+                        .radius(12.)
+                        .corner_smoothing(1.)
+                        .background(Color::Literal(0x0f172a))
+                        .border(1., Color::Literal(0x3b82f6))
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .show(ui, |ui| {
+                            glyph(ui, "shield", 22., Color::Literal(0x93c5fd));
+                        });
+                    column()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(0.)
+                        .gap(3.)
+                        .show(ui, |ui| {
+                            row().align(Align::Center).gap(8.).show(ui, |ui| {
+                                text("Plicowarden")
+                                    .font_size(16.)
+                                    .weight(700)
+                                    .color(INK)
+                                    .show(ui);
+                                row()
+                                    .padding_x(7.)
+                                    .padding_y(2.)
+                                    .radius(4.)
+                                    .background(Color::Selection)
+                                    .border(1., Color::Literal(0xc7dbfb))
+                                    .show(ui, |ui| {
+                                        text(format!("v{version}"))
+                                            .font_size(11.)
+                                            .weight(600)
+                                            .font_family("monospace")
+                                            .color(Color::Accent)
+                                            .show(ui);
+                                    });
+                            });
+                            text(env!("CARGO_PKG_DESCRIPTION"))
+                                .font_size(12.)
+                                .color(MUTED)
+                                .show(ui);
+                        });
+                });
+        });
+
+        inset_card().padding(16.).gap(8.).show(ui, |ui| {
+            text("Build & runtime")
+                .font_size(13.)
+                .weight(650)
+                .color(INK)
+                .show(ui);
+            for (label, value) in [
+                ("Version", version),
+                ("License", "GPL-3.0-only"),
+                ("UI framework", "Plico (Apache-2.0)"),
+                ("Platform", platform.as_str()),
+                ("Repository", repository),
+            ] {
+                ui.keyed(label, |ui| {
+                    row()
+                        .width_full()
+                        .padding_y(4.)
+                        .align(Align::Center)
+                        .gap(10.)
+                        .show(ui, |ui| {
+                            text(label).font_size(12.).color(MUTED).show(ui);
+                            spacer().show(ui);
+                            text(value)
+                                .font_size(12.)
+                                .color(INK)
+                                .ellipsis(true)
+                                .show(ui);
+                            if label == "Repository"
+                                && tool(ui, "copy", "Copy repository URL", self.busy)
+                            {
+                                self.copy_text(zeroize::Zeroizing::new(repository.to_owned()));
                             }
                         });
-                    }
-                };
-            };
-            column(ui).width_percent(100.).height(1.).background(EDGE).end();
-            inset_card(ui).padding(18.).gap(12.) + |ui| {
-                text(ui, value_label).font_size(11).weight(600).color(MUTED);
-                if self.generated.is_empty() {
-                    text(ui, "Generate a value to see it here.").font_size(16).color(MUTED)
-                        .width_percent(100.);
-                } else {
-                    text(ui, self.generated.as_str()).font_size(22).weight(650)
-                        .font_family(plico::FontFamily::Monospace)
-                        .color(INK).width_percent(100.);
-                    let bits = match self.generator_mode {
-                        crate::generator::Mode::Password => {
-                            crate::ui::effects::password_entropy_bits(self.generated.as_str())
-                        }
-                        crate::generator::Mode::Passphrase => {
-                            (self.word_count.round() as f32) * 12.92
-                        }
-                        crate::generator::Mode::Username => 38.,
-                    };
-                    let (strength_label, _) = crate::ui::effects::strength_meta(bits);
-                    crate::ui::effects::strength_meter(ui, bits, strength_label);
-                }
-                row(ui).width_percent(100.).gap(10.).align(Align::Center).wrap(true).padding_top(2.) + |ui| {
-                    if button(ui).icon(crate::icons::get("sync")).text(generate_label)
-                        .height(34.).primary().clicked()
-                    {
-                        self.generate();
-                        ui.request_rebuild();
-                    }
-                    let copied_gen = crate::ui::effects::is_copied(ui, self.copied_feedback.as_ref(), "generator");
-                    if button(ui)
-                        .icon(crate::icons::get(if copied_gen { "check" } else { "copy" }))
-                        .text(if copied_gen { "Copied" } else { copy_label })
-                        .aria_label(copy_label)
-                        .height(34.).radius(RADIUS)
-                        .background(if copied_gen { Color::Literal(0xdcfce7) } else { Color::Panel })
-                        .border(1., if copied_gen { Color::Literal(0x86efac) } else { EDGE })
-                        .disabled(self.generated.is_empty() || self.busy).clicked()
-                    {
-                        self.mark_copied("generator");
-                        self.copy_text(self.generated.clone());
-                    }
-                };
-            };
-            row(ui).width_percent(100.).gap(14.).align(Align::Stretch).wrap(true) + |ui| {
-                inset_card(ui).width(0.).grow(1.).min_width(260.).padding(16.).gap(12.) + |ui| {
-                    text(ui, "Options").font_size(12).weight(650).color(INK);
-                    match self.generator_mode {
-                        crate::generator::Mode::Password => {
-                            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                                text(ui, "Password length").font_size(12).color(MUTED);
-                                row(ui).padding_x(7.).padding_y(2.).radius(4.)
-                                    .background(Color::Panel).border(1., EDGE) + |ui| {
-                                    text!(ui, "{} chars", self.length.round() as usize)
-                                        .font_size(11).weight(600).color(Color::Accent);
-                                };
-                            };
-                            slider(ui, "Password length", &mut self.length, 8.0..=128.0)
-                                .step(1.).width_percent(100.);
-                            switch(ui, "Include symbols", &mut self.symbols);
-                        }
-                        crate::generator::Mode::Passphrase => {
-                            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                                text(ui, "Word count").font_size(12).color(MUTED);
-                                row(ui).padding_x(7.).padding_y(2.).radius(4.)
-                                    .background(Color::Panel).border(1., EDGE) + |ui| {
-                                    text!(ui, "{} words", self.word_count.round() as usize)
-                                        .font_size(11).weight(600).color(Color::Accent);
-                                };
-                            };
-                            slider(ui, "Word count", &mut self.word_count, 6.0..=12.0)
-                                .step(1.).width_percent(100.);
-                            text(ui, "Independently selected EFF diceware words")
-                                .font_size(12).color(MUTED);
-                        }
-                        crate::generator::Mode::Username => {
-                            text(ui, "Random username · availability is not checked · not a password")
-                                .font_size(12).color(MUTED).width_percent(100.);
-                        }
-                    }
-                };
-                if !self.history.is_empty() {
-                    inset_card(ui).width(320.).shrink(0.).max_height(260.).scroll_y(true)
-                        .padding(16.).gap(8.) + |ui| {
-                        text(ui, "History").font_size(12).weight(650).color(INK);
-                        let history: Vec<_> = self.history.iter().cloned().collect();
-                        for (index, value) in history.iter().enumerate() {
-                            ui.keyed(index as u64, |ui| {
-                                row(ui).width_percent(100.).align(Align::Center).gap(6.)
-                                    .padding_x(8).padding_y(4).radius(6.)
-                                    .background(Color::Panel).border(1., EDGE) + |ui| {
-                                    text(ui, value.as_str()).font_size(12)
-                                        .font_family(plico::FontFamily::Monospace)
-                                        .width(0.).grow(1.).min_width(0.).ellipsis(true);
-                                    if tool(ui, "copy", "Copy history value", self.busy) {
-                                        self.copy_text(value.clone());
-                                    }
-                                };
-                            });
-                        }
-                    };
-                }
-            };
-            text(ui, "Recent generated values stay in memory until you lock or close the app.")
-                .font_size(11).color(MUTED).width_percent(100.);
-        };
+                });
+            }
+        });
+
+        inset_card().padding(16.).gap(6.).show(ui, |ui| {
+            text("Privacy & architecture")
+                .font_size(13.)
+                .weight(650)
+                .color(INK)
+                .show(ui);
+            text("Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts.")
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+        });
     }
 }

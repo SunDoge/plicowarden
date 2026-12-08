@@ -1,8 +1,10 @@
 //! Interactive headless test transport. Mounts synthetic previews only.
-use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Tester};
+#[path = "../tests/support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::{Event, Reply, Request, service::AuthRequest};
+use retained::Tester;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -10,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-type Ui = Tester<NativeApp<Warden>>;
+type Ui = Tester<Warden>;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -129,7 +131,7 @@ fn inspect(app: &Warden) -> Value {
         "authenticated": app.authenticated,
         "passwordEmpty": app.password.is_empty(),
         "approvals": app.auth_requests.len(),
-        "approvalOpen": app.auth_request_modal.is_open(),
+        "approvalOpen": app.auth_request_modal_open,
         "notice": app.notice,
         "commands": commands
     })
@@ -170,8 +172,7 @@ fn execute(session: &mut Option<Ui>, input: Input) -> Result<Value, String> {
                 },
             ));
         }
-        *session =
-            Some(Tester::new(NativeApp(app), width, height).map_err(|error| error.to_string())?);
+        *session = Some(Tester::new(app, width, height).map_err(|error| error.to_string())?);
         return Ok(Value::Null);
     }
     let tester = session.as_mut().ok_or("Mount a preview first.")?;
@@ -186,10 +187,10 @@ fn execute(session: &mut Option<Ui>, input: Input) -> Result<Value, String> {
         }
         Input::Fixture { event } => {
             tester
-                .update_view(|view| fixture(&mut view.0, event))
+                .update_view(|view| fixture(view, event))
                 .map_err(|error| error.to_string())?;
         }
-        Input::Inspect => return Ok(inspect(&tester.view().0)),
+        Input::Inspect => return Ok(inspect(tester.view())),
         Input::Mount { .. } => unreachable!(),
     }
     let snapshot = tester.snapshot();
@@ -205,11 +206,18 @@ fn execute(session: &mut Option<Ui>, input: Input) -> Result<Value, String> {
             })
         })
         .collect();
-    let text: Vec<_> = tester
-        .placed_nodes()
+    let mut text: Vec<_> = tester
+        .nodes()
         .iter()
-        .filter_map(|node| node.paint.text.as_deref().map(str::to_owned))
+        .filter_map(|node| node.text().map(str::to_owned))
         .collect();
+    text.extend(
+        snapshot
+            .exposed_nodes()
+            .into_iter()
+            .filter(|node| node.role == plico_renderer::SemanticRole::Label)
+            .filter_map(|node| node.label.clone()),
+    );
     Ok(json!({"controls": controls, "text": text}))
 }
 

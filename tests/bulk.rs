@@ -1,9 +1,11 @@
-use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Tester};
+#[path = "support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
+use retained::Tester;
 
-fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
+fn click(ui: &mut Tester<Warden>, label: &str) {
     ui.execute(Command::Click {
         role: "button".into(),
         label: label.into(),
@@ -14,13 +16,11 @@ fn click(ui: &mut Tester<NativeApp<Warden>>, label: &str) {
 #[test]
 fn bulk_selection_is_independent_of_details_and_destructive_actions_require_confirmation() {
     let mut ui = Tester::new(
-        NativeApp(
-            PreviewConfig {
-                screen: "bulk".into(),
-                ..Default::default()
-            }
-            .app(),
-        ),
+        PreviewConfig {
+            screen: "bulk".into(),
+            ..Default::default()
+        }
+        .app(),
         1000,
         720,
     )
@@ -28,22 +28,22 @@ fn bulk_selection_is_independent_of_details_and_destructive_actions_require_conf
     click(&mut ui, "Bulk selection");
     click(&mut ui, "Toggle bulk selection for GitHub");
     click(&mut ui, "Toggle bulk selection for Linear");
-    assert_eq!(ui.view().0.selected, "github");
-    assert_eq!(ui.view().0.bulk_selected.len(), 2);
+    assert_eq!(ui.view().selected, "github");
+    assert_eq!(ui.view().bulk_selected.len(), 2);
     click(&mut ui, "Trash selected");
-    assert!(!ui.view().0.busy);
-    assert!(ui.view().0.bulk_modal.is_open());
+    assert!(!ui.view().busy);
+    assert!(ui.view().bulk_modal_open);
     click(&mut ui, "Cancel bulk action");
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
-    assert!(!ui.view().0.busy);
+    assert!(!ui.view().busy);
     click(&mut ui, "Trash selected");
     click(&mut ui, "Confirm bulk action");
-    assert!(ui.view().0.busy);
-    assert!(ui.view().0.commands.iter().any(|command| matches!(command,
+    assert!(ui.view().busy);
+    assert!(ui.view().commands.iter().any(|command| matches!(command,
         HostCommand::Account { request, .. } if matches!(request.as_ref(), Request::BatchAction { ids, action } if ids == &["github", "linear"] && action == "trash"))));
-    ui.update_view(|view| view.0.lock()).unwrap();
-    assert!(ui.view().0.bulk_selected.is_empty());
-    assert!(!ui.view().0.bulk_modal.is_open());
+    ui.update_view(|view| view.lock()).unwrap();
+    assert!(ui.view().bulk_selected.is_empty());
+    assert!(!ui.view().bulk_modal_open);
 }
 #[test]
 fn demo_cannot_send_bulk_mutations_and_filters_clear_selection() {

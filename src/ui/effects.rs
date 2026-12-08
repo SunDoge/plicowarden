@@ -1,46 +1,41 @@
 use super::*;
-use plico::{
-    OpticalSpring, ShaderAsset,
-    prelude::*,
-    widgets::{numeric_text, shader},
-};
-use std::cell::RefCell;
+use plico::{OpticalSpring, ShaderAsset};
 
 struct SpringSlot {
     spring: OpticalSpring,
     last: std::time::Duration,
 }
 
-fn sample_spring(ui: &mut UiContext, target: f32, omega: f32, damping: f32) -> (f32, bool) {
+fn sample_spring(ui: &mut Ui, target: f32, omega: f32, damping: f32) -> (f32, bool) {
     let now = ui.now();
     let reduced_motion = ui.display_preferences().reduce_motion;
-    let state = ui.state(|| {
-        RefCell::new(SpringSlot {
+    ui.local(
+        || SpringSlot {
             spring: OpticalSpring {
                 x: target,
                 ..Default::default()
             },
             last: now,
-        })
-    });
-    let binding = state.read();
-    let mut slot = binding.borrow_mut();
-    if reduced_motion {
-        slot.spring.x = target;
-        slot.spring.velocity = 0.;
-        slot.last = now;
-        return (target, false);
-    }
-    let dt = now
-        .saturating_sub(slot.last)
-        .as_secs_f32()
-        .clamp(1. / 240., 0.05);
-    slot.last = now;
-    let moving = slot.spring.step(target, omega, damping, dt);
-    if moving {
-        ui.request_animation_frame();
-    }
-    (slot.spring.x, moving)
+        },
+        |slot, ui| {
+            if reduced_motion {
+                slot.spring.x = target;
+                slot.spring.velocity = 0.;
+                slot.last = now;
+                return (target, false);
+            }
+            let dt = now
+                .saturating_sub(slot.last)
+                .as_secs_f32()
+                .clamp(1. / 240., 0.05);
+            slot.last = now;
+            let moving = slot.spring.step(target, omega, damping, dt);
+            if moving {
+                ui.request_animation_frame();
+            }
+            (slot.spring.x, moving)
+        },
+    )
 }
 
 fn shader_color(theme: plico::Theme, color: Color) -> [f32; 4] {
@@ -230,7 +225,7 @@ static TOTP_WAVE_BAR: ShaderAsset = ShaderAsset::new(
     r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
         let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
         let time = plico.resolution_time_scale.z;
-        let fraction = clamp(plico.values[0].x, 0.0, 1.0);
+        let fraction = clamp(plico.values[0].x - time * plico.values[1].z, 0.0, 1.0);
         let urgent = clamp(plico.values[0].y, 0.0, 1.0);
         let track = vec4<f32>(plico.values[0].zw, plico.values[1].xy);
 
@@ -331,7 +326,7 @@ static TOTP_RING: ShaderAsset = ShaderAsset::new(
         let resolution = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
         let time = plico.resolution_time_scale.z;
         let scale = max(plico.resolution_time_scale.w, 0.001);
-        let fraction = clamp(plico.values[0].x, 0.0, 1.0);
+        let fraction = clamp(plico.values[0].x - time * plico.values[2].w, 0.0, 1.0);
         let stroke = max(plico.values[0].y * scale, 1.0);
         let urgent = clamp(plico.values[0].z, 0.0, 1.0);
         let active_color = vec4<f32>(plico.values[0].w, plico.values[1].xyz);
@@ -373,46 +368,148 @@ static TOTP_RING: ShaderAsset = ShaderAsset::new(
     }"#,
 );
 
+/// Soft brand-tinted top ambient aura for the detail canvas header.
+/// Smoothly blends toward the active item's accent hue without lowering text contrast.
+static DETAIL_BRAND_AURA: ShaderAsset = ShaderAsset::new(
+    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let tint = clamp(plico.values[0].xyz, vec3<f32>(0.0), vec3<f32>(1.0));
+        let sweep = plico.values[0].w;
+
+        // Primary radial wash anchored behind the brand icon on the upper-left,
+        // paired with a secondary soft lobe on the upper-right.
+        let p_left = (uv - vec2<f32>(0.16, -0.15)) * vec2<f32>(1.35, 2.2);
+        let p_right = (uv - vec2<f32>(0.82, -0.25)) * vec2<f32>(1.1, 2.0);
+        let lobe1 = exp(-dot(p_left, p_left) * 2.1);
+        let lobe2 = exp(-dot(p_right, p_right) * 1.9) * 0.55;
+
+        // Smooth vertical fade to zero well before the bottom edge.
+        let v_fade = pow(clamp(1.0 - uv.y, 0.0, 1.0), 1.65);
+
+        // Subtle top specular hairline and diagonal sheen during item switches.
+        let top_edge = exp(-uv.y * 28.0) * 0.22;
+        let sheen_pos = mix(-0.35, 1.35, sweep);
+        let diag = (uv.x - uv.y * 0.28) - sheen_pos;
+        let sheen = exp(-diag * diag * 42.0) * sin(clamp(sweep, 0.0, 1.0) * 3.14159265) * 0.14;
+
+        let alpha = clamp((lobe1 * 0.13 + lobe2 * 0.08 + top_edge * 0.10 + sheen) * v_fade, 0.0, 0.20);
+        let col = mix(tint, vec3<f32>(1.0), top_edge * 0.35 + sheen * 1.2);
+        return vec4<f32>(col * alpha, alpha);
+    }"#,
+);
+
+/// Quantum entropy forge backdrop for the generator result card:
+/// subtle strength-tinted ambient wash plus a one-shot luminous sweep on each generation.
+static ENTROPY_FORGE: ShaderAsset = ShaderAsset::new(
+    r#"fn hash21(p: vec2<f32>) -> f32 {
+        let q = fract(p * vec2<f32>(127.1, 311.7));
+        return fract(dot(q, q + 34.5));
+    }
+
+    fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
+        let accent = clamp(plico.values[0].xyz, vec3<f32>(0.0), vec3<f32>(1.0));
+        let pulse = clamp(plico.values[0].w, 0.0, 1.0);
+        let strength = clamp(plico.values[1].x, 0.0, 1.0);
+        let seed = plico.values[1].y;
+
+        // Subtle ambient corner glow scaled by password entropy.
+        let g1 = exp(-dot((uv - vec2<f32>(0.12, 0.18)) * vec2<f32>(1.3, 1.8), (uv - vec2<f32>(0.12, 0.18)) * vec2<f32>(1.3, 1.8)) * 2.4);
+        let g2 = exp(-dot((uv - vec2<f32>(0.88, 0.85)) * vec2<f32>(1.4, 1.7), (uv - vec2<f32>(0.88, 0.85)) * vec2<f32>(1.4, 1.7)) * 2.6);
+        let ambient = (g1 * 0.075 + g2 * 0.055) * (0.45 + 0.55 * strength);
+
+        // One-shot forge sweep from left to right when a new secret is generated.
+        let envelope = sin(pulse * 3.14159265);
+        let front = mix(-0.22, 1.22, pulse);
+        let dist = (uv.x - uv.y * 0.16) - front;
+        let beam = exp(-dist * dist * 58.0) * envelope;
+        let trail = exp(-max(0.0, -dist) * 8.5) * smoothstep(0.08, -0.02, dist) * envelope * 0.45;
+
+        // Crisp micro-sparks illuminated only as the forge wave passes over them.
+        let cell = floor(uv * (res / 18.0));
+        let local_uv = fract(uv * (res / 18.0)) - 0.5;
+        let h = hash21(cell + vec2<f32>(seed * 13.7, seed * 7.3));
+        let spark_mask = step(0.84, h);
+        let diamond = max(abs(local_uv.x) + abs(local_uv.y), 0.0001);
+        let spark = smoothstep(0.24, 0.03, diamond) * spark_mask * (beam * 0.95 + trail * 0.45);
+
+        let alpha = clamp(ambient + beam * 0.18 + trail * 0.08 + spark * 0.28, 0.0, 0.34);
+        let col = mix(accent, vec3<f32>(1.0), clamp(beam * 0.55 + spark * 0.85, 0.0, 0.9));
+        return vec4<f32>(col * alpha, alpha);
+    }"#,
+);
+
 /// Full-bleed midnight aurora & cryptographic orbital field for the login/lock brand pane.
 #[component]
-#[rustfmt::skip]
-pub(crate) fn login_vault_field(ui: &mut UiContext) {
+pub(crate) fn login_vault_field(ui: &mut Ui) {
     let reduced_motion = ui.display_preferences().reduce_motion;
-    shader(ui, &LOGIN_VAULT_FIELD)
+    let _ = shader(&LOGIN_VAULT_FIELD)
         .absolute(0., 0.)
-        .width_percent(100.)
-        .height_percent(100.)
-        .animated(!reduced_motion);
+        .width_full()
+        .height_full()
+        .animated(!reduced_motion)
+        .show(ui);
+}
+
+// Match ShaderWidget's elapsed-time clock so a declaration can set a new
+// fraction without restarting the shader or stepping between integer labels.
+#[derive(Default)]
+struct CountdownPaintClock {
+    started: Option<std::time::Duration>,
+    elapsed: std::time::Duration,
+}
+
+fn countdown_uniforms(
+    ui: &mut Ui,
+    countdown: super::detail::Countdown,
+    running: bool,
+) -> (f32, f32) {
+    let now = ui.now();
+    let elapsed = ui.local(CountdownPaintClock::default, |clock, _| {
+        if running {
+            clock.elapsed + now.saturating_sub(*clock.started.get_or_insert(now))
+        } else {
+            if let Some(start) = clock.started.take() {
+                clock.elapsed += now.saturating_sub(start);
+            }
+            clock.elapsed
+        }
+    });
+    let rate = if running && countdown.seconds > 0 {
+        1. / countdown.period as f32
+    } else {
+        0.
+    };
+    (countdown.fraction + elapsed.as_secs_f32() * rate, rate)
 }
 
 /// Live WGSL plasma countdown bar for the One-time Codes header.
 #[component]
-#[rustfmt::skip]
-pub(crate) fn totp_wave_bar(ui: &mut UiContext, remaining: u32, fraction: f32) {
-    let urgent = remaining <= 5;
-    let track = shader_color(ui.theme(), EDGE);
-    let reduced_motion = ui.display_preferences().reduce_motion;
-    let clamped = if fraction.is_finite() { fraction.clamp(0., 1.) } else { 0. };
-    shader(ui, &TOTP_WAVE_BAR)
-        .width_percent(100.)
+pub(crate) fn totp_wave_bar(ui: &mut Ui, countdown: super::detail::Countdown) {
+    let urgent = countdown.seconds <= 5;
+    let track = shader_color(*ui.theme(), EDGE);
+    let running = !ui.display_preferences().reduce_motion;
+    let (fraction, rate) = countdown_uniforms(ui, countdown, running);
+    let _ = shader(&TOTP_WAVE_BAR)
+        .width_full()
         .height(4.)
         .radius(2.)
         .values(&[
-            clamped,
+            fraction,
             if urgent { 1. } else { 0. },
             track[0],
             track[1],
             track[2],
             track[3],
+            rate,
         ])
-        .animated(!reduced_motion);
+        .animated(running)
+        .show(ui);
 }
 
 /// Interactive-grade brushed-metal & holographic WGSL credit card preview for Card items.
 #[component]
-#[rustfmt::skip]
 pub(crate) fn payment_card_visual(
-    ui: &mut UiContext,
+    ui: &mut Ui,
     brand_label: &str,
     number_display: &str,
     holder: &str,
@@ -429,63 +526,126 @@ pub(crate) fn payment_card_visual(
     } else {
         ([0.10f32, 0.13, 0.22], [0.20, 0.24, 0.36])
     };
-    column(ui).width(344.).min_height(216.).shrink(0.)
-        .radius(14.).corner_smoothing(1.)
+    column()
+        .width(344.)
+        .min_height(216.)
+        .shrink(0.)
+        .radius(14.)
+        .corner_smoothing(1.)
         .position(plico::Position::Relative)
-        .shadow(plico::BoxShadow {
-            offset_x: 0.,
-            offset_y: 10.,
-            blur: 24.,
-            spread: -4.,
-            color: Color::Literal(0x0b152a),
-            opacity: 0.26,
-        }) + |ui| {
-        shader(ui, &PAYMENT_CARD_SURFACE)
-            .absolute(0., 0.)
-            .width_percent(100.)
-            .height_percent(100.)
-            .radius(14.)
-            .values(&[
-                primary[0],
-                primary[1],
-                primary[2],
-                secondary[0],
-                secondary[1],
-                secondary[2],
-            ])
-            .animated(!reduced_motion);
-        column(ui).width_percent(100.).height_percent(100.).padding(20.)
-            .justify(Justify::SpaceBetween) + |ui| {
-            row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-                text(ui, if brand_label.is_empty() { "PAYMENT CARD" } else { brand_label })
-                    .font_size(12).weight(700).color(Color::Literal(0xe2ecff));
-                text(ui, "VIRTUAL VAULT")
-                    .font_size(10).weight(600).color(Color::Literal(0x94b2df));
-            };
-            column(ui).width_percent(100.).gap(12.) + |ui| {
-                text(ui, number_display)
-                    .font_size(19).weight(650)
-                    .font_family(plico::FontFamily::Monospace)
-                    .color(Color::Literal(0xf8fbff))
-                    .width_percent(100.).ellipsis(true);
-                row(ui).width_percent(100.).align(Align::End).justify(Justify::SpaceBetween) + |ui| {
-                    column(ui).width(0.).grow(1.).min_width(0.).gap(2.) + |ui| {
-                        text(ui, "CARDHOLDER").font_size(9).weight(600).color(Color::Literal(0x94b2df));
-                        text(ui, if holder.is_empty() { "—" } else { holder })
-                            .font_size(13).weight(600).color(Color::Literal(0xf1f5ff))
-                            .width_percent(100.).ellipsis(true);
-                    };
-                    column(ui).align(Align::End).gap(2.).shrink(0.) + |ui| {
-                        text(ui, "EXPIRES").font_size(9).weight(600).color(Color::Literal(0x94b2df));
-                        text(ui, if expiry.is_empty() { "••/••" } else { expiry })
-                            .font_size(13).weight(600)
-                            .font_family(plico::FontFamily::Monospace)
-                            .color(Color::Literal(0xf1f5ff));
-                    };
-                };
-            };
-        };
-    };
+        .elevation(Elevation {
+            contact: Some(plico::BoxShadow {
+                offset_x: 0.,
+                offset_y: 10.,
+                blur: 24.,
+                spread: -4.,
+                color: Color::Literal(0x0b152a),
+                opacity: 0.26,
+            }),
+            ambient: None,
+        })
+        .show(ui, |ui| {
+            let _ = shader(&PAYMENT_CARD_SURFACE)
+                .absolute(0., 0.)
+                .width_full()
+                .height_full()
+                .radius(14.)
+                .values(&[
+                    primary[0],
+                    primary[1],
+                    primary[2],
+                    secondary[0],
+                    secondary[1],
+                    secondary[2],
+                ])
+                .animated(!reduced_motion)
+                .show(ui);
+            column()
+                .width_full()
+                .height_full()
+                .padding(20.)
+                .justify(Justify::SpaceBetween)
+                .show(ui, |ui| {
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .justify(Justify::SpaceBetween)
+                        .show(ui, |ui| {
+                            text(if brand_label.is_empty() {
+                                "PAYMENT CARD"
+                            } else {
+                                brand_label
+                            })
+                            .font_size(12.)
+                            .weight(700)
+                            .color(Color::Literal(0xe2ecff))
+                            .show(ui);
+                            text("VIRTUAL VAULT")
+                                .font_size(10.)
+                                .weight(600)
+                                .color(Color::Literal(0x94b2df))
+                                .show(ui);
+                        });
+                    column().width_full().gap(12.).show(ui, |ui| {
+                        column().width_full().show(ui, |ui| {
+                            text(number_display)
+                                .font_size(19.)
+                                .weight(650)
+                                .font_family("monospace")
+                                .color(Color::Literal(0xf8fbff))
+                                .ellipsis(true)
+                                .show(ui);
+                        });
+                        row()
+                            .width_full()
+                            .align(Align::End)
+                            .justify(Justify::SpaceBetween)
+                            .show(ui, |ui| {
+                                column()
+                                    .width(0.)
+                                    .grow(1.)
+                                    .min_width(0.)
+                                    .gap(2.)
+                                    .show(ui, |ui| {
+                                        text("CARDHOLDER")
+                                            .font_size(9.)
+                                            .weight(600)
+                                            .color(Color::Literal(0x94b2df))
+                                            .show(ui);
+                                        column().width_full().show(ui, |ui| {
+                                            text(if holder.is_empty() { "—" } else { holder })
+                                                .font_size(13.)
+                                                .weight(600)
+                                                .color(Color::Literal(0xf1f5ff))
+                                                .ellipsis(true)
+                                                .show(ui);
+                                        });
+                                    });
+                                column()
+                                    .align(Align::End)
+                                    .gap(2.)
+                                    .shrink(0.)
+                                    .show(ui, |ui| {
+                                        text("EXPIRES")
+                                            .font_size(9.)
+                                            .weight(600)
+                                            .color(Color::Literal(0x94b2df))
+                                            .show(ui);
+                                        text(if expiry.is_empty() {
+                                            "••/••"
+                                        } else {
+                                            expiry
+                                        })
+                                        .font_size(13.)
+                                        .weight(600)
+                                        .font_family("monospace")
+                                        .color(Color::Literal(0xf1f5ff))
+                                        .show(ui);
+                                    });
+                            });
+                    });
+                });
+        });
 }
 
 /// Estimate password entropy in bits from character classes and length.
@@ -531,16 +691,15 @@ pub(crate) fn strength_meta(bits: f32) -> (&'static str, Color) {
 
 /// Spring-animated analytic WGSL password strength bar.
 #[component]
-#[rustfmt::skip]
-pub(crate) fn strength_meter(ui: &mut UiContext, bits: f32, subtitle: &str) {
+pub(crate) fn strength_meter(ui: &mut Ui, bits: f32, subtitle: &str) {
     let target = (bits / 112.).clamp(0.06, 1.);
     let reduced_motion = ui.display_preferences().reduce_motion;
     let (level, moving) = sample_spring(ui, target, 18., 0.88);
-    let track = shader_color(ui.theme(), Color::Border);
+    let track = shader_color(*ui.theme(), Color::Border);
     let (_, tone) = strength_meta(bits);
-    column(ui).width_percent(100.).gap(6.) + |ui| {
-        shader(ui, &STRENGTH_METER)
-            .width_percent(100.)
+    column().width_full().gap(6.).show(ui, |ui| {
+        let _ = shader(&STRENGTH_METER)
+            .width_full()
             .height(6.)
             .radius(3.)
             .values(&[
@@ -551,58 +710,81 @@ pub(crate) fn strength_meter(ui: &mut UiContext, bits: f32, subtitle: &str) {
                 track[2],
                 track[3],
             ])
-            .animated(moving && !reduced_motion);
-        row(ui).width_percent(100.).align(Align::Center).justify(Justify::SpaceBetween) + |ui| {
-            text(ui, subtitle).font_size(12).weight(600).color(tone);
-            text!(ui, "{} bits", bits.round() as u32)
-                .font_size(11)
-                .font_family(plico::FontFamily::Monospace)
-                .color(MUTED);
-        };
-    };
+            .animated(moving && !reduced_motion)
+            .show(ui);
+        row()
+            .width_full()
+            .align(Align::Center)
+            .justify(Justify::SpaceBetween)
+            .show(ui, |ui| {
+                text(subtitle)
+                    .font_size(12.)
+                    .weight(600)
+                    .color(tone)
+                    .show(ui);
+                text(format!("{} bits", bits.round() as u32))
+                    .font_size(11.)
+                    .font_family("monospace")
+                    .color(MUTED)
+                    .show(ui);
+            });
+    });
 }
 
 /// Upgraded single-surface analytic WGSL TOTP countdown ring with rolling numeric seconds.
 #[component]
-#[rustfmt::skip]
-pub(crate) fn totp_ring(ui: &mut UiContext, remaining: u32, fraction: f32) {
+pub(crate) fn totp_ring(ui: &mut Ui, countdown: super::detail::Countdown) {
+    let remaining = countdown.seconds;
     let size = 34.;
     let urgent = remaining <= 5;
-    let color = if urgent { Color::Warning } else { Color::Accent };
-    let active = shader_color(ui.theme(), color);
-    let track = shader_color(ui.theme(), EDGE);
-    let reduced_motion = ui.display_preferences().reduce_motion;
-    let clamped = if fraction.is_finite() { fraction.clamp(0., 1.) } else { 0. };
-    column(ui).width(size).height(size).shrink(0.)
-        .position(plico::Position::Relative) + |ui|
-    {
-        shader(ui, &TOTP_RING)
-            .width(size)
-            .height(size)
-            .shrink(0.)
-            .radius(size * 0.5)
-            .values(&[
-                clamped,
-                2.5,
-                if urgent { 1. } else { 0. },
-                active[0],
-                active[1],
-                active[2],
-                active[3],
-                track[0],
-                track[1],
-                track[2],
-                track[3],
-            ])
-            .animated(urgent && !reduced_motion);
-        column(ui).absolute(0., 0.).width(size).height(size)
-            .align(Align::Center).justify(Justify::Center)
-            .font_size(11).font_weight(650)
-            .font_family(plico::FontFamily::Monospace) + |ui| {
-            let label = remaining.to_string();
-            numeric_text(ui, &label, true);
-        };
+    let color = if urgent {
+        Color::Warning
+    } else {
+        Color::Accent
     };
+    let active = shader_color(*ui.theme(), color);
+    let track = shader_color(*ui.theme(), EDGE);
+    let running = remaining > 0 && !ui.display_preferences().reduce_motion;
+    let (fraction, rate) = countdown_uniforms(ui, countdown, running);
+    column()
+        .width(size)
+        .height(size)
+        .shrink(0.)
+        .position(plico::Position::Relative)
+        .show(ui, |ui| {
+            let _ = shader(&TOTP_RING)
+                .width(size)
+                .height(size)
+                .shrink(0.)
+                .radius(size * 0.5)
+                .values(&[
+                    fraction,
+                    2.5,
+                    if urgent { 1. } else { 0. },
+                    active[0],
+                    active[1],
+                    active[2],
+                    active[3],
+                    track[0],
+                    track[1],
+                    track[2],
+                    track[3],
+                    rate,
+                ])
+                .animated(running)
+                .show(ui);
+            column()
+                .absolute(0., 0.)
+                .width(size)
+                .height(size)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .font_size(11.)
+                .show(ui, |ui| {
+                    let label = remaining.to_string();
+                    numeric_text(&label, true).show(ui);
+                });
+        });
 }
 
 const COPY_FEEDBACK_WINDOW: std::time::Duration = std::time::Duration::from_millis(1250);
@@ -610,7 +792,7 @@ const COPY_FEEDBACK_WINDOW: std::time::Duration = std::time::Duration::from_mill
 /// Returns true while copy-success feedback is active for `key`, and schedules a
 /// single rebuild when the feedback window ends so no idle frames are spent.
 pub(crate) fn is_copied(
-    ui: &mut UiContext,
+    ui: &mut Ui,
     copied: Option<&(String, std::time::Duration)>,
     key: &str,
 ) -> bool {
@@ -631,23 +813,233 @@ pub(crate) fn is_copied(
 
 /// Icon-only copy button that morphs into a green check mark with spring pop when copied.
 #[component]
-#[rustfmt::skip]
-pub(crate) fn copy_tool(ui: &mut UiContext, label: &str, copied: bool, disabled: bool) -> bool {
+pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) -> bool {
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    (button_base(ui, label).width(32.).height(32.).padding(0.).radius(RADIUS)
+    button_base(label)
+        .width(32.)
+        .height(32.)
+        .padding(0.)
+        .radius(RADIUS)
         .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
-        .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
-        .background_alpha(if copied { 1. } else { 0. })
-        .hover_background(if copied { Color::Literal(0xdcfce7) } else { Color::ControlHover })
-        .scale(scale, scale)
-        .align(Align::Center).justify(Justify::Center).disabled(disabled) + |ui| {
-        glyph(
-            ui,
-            if copied { "check" } else { "copy" },
-            15.,
-            if copied { Color::Success } else { MUTED },
-        );
-    }).response.clicked()
+        .background(ui.theme().with_alpha(
+            if copied {
+                Color::Literal(0xdcfce7)
+            } else {
+                Color::Panel
+            },
+            if copied { 1. } else { 0. },
+        ))
+        .hover_background(if copied {
+            Color::Literal(0xdcfce7)
+        } else {
+            Color::ControlHover
+        })
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .disabled(disabled)
+        .show_children(ui, |ui| {
+            glyph_transition(
+                ui,
+                if copied { "check" } else { "copy" },
+                15. * scale,
+                if copied { Color::Success } else { MUTED },
+            );
+        })
+        .response
+        .clicked()
+}
+
+fn literal_rgb(hex: u32) -> [f32; 3] {
+    [
+        f32::from(((hex >> 16) & 0xff) as u8) / 255.,
+        f32::from(((hex >> 8) & 0xff) as u8) / 255.,
+        f32::from((hex & 0xff) as u8) / 255.,
+    ]
+}
+
+struct AuraSweepState {
+    last_color: u32,
+    started_at: Option<std::time::Duration>,
+}
+
+/// Smoothly spring-interpolated brand aura behind the detail card header.
+#[component]
+pub(crate) fn detail_brand_aura(ui: &mut Ui, color: u32) {
+    let [tr, tg, tb] = literal_rgb(color);
+    let (r, _) = sample_spring(ui, tr, 14., 0.92);
+    let (g, _) = sample_spring(ui, tg, 14., 0.92);
+    let (b, _) = sample_spring(ui, tb, 14., 0.92);
+    let now = ui.now();
+    let reduced_motion = ui.display_preferences().reduce_motion;
+    let sweep = ui.local(
+        || AuraSweepState {
+            last_color: color,
+            started_at: None,
+        },
+        |state, ui| {
+            if state.last_color != color {
+                state.last_color = color;
+                state.started_at = (!reduced_motion).then_some(now);
+            }
+            if reduced_motion {
+                state.started_at = None;
+                return 0.;
+            }
+            let Some(started) = state.started_at else {
+                return 0.;
+            };
+            let raw = now.saturating_sub(started).as_secs_f32() / 0.52;
+            if raw >= 1. {
+                state.started_at = None;
+                0.
+            } else {
+                ui.request_animation_frame();
+                Easing::EaseOut.sample(f64::from(raw)) as f32
+            }
+        },
+    );
+    let _ = shader(&DETAIL_BRAND_AURA)
+        .absolute(0., 0.)
+        .width_full()
+        .height(108.)
+        .radius(RADIUS)
+        .values(&[r, g, b, sweep])
+        .animated(false)
+        .show(ui);
+}
+
+struct ForgePulseState {
+    last_fingerprint: u64,
+    started_at: Option<std::time::Duration>,
+    generation: u32,
+}
+
+fn quick_fingerprint(value: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in value.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// Strength-tinted WGSL backdrop with a one-shot luminous sweep whenever a new secret is generated.
+#[component]
+pub(crate) fn entropy_forge_backdrop(ui: &mut Ui, bits: f32, value: &str) {
+    let fp = quick_fingerprint(value);
+    let now = ui.now();
+    let reduced_motion = ui.display_preferences().reduce_motion;
+    let (_, tone) = strength_meta(bits);
+    let accent = shader_color(*ui.theme(), tone);
+    let strength = (bits / 112.).clamp(0.08, 1.);
+    let (pulse, seed) = ui.local(
+        || ForgePulseState {
+            last_fingerprint: fp,
+            started_at: None,
+            generation: 1,
+        },
+        |state, ui| {
+            if state.last_fingerprint != fp {
+                state.last_fingerprint = fp;
+                state.generation = state.generation.wrapping_add(1);
+                state.started_at = (!reduced_motion).then_some(now);
+            }
+            if reduced_motion {
+                state.started_at = None;
+                return (0., state.generation as f32);
+            }
+            let Some(started) = state.started_at else {
+                return (0., state.generation as f32);
+            };
+            let raw = now.saturating_sub(started).as_secs_f32() / 0.62;
+            if raw >= 1. {
+                state.started_at = None;
+                (0., state.generation as f32)
+            } else {
+                ui.request_animation_frame();
+                (
+                    Easing::EaseOut.sample(f64::from(raw)) as f32,
+                    state.generation as f32,
+                )
+            }
+        },
+    );
+    let _ = shader(&ENTROPY_FORGE)
+        .absolute(0., 0.)
+        .width_full()
+        .height_full()
+        .radius(RADIUS)
+        .values(&[accent[0], accent[1], accent[2], pulse, strength, seed])
+        .animated(false)
+        .show(ui);
+}
+
+struct ScrambleState {
+    last_fingerprint: u64,
+    was_active: bool,
+    started_at: Option<std::time::Duration>,
+}
+
+const SCRAMBLE_ALPHABET: &[u8] = b"#%&*@+=?!0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// Decrypt-style left-to-right glyph scramble whenever a revealed secret changes
+/// or transitions from masked to visible. Settled frames spend zero animation work.
+#[component]
+pub(crate) fn cipher_scramble(ui: &mut Ui, value: &str, active: bool) -> String {
+    let fp = quick_fingerprint(value);
+    let now = ui.now();
+    let reduced_motion = ui.display_preferences().reduce_motion;
+    let progress = ui.local(
+        || ScrambleState {
+            last_fingerprint: fp,
+            was_active: active,
+            started_at: None,
+        },
+        |state, ui| {
+            let became_active = active && !state.was_active;
+            let changed_while_active = active && state.last_fingerprint != fp;
+            state.was_active = active;
+            state.last_fingerprint = fp;
+            if !active || reduced_motion {
+                state.started_at = None;
+                return 1.;
+            }
+            if became_active || changed_while_active {
+                state.started_at = Some(now);
+            }
+            let Some(started) = state.started_at else {
+                return 1.;
+            };
+            let raw = now.saturating_sub(started).as_secs_f32() / 0.26;
+            if raw >= 1. {
+                state.started_at = None;
+                1.
+            } else {
+                ui.request_animation_frame();
+                raw
+            }
+        },
+    );
+    if !active || progress >= 1. || value.is_empty() {
+        return value.to_owned();
+    }
+    let chars: Vec<char> = value.chars().collect();
+    let total = chars.len().max(1);
+    let locked = ((progress * total as f32).floor() as usize).min(total);
+    let tick = (now.as_millis() / 28) as usize;
+    let mut out = String::with_capacity(value.len());
+    for (index, ch) in chars.into_iter().enumerate() {
+        if index < locked || ch.is_whitespace() || ch == '-' {
+            out.push(ch);
+        } else {
+            let mix = tick
+                .wrapping_mul(17)
+                .wrapping_add(index.wrapping_mul(31))
+                .wrapping_add((fp as usize) & 0xff);
+            out.push(SCRAMBLE_ALPHABET[mix % SCRAMBLE_ALPHABET.len()] as char);
+        }
+    }
+    out
 }

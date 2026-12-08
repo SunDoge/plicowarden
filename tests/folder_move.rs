@@ -1,7 +1,9 @@
-use plico_desktop::NativeApp;
-use plico_runtime::testing::{Command, Tester};
+#[path = "support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
+use retained::Tester;
 fn fixture() -> Warden {
     PreviewConfig {
         screen: "folders".into(),
@@ -9,7 +11,7 @@ fn fixture() -> Warden {
     }
     .app()
 }
-fn click(ui: &mut Tester<NativeApp<Warden>>, role: &str, label: &str) {
+fn click(ui: &mut Tester<Warden>, role: &str, label: &str) {
     ui.execute(Command::Click {
         role: role.into(),
         label: label.into(),
@@ -19,16 +21,16 @@ fn click(ui: &mut Tester<NativeApp<Warden>>, role: &str, label: &str) {
 }
 #[test]
 fn single_move_can_remove_a_folder_and_keeps_the_current_item_selected() {
-    let mut ui = Tester::new(NativeApp(fixture()), 820, 640).unwrap();
+    let mut ui = Tester::new(fixture(), 820, 640).unwrap();
     click(&mut ui, "button", "Move to folder");
-    assert_eq!(ui.view().0.move_ids, ["github"]);
+    assert_eq!(ui.view().move_ids, ["github"]);
     click(&mut ui, "combobox", "Destination folder");
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
     click(&mut ui, "option", "No folder");
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
     click(&mut ui, "button", "Move selected items");
-    assert_eq!(ui.view().0.selected, "github");
-    assert!(ui.view().0.commands.iter().any(|command| matches!(command,
+    assert_eq!(ui.view().selected, "github");
+    assert!(ui.view().commands.iter().any(|command| matches!(command,
         HostCommand::Account { request, .. } if matches!(request.as_ref(), Request::MoveToFolder { ids, folder_id: None } if ids == &["github"]))));
 }
 #[test]
@@ -41,7 +43,7 @@ fn bulk_move_uses_selected_ids_and_rejects_a_removed_destination() {
     app.folders.pop();
     app.move_items();
     assert!(!app.busy);
-    assert!(app.move_modal.is_open());
+    assert!(app.move_modal_open);
     assert!(app.error.contains("no longer exists"));
     app.move_folder = app.folders[0].id.clone();
     app.move_items();
@@ -51,7 +53,7 @@ fn bulk_move_uses_selected_ids_and_rejects_a_removed_destination() {
     );
     app.lock();
     assert!(app.move_ids.is_empty());
-    assert!(!app.move_modal.is_open());
+    assert!(!app.move_modal_open);
 }
 #[test]
 fn unfiled_filter_excludes_archived_and_trashed_items_and_cancel_does_not_write() {
@@ -79,7 +81,7 @@ fn unfiled_filter_excludes_archived_and_trashed_items_and_cancel_does_not_write(
             .all(|item| item.folder.is_none() && !item.archived && !item.deleted)
     );
     app.open_move_dialog(vec!["github".into()]);
-    app.move_modal.close();
+    app.move_modal_open = false;
     app.move_items();
     assert!(!app.busy && app.commands.is_empty());
 }

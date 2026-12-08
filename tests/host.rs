@@ -1,8 +1,9 @@
-use plico_runtime::{
-    HostView,
-    testing::{Command, Tester},
-};
+#[path = "support/retained.rs"]
+mod retained;
+use plico_renderer::testing::Command;
+use plico_tree::TreeView;
 use plicowarden::{Warden, host::Host};
+use retained::Tester;
 use std::{
     sync::{Arc, mpsc},
     time::Duration,
@@ -45,7 +46,7 @@ fn rejected_login_preserves_password_for_retry_and_can_return_to_demo() {
     ui.update_view(|view| view.app.region = "unsupported-test-region".into())
         .unwrap();
     type_text(&mut ui, "Master password", "synthetic-test-password");
-    let tree = serde_json::to_string(&ui.declarations()).unwrap();
+    let tree = ui.text_evidence();
     assert!(!tree.contains("synthetic-test-password"));
     click(&mut ui, "Sign in");
     assert!(!ui.view().app.password.is_empty());
@@ -90,7 +91,10 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
             })
         ));
     }
-    ui.update_view(|view| view.app.zoom.set(1.25)).unwrap();
+    ui.update_view(|view| {
+        view.app.zoom.set(1.25);
+    })
+    .unwrap();
     click(&mut ui, "Save appearance");
     while ui.view().app.settings_saving {
         rx.recv_timeout(Duration::from_secs(60))
