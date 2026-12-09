@@ -819,6 +819,7 @@ impl Warden {
             return;
         }
         button_base("Move window")
+            .keep_pointer_focus()
             .track_press()
             .width(0.)
             .grow(1.)

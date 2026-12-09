@@ -121,13 +121,13 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
     assert!(ui.take_effect().map(|effect| effect.payload).is_none());
     // Settings is a modal sheet: close it before exercising the window drag.
     click(&mut ui, "Close settings");
-    let bounds = ui
-        .snapshot()
+    let snapshot = ui.snapshot();
+    let drag_region = snapshot
         .exposed_nodes()
         .into_iter()
         .find(|n| n.label.as_deref() == Some("Move window"))
-        .unwrap()
-        .bounds;
+        .unwrap();
+    let bounds = drag_region.bounds;
     // The centered palette trigger sits over the middle of the drag region.
     let position = Point {
         x: f64::from(bounds[0] + 8.),
@@ -144,6 +144,11 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
         }))
         .unwrap();
         if phase == PointerPhase::Down {
+            assert_ne!(
+                ui.snapshot().focus,
+                Some(drag_region.id),
+                "dragging must not focus the title bar and paint a focus ring"
+            );
             assert!(matches!(
                 ui.take_effect().map(|effect| effect.payload),
                 Some(EffectPayload::WindowControl {
