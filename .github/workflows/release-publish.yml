@@ -4,15 +4,6 @@ on:
   pull_request:
     branches: [main]
     types: [closed]
-  push:
-    branches: [main]
-    paths:
-      - Cargo.lock
-      - Cargo.toml
-      - 'crates/**/Cargo.toml'
-      - '.cargo/**'
-      - scripts/release-build.sh
-      - .github/workflows/release-publish.yml
   schedule:
     # Refresh dependency caches used by release builds.
     - cron: '37 3 * * 2,6'
@@ -31,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.cache_only == true) && 'release-cache-warm' || 'release-publish' }}
+  group: ${{ (github.event_name == 'schedule' || inputs.cache_only == true) && 'release-cache-warm' || 'release-publish' }}
   cancel-in-progress: false
 
 env:
@@ -45,7 +36,7 @@ jobs:
   plan:
     name: Validate release source
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       (github.event.pull_request.merged == true &&
        startsWith(github.event.pull_request.title, 'chore: release Plicowarden'))
     runs-on: ubuntu-24.04
@@ -68,7 +59,7 @@ jobs:
         shell: bash
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
-          CACHE_ONLY: ${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.cache_only == true }}
+          CACHE_ONLY: ${{ github.event_name == 'schedule' || inputs.cache_only == true }}
         run: |
           set -euo pipefail
           if [[ "$CACHE_ONLY" == true && ( "$GITHUB_REF" != refs/heads/main || -n "$REQUESTED_TAG" ) ]]; then
