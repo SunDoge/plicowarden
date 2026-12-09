@@ -21,8 +21,8 @@ const POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 pub(super) struct ApprovedDeviceLogin {
     client: PasswordManagerClient,
-    tokens: bitwarden_state::settings::Setting<AuthenticationTokens>,
-    login_method: bitwarden_state::settings::Setting<UserLoginMethod>,
+    tokens: bitwarden_state::persisted_value::PersistedValue<AUTHENTICATION_TOKENS>,
+    login_method: bitwarden_state::persisted_value::PersistedValue<USER_LOGIN_METHOD>,
     email: String,
     icon_base_url: String,
     id: uuid::Uuid,
@@ -133,12 +133,8 @@ impl VaultService {
         let (settings, icon_base_url) = login_configuration(&config)?;
         let registry = bitwarden_state::registry::StateRegistry::new_with_memory_db();
         let state = Arc::new(crate::cache::State::new(&registry));
-        let tokens = registry
-            .setting(AUTHENTICATION_TOKENS)
-            .map_err(|_| "Could not prepare device sign-in.")?;
-        let login_method = registry
-            .setting(USER_LOGIN_METHOD)
-            .map_err(|_| "Could not prepare device sign-in.")?;
+        let tokens = registry.value::<AUTHENTICATION_TOKENS>();
+        let login_method = registry.value::<USER_LOGIN_METHOD>();
         let client = diagnostics::client_with_state(settings, registry);
         client
             .0
@@ -242,6 +238,7 @@ impl VaultService {
                 email: pending.email.clone(),
                 auth_request_id: Some(pending.id.to_string()),
                 sso_email2_fa_session_token: None,
+                device_identifier: Some(PASSWORD_LOGIN_DEVICE_IDENTIFIER.into()),
             }))
             .await
             .map_err(|_| "Could not send the email verification code.".into())
@@ -377,7 +374,7 @@ impl VaultService {
             .map_err(|_| "Could not decrypt the vault key from the approved request.")?;
         pending
             .login_method
-            .update(UserLoginMethod::Username {
+            .set(UserLoginMethod::Username {
                 client_id: DEVICE_CLIENT_ID.into(),
                 email: pending.email.clone(),
                 kdf,
@@ -386,7 +383,7 @@ impl VaultService {
             .map_err(|_| "Could not save the device login method.")?;
         pending
             .tokens
-            .update(AuthenticationTokens {
+            .set(AuthenticationTokens {
                 access_token: token.access_token.to_string(),
                 refresh_token: token.refresh_token.map(|value| value.to_string()),
                 expires_on: Utc::now().timestamp().saturating_add(

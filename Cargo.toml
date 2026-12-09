@@ -12,27 +12,27 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "460287fa3b6238788091f63c48bede739832d771" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "ea5fa054bc1720cd1442151cf5ca1c83fe3e067d" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "ea5fa054bc1720cd1442151cf5ca1c83fe3e067d", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "ea5fa054bc1720cd1442151cf5ca1c83fe3e067d" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "ea5fa054bc1720cd1442151cf5ca1c83fe3e067d" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "ea5fa054bc1720cd1442151cf5ca1c83fe3e067d" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
-bitwarden-api-api = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-api-base = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-auth = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-core = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e", features = ["internal"] }
-bitwarden-crypto = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-crypto-sync-handler = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-encoding = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-exporters = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-importers = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-pm = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-state = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-sync = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
-bitwarden-vault = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "fbd21679c1c3690cba424ad3dbb0ba662eb9863e" }
+bitwarden-api-api = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-api-base = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-auth = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-core = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253", features = ["internal"] }
+bitwarden-crypto = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-crypto-sync-handler = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-encoding = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-exporters = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-importers = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-pm = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-state = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-sync = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-vault = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 
 # Shared ordinary dependencies inherit their version and additive features.
 directories = "6"

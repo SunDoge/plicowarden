@@ -17,16 +17,18 @@ pub(super) fn client_with_state(
     settings: ClientSettings,
     registry: bitwarden_state::registry::StateRegistry,
 ) -> PasswordManagerClient {
-    PasswordManagerClient(
-        bitwarden_core::ClientBuilder::new()
-            .with_settings(settings)
-            .with_state(registry)
-            .with_token_handler(Arc::new(
-                bitwarden_auth::token_management::PasswordManagerTokenHandler::default(),
-            ))
-            .with_middleware(vec![Arc::new(Transport)])
-            .build(),
-    )
+    let client = bitwarden_core::ClientBuilder::new()
+        .with_settings(settings)
+        .with_state(registry)
+        .with_token_handler(Arc::new(
+            bitwarden_auth::token_management::PasswordManagerTokenHandler::default(),
+        ))
+        .with_middleware(vec![Arc::new(Transport)])
+        .build();
+    client
+        .km_state_bridge()
+        .register_bridge(Box::new(key_state::KeyState::default()));
+    PasswordManagerClient(client)
 }
 
 pub(super) struct Timing(&'static str, Option<Instant>);

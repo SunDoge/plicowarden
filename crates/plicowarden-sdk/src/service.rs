@@ -3,6 +3,7 @@ mod backup;
 mod device_login;
 mod diagnostics;
 mod items;
+mod key_state;
 mod transfer;
 pub use items::{BatchFailure, BatchMutation, EditData, ItemPatch, Mutation};
 pub use transfer::{ExportKind, TransferResult};
@@ -36,7 +37,7 @@ use tokio::sync::RwLock;
 use zeroize::{Zeroize, Zeroizing};
 const DEFAULT_AUTO_LOCK_AFTER: Duration = Duration::from_secs(300);
 const CACHED_REAUTH_PASSWORD_TTL: Duration = Duration::from_secs(120);
-// sdk-internal fbd21679's password login registers this exact identifier in
+// sdk-internal's password login registers this exact identifier in
 // bitwarden-core/src/auth/login/password.rs. Official Server validates that an
 // auth-request response comes from the same registered device. Keep this in
 // sync with the pinned SDK until its login API accepts an application ID.
@@ -1078,8 +1079,9 @@ impl VaultService {
             .client
             .vault()
             .ciphers()
-            .decrypt_list_with_failures(capture.ciphers.clone())
-            .await;
+            .decrypt_list_with_failures(capture.ciphers.clone().into())
+            .await
+            .map_err(|error| format!("The SDK could not decrypt items: {error}"))?;
         let mut items = result
             .successes
             .into_iter()
@@ -1277,19 +1279,15 @@ impl VaultService {
 
     async fn item_details(&self, id: &str, include_secrets: bool) -> Result<ItemDetails, String> {
         let view = self.decrypt_one(id).await?;
-        let session = self.session.as_ref().ok_or_else(locked)?;
-        let passkeys = session
-            .client
-            .vault()
-            .ciphers()
-            .decrypt_fido2_credentials(view.clone())
-            .map_err(|_| "The SDK could not decrypt this item's passkeys.".to_string())?
-            .into_iter()
+        let passkeys = view
+            .login
+            .iter()
+            .flat_map(|login| login.fido2_credentials.iter().flatten())
             .map(|passkey| PasskeyDetails {
-                rp_id: passkey.rp_id,
-                rp_name: passkey.rp_name,
-                user_name: passkey.user_name,
-                user_display_name: passkey.user_display_name,
+                rp_id: passkey.rp_id.clone(),
+                rp_name: passkey.rp_name.clone(),
+                user_name: passkey.user_name.clone(),
+                user_display_name: passkey.user_display_name.clone(),
                 created_at: passkey.creation_date.timestamp(),
             })
             .collect();
@@ -2029,6 +2027,7 @@ mod tests {
                         kdf,
                         salt: email.into(),
                         master_key_wrapped_user_key: wrapped,
+                        contained_key_id: None,
                     }),
                     ..Default::default()
                 }))),

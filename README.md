@@ -59,6 +59,67 @@ python3 scripts/run-recipes.py
 python3 scripts/run-recipes.py --no-build --semantic
 ```
 
+## Security Model
+
+**Memory.** The master-password input uses a Plico secret buffer. Its value and
+composition buffers use `Zeroizing<String>` and are wiped when the last buffer
+owner drops them. Clearing the field also wipes its value. Plicowarden wraps
+the submitted password and values returned by the dedicated password reveal,
+card number reveal, and password history requests in zeroizing storage.
+Showing the master password makes a plaintext copy for rendering. Decrypted
+item details and edit data can include ordinary strings holding notes,
+identity fields, or credentials. These strings, the in-memory search index,
+and temporary copies in the UI, renderer, platform or SDK lack a complete
+zeroization guarantee. Locking drops the active vault state, but cannot
+guarantee that every plaintext copy in process memory has been erased.
+
+**Transport.** Self-hosted servers and their individual service URLs must use
+HTTPS. Debug builds allow HTTP only for configured URLs on `localhost` or
+loopback IP addresses. Private LAN addresses also require HTTPS. The desktop
+network stack verifies server certificates using platform trust. A self-signed
+server or private CA needs a trusted certificate on the device and a certificate
+valid for the server hostname. Plicowarden has no app-level certificate import,
+TLS verification bypass, or mTLS client certificate configuration.
+
+**Storage.** The account database is `accounts-v1/accounts.sqlite3` relative to
+the application data directory. SQLite WAL and shared-memory files can appear
+alongside it.
+
+| Platform | Application data directory |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/plicowarden` or `~/.local/share/plicowarden` |
+| macOS | `~/Library/Application Support/Plicowarden` |
+| Windows | `%LOCALAPPDATA%\Plicowarden\data` |
+
+The cache stores account metadata such as email and server URLs in plaintext.
+The vault snapshot and SDK access/refresh tokens are stored in an authenticated
+envelope encrypted with the vault user key. The database stores the user key
+wrapped for master-password unlock. The master password and decrypted vault
+fields are kept out of the database. If enabled, Touch ID stores an unlock
+credential in macOS Keychain. Windows Hello protects an unlock key stored as
+`accounts-v1/windows-hello-<credential-id>.sealed` using an OS-managed credential.
+See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
+
+**Release provenance.** The release workflow attests the published packages and
+`SHA256SUMS` through GitHub Actions. Verify a downloaded asset with
+`gh attestation verify PATH_TO_ASSET --repo SunDoge/plicowarden`.
+[GitHub artifact attestation documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
+
+## Limitations
+
+Plicowarden has **not undergone a third-party security audit**.
+
+Currently unsupported:
+
+- WebAuthn/FIDO2 security-key sign-in and passkey creation or use. The vault
+  can display metadata for existing passkeys.
+- Browser and system autofill, system credential-provider integration, and
+  desktop autotype.
+- Biometric unlock on Linux. macOS Touch ID requires signing the app with
+  compatible Keychain entitlements. Windows Hello PIN unlock has been verified
+  on Windows 11, with fingerprint and face recognition still unverified.
+  [Touch ID signing instructions](docs/packaging.md#signing-your-macos-build-for-touch-id)
+
 ## Documentation
 
 - [Capability inventory and remaining parity work](docs/client-parity.md)

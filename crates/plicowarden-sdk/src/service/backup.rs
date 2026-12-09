@@ -212,8 +212,7 @@ impl PersonalBackup {
             }
             let (mut view, passkeys) = backup_item.into_view()?;
             if !passkeys.is_empty() {
-                let keys = client.0.internal.get_key_store();
-                view.set_new_fido2_credentials(&mut keys.context(), passkeys)
+                view.set_new_fido2_credentials(passkeys)
                     .map_err(|_| "Could not encrypt backup passkeys.")?;
             }
             let encrypted = client
@@ -282,9 +281,8 @@ mod tests {
         };
         let email = "backup-fixture@example.invalid";
         registry
-            .setting(USER_LOGIN_METHOD)
-            .unwrap()
-            .update(UserLoginMethod::Username {
+            .value::<USER_LOGIN_METHOD>()
+            .set(UserLoginMethod::Username {
                 email: email.into(),
                 client_id: "desktop".into(),
                 kdf: kdf.clone(),

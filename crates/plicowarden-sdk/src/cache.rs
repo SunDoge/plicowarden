@@ -13,7 +13,7 @@ use bitwarden_crypto::{
     PrimitiveEncryptable, SymmetricCryptoKey,
 };
 use bitwarden_crypto_sync_handler::CryptoSyncData;
-use bitwarden_state::{registry::StateRegistry, settings::Setting};
+use bitwarden_state::{persisted_value::PersistedValue, registry::StateRegistry};
 use rusqlite::{OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -57,33 +57,29 @@ impl Drop for Payload {
     }
 }
 pub(crate) struct State {
-    tokens: Setting<AuthenticationTokens>,
-    method: Setting<UserLoginMethod>,
+    tokens: PersistedValue<AUTHENTICATION_TOKENS>,
+    method: PersistedValue<USER_LOGIN_METHOD>,
 }
 impl State {
     pub(crate) fn new(registry: &StateRegistry) -> Self {
         Self {
-            tokens: registry
-                .setting(AUTHENTICATION_TOKENS)
-                .expect("registered token setting"),
-            method: registry
-                .setting(USER_LOGIN_METHOD)
-                .expect("registered login method setting"),
+            tokens: registry.value::<AUTHENTICATION_TOKENS>(),
+            method: registry.value::<USER_LOGIN_METHOD>(),
         }
     }
     pub(crate) async fn restore(&self, payload: &Payload) -> Result<(), String> {
         self.tokens
-            .update(payload.tokens.clone())
+            .set(payload.tokens.clone())
             .await
             .map_err(|_| "Could not restore cached session")?;
         self.method
-            .update(payload.method.clone())
+            .set(payload.method.clone())
             .await
             .map_err(|_| "Could not restore cached login method")?;
         Ok(())
     }
     pub(crate) async fn access_token(&self) -> Option<Zeroizing<String>> {
-        let mut tokens = self.tokens.get().await.ok().flatten()?;
+        let mut tokens = self.tokens.get().await.ok()?;
         let access_token = Zeroizing::new(std::mem::take(&mut tokens.access_token));
         if let Some(refresh_token) = &mut tokens.refresh_token {
             refresh_token.zeroize();
@@ -409,14 +405,12 @@ pub(crate) async fn save(
             .tokens
             .get()
             .await
-            .map_err(|_| "Could not read session tokens")?
-            .ok_or("Missing session tokens")?,
+            .map_err(|_| "Could not read session tokens")?,
         method: state
             .method
             .get()
             .await
-            .map_err(|_| "Could not read login method")?
-            .ok_or("Missing login method")?,
+            .map_err(|_| "Could not read login method")?,
     };
     let plaintext = Zeroizing::new(
         serde_json::to_string(&payload).map_err(|_| "Could not encode cached vault")?,
@@ -508,9 +502,33 @@ mod tests {
                 kdf,
                 salt: config.email,
                 master_key_wrapped_user_key: wrapped,
+                contained_key_id: None,
             },
             payload: plaintext.as_str().encrypt_with_key(&user.0).unwrap(),
         }
+    }
+    #[test]
+    fn cache_written_before_the_sdk_added_a_key_id_still_unlocks() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config("https://old-cache.example.invalid");
+        let envelope = fixture(config.clone());
+        store(root.path(), &envelope).unwrap();
+
+        let mut old = serde_json::to_value(&envelope).unwrap();
+        let unlock = old["unlock"].as_object_mut().unwrap();
+        assert!(unlock.remove("containedKeyId").is_some());
+        db(root.path())
+            .unwrap()
+            .execute(
+                "UPDATE vault_snapshots SET envelope=?1 WHERE account_id=?2",
+                [old.to_string(), envelope.account.id],
+            )
+            .unwrap();
+
+        let (payload, _) = load(root.path(), &config, "synthetic-cache-password")
+            .unwrap()
+            .unwrap();
+        assert_eq!(payload.tokens.access_token, "private-access-token-marker");
     }
     #[test]
     fn database_roundtrip_is_account_isolated_authenticated_and_contains_no_plaintext_tokens() {

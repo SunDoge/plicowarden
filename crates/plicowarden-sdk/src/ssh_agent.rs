@@ -6,7 +6,7 @@ pub use ssh_agent_lib::ssh_key;
 #[cfg(unix)]
 use ssh_agent_lib::{
     proto::message::{Request, Response},
-    ssh_encoding::{Decode, Encode},
+    ssh_encoding::{Decode, Decoder, Encode},
 };
 use ssh_key::{Algorithm, HashAlg, PrivateKey, PublicKey, Signature};
 use std::{
@@ -198,17 +198,18 @@ impl Endpoint {
                 break;
             };
             // Never decode unsupported key-import packets or log raw protocol data.
-            let mut reader = &bytes[..];
             let request = if matches!(bytes.first(), Some(11 | 13)) {
-                Request::decode(&mut reader).ok()
+                (|| {
+                    let mut reader = Decoder::new(&bytes[..]).ok()?;
+                    let request = Request::decode(&mut reader).ok()?;
+                    reader.finish(request).ok()
+                })()
             } else {
                 None
             };
             let operation = match request {
-                Some(Request::RequestIdentities) if reader.is_empty() => Some(Operation::List),
-                Some(Request::SignRequest(request)) if reader.is_empty() => {
-                    Some(Operation::Sign(request))
-                }
+                Some(Request::RequestIdentities) => Some(Operation::List),
+                Some(Request::SignRequest(request)) => Some(Operation::Sign(request)),
                 _ => None,
             };
             let response = match operation {
@@ -245,36 +246,25 @@ pub fn validate_sign(public: &PublicKey, request: &SignRequest) -> Result<(), St
 pub fn sign_private(key: &PrivateKey, request: &SignRequest) -> Result<Signature, String> {
     validate_sign(key.public_key(), request)?;
     if let ssh_key::private::KeypairData::Rsa(rsa) = key.key_data() {
-        // ssh-key 0.6.7's RsaKeypair conversion passes p twice. Construct
-        // validated material explicitly with p and q, keeping rsa's validation.
-        let material = rsa::RsaPrivateKey::from_components(
-            rsa::BigUint::try_from(&rsa.public.n).map_err(|_| "Invalid RSA key.")?,
-            rsa::BigUint::try_from(&rsa.public.e).map_err(|_| "Invalid RSA key.")?,
-            rsa::BigUint::try_from(&rsa.private.d).map_err(|_| "Invalid RSA key.")?,
-            vec![
-                rsa::BigUint::try_from(&rsa.private.p).map_err(|_| "Invalid RSA key.")?,
-                rsa::BigUint::try_from(&rsa.private.q).map_err(|_| "Invalid RSA key.")?,
-            ],
-        )
-        .map_err(|_| "Invalid RSA key.")?;
-        if rsa::traits::PublicKeyParts::n(&material).bits() < 2048 {
+        let material = rsa::PrivateKey::try_from(rsa).map_err(|_| "Invalid RSA key.")?;
+        if rsa::traits::PublicKeyParts::n(&material).bit_width() < 2048 {
             return Err("RSA keys must be at least 2048 bits.".into());
         }
         let (hash, data) = if request.flags == 2 {
-            let signer = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(material);
+            let signer = rsa::pkcs1v15::SigningKey::<rsa::sha2::Sha256>::new(material);
             (
                 HashAlg::Sha256,
                 signer
-                    .try_sign_with_rng(&mut rand::rngs::OsRng, &request.data)
+                    .try_sign_with_rng(&mut rand::rngs::SysRng, &request.data)
                     .map_err(|_| "SSH signing failed.")?
                     .to_vec(),
             )
         } else {
-            let signer = rsa::pkcs1v15::SigningKey::<sha2::Sha512>::new(material);
+            let signer = rsa::pkcs1v15::SigningKey::<rsa::sha2::Sha512>::new(material);
             (
                 HashAlg::Sha512,
                 signer
-                    .try_sign_with_rng(&mut rand::rngs::OsRng, &request.data)
+                    .try_sign_with_rng(&mut rand::rngs::SysRng, &request.data)
                     .map_err(|_| "SSH signing failed.")?
                     .to_vec(),
             )

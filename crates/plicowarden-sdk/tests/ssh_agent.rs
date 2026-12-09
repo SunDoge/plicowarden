@@ -17,7 +17,7 @@ struct SyntheticVault {
 impl SyntheticVault {
     fn new() -> Self {
         Self {
-            key: PrivateKey::random(&mut rand::rngs::OsRng, Algorithm::Ed25519).unwrap(),
+            key: PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap(),
             signs: AtomicUsize::new(0),
         }
     }
@@ -212,8 +212,7 @@ async fn openssh_ssh_add_lists_synthetic_vault_key() {
 }
 #[test]
 fn rsa_flags_select_requested_sha2_and_reject_sha1() {
-    let pair =
-        ssh_agent::ssh_key::private::RsaKeypair::random(&mut rand::rngs::OsRng, 2048).unwrap();
+    let pair = ssh_agent::ssh_key::private::RsaKeypair::random(&mut rand::rng(), 2048).unwrap();
     let key = PrivateKey::new(pair.into(), "synthetic RSA test").unwrap();
     for (flags, hash) in [(2, HashAlg::Sha256), (4, HashAlg::Sha512)] {
         let request = SignRequest {

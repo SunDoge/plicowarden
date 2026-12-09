@@ -61,6 +61,7 @@ impl VaultService {
             totp: None,
             autofill_on_page_load: None,
             fido2_credentials: None,
+            http_authentication_enabled: None,
         });
         if login.password.as_deref() != Some(input.password.as_str()) {
             login.password_revision_date = Some(Utc::now());
@@ -154,6 +155,7 @@ pub(super) fn new_login() -> CipherView {
         deleted_date: None,
         revision_date: now,
         archived_date: None,
+        partial: false,
     }
 }
 

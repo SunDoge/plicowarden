@@ -1,7 +1,7 @@
 use super::*;
-use bitwarden_api_api::models::FileUploadType;
+use bitwarden_api_api::models::{AttachmentRequestModel, FileUploadType};
 use bitwarden_api_base::AuthRequired;
-use bitwarden_vault::{AttachmentView, CipherId, CreateAttachmentRequest};
+use bitwarden_vault::{AttachmentView, CipherId};
 use std::path::Path;
 
 const ATTACHMENT_LIMIT: u64 = 64 * 1024 * 1024;
@@ -10,12 +10,11 @@ const DOWNLOAD_LIMIT: u64 = ATTACHMENT_LIMIT + 65_536;
 fn attachment_url(input: &str, api_origin: &str) -> Result<url::Url, String> {
     let invalid = "The server supplied an invalid attachment URL.";
     let url = url::Url::parse(input).map_err(|_| invalid)?;
-    let is_local_api = cfg!(debug_assertions)
-        && url::Url::parse(api_origin).is_ok_and(|api| api.origin() == url.origin());
-    if url.host().is_none()
+    if !crate::server::allows_transport(&url)
         || !url.username().is_empty()
         || url.password().is_some()
-        || (url.scheme() != "https" && !(url.scheme() == "http" && is_local_api))
+        || (url.scheme() == "http"
+            && !url::Url::parse(api_origin).is_ok_and(|api| api.origin() == url.origin()))
     {
         return Err(invalid.into());
     }
@@ -23,7 +22,7 @@ fn attachment_url(input: &str, api_origin: &str) -> Result<url::Url, String> {
 }
 
 fn storage_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    bitwarden_api_base::new_http_client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(75))
         .build()
@@ -161,24 +160,30 @@ impl VaultService {
             .map_err(|_| "Could not encrypt the attachment.")?;
         drop(contents);
         let api = session.client.0.internal.get_api_configurations();
-        // The capture owns the synced cipher state. Use the SDK's wire
-        // conversion without requiring a second cipher repository for this write.
-        let request = CreateAttachmentRequest {
-            key: encrypted
-                .attachment
-                .key
-                .ok_or("Missing encrypted attachment key.")?,
-            file_name: encrypted
-                .attachment
-                .file_name
-                .ok_or("Missing encrypted attachment name.")?,
-            file_size: encrypted.contents.len() as u64,
-            as_admin: false,
-            last_known_revision_date: view.revision_date,
+        // The synced cipher lives in the capture instead of the SDK repository.
+        let encrypted_name = encrypted
+            .attachment
+            .file_name
+            .ok_or("Missing encrypted attachment name.")?
+            .to_string();
+        let request = AttachmentRequestModel {
+            key: Some(
+                encrypted
+                    .attachment
+                    .key
+                    .ok_or("Missing encrypted attachment key.")?
+                    .to_string(),
+            ),
+            file_name: Some(encrypted_name.clone()),
+            file_size: Some(encrypted.contents.len() as i64),
+            admin_request: Some(false),
+            last_known_revision_date: Some(
+                view.revision_date
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            ),
         };
-        let encrypted_name = request.file_name.to_string();
         let ciphers = api.api_client.ciphers_api();
-        let slot = ciphers.post_attachment(cipher_id.into(), Some(request.into())).await
+        let slot = ciphers.post_attachment(cipher_id.into(), Some(request)).await
             .map_err(|_| "Could not create the attachment. Check account storage and sync before retrying.")?;
         let attachment_id = slot
             .attachment_id
@@ -313,6 +318,17 @@ mod tests {
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
     };
+
+    #[test]
+    fn plaintext_attachment_urls_require_a_loopback_api_origin() {
+        let local = "http://127.0.0.1:8000/api";
+        assert!(attachment_url("http://127.0.0.1:8000/file?signature=example", local).is_ok());
+        assert!(attachment_url("http://127.0.0.1:8001/file", local).is_err());
+        assert!(attachment_url("http://192.168.1.10/file", "http://192.168.1.10/api").is_err());
+        assert!(
+            attachment_url("https://storage.example.test/file?signature=example", local).is_ok()
+        );
+    }
 
     async fn request_headers(stream: &mut TcpStream) -> String {
         let mut headers = Vec::new();

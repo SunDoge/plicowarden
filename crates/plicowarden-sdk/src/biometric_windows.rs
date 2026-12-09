@@ -3,7 +3,7 @@ use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
     aead::{Aead, Payload},
 };
-use rand::{RngCore, rngs::OsRng};
+use rand::{TryRng, rngs::SysRng};
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
@@ -128,7 +128,7 @@ pub(crate) fn store(root: &Path, id: &str, key: Zeroizing<Vec<u8>>) -> Result<()
     let stored = (|| {
         let mut header = [0; HEADER_LEN];
         header[0] = VERSION;
-        OsRng
+        SysRng
             .try_fill_bytes(&mut header[1..])
             .map_err(|_| Error::WindowsStorage)?;
         let wrapping_key = wrapping_key(

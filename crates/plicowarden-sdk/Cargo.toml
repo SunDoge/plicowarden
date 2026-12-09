@@ -7,7 +7,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-rusqlite = { version = "0.39", features = ["bundled"] }
+rusqlite = { version = "0.41.1", features = ["bundled"] }
 bitwarden-state.workspace = true
 bitwarden-crypto.workspace = true
 bitwarden-encoding.workspace = true
@@ -40,11 +40,12 @@ uuid = "1"
 zeroize = { workspace = true, features = ["serde"] }
 snafu.workspace = true
 
-ssh-agent-lib = "0.6.0"
-signature = "2"
-rsa = "0.9"
-rand = "0.8"
-sha2 = { version = "0.10", features = ["oid"] }
+# Upstream PR #119 moves the agent to the patched SSH key and RSA stack.
+ssh-agent-lib = { git = "https://github.com/wiktor-k/ssh-agent-lib.git", rev = "378a61bddef0ddfef11443ca61b70da8f4b5a21b" }
+signature = "3"
+rsa = "0.10"
+rand = "0.10"
+sha2 = "0.10"
 directories.workspace = true
 memsec = "0.7"
 base64 = "0.22"

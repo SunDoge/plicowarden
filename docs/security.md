@@ -20,8 +20,9 @@ travel, but it is not an independently audited password manager. Consult
 ## Local data
 
 The encrypted SQLite cache is account-isolated and authenticated. It supports
-offline unlock and local search without storing plaintext vault contents or
-session tokens; see [accounts-and-cache.md](accounts-and-cache.md).
+offline unlock and local search. It stores access and refresh tokens inside
+the encrypted snapshot envelope and keeps decrypted vault contents out of the
+database. See [accounts-and-cache.md](accounts-and-cache.md).
 
 Device-local appearance, desktop and security preferences contain UI policy,
 timeouts and server-selection metadata, not master passwords. SSH approval

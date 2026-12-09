@@ -64,15 +64,10 @@ pub fn validate_url(raw: &str) -> Result<String, String> {
         format!("https://{raw}")
     };
     let mut url = Url::parse(&raw).map_err(|_| "Enter a valid server URL.".to_string())?;
-    let local = url.host().is_some_and(|host| match host {
-        url::Host::Domain(host) => host.eq_ignore_ascii_case("localhost"),
-        url::Host::Ipv4(ip) => ip.is_loopback(),
-        url::Host::Ipv6(ip) => ip.is_loopback(),
-    });
-    if url.host_str().is_none()
-        || (url.scheme() != "https" && !(url.scheme() == "http" && local && cfg!(debug_assertions)))
-    {
-        return Err("Use HTTPS (local HTTP is allowed only in debug builds).".into());
+    if !allows_transport(&url) {
+        return Err(
+            "Use HTTPS. Debug builds allow HTTP only on localhost or a loopback IP address.".into(),
+        );
     }
     if !url.username().is_empty()
         || url.password().is_some()
@@ -84,6 +79,21 @@ pub fn validate_url(raw: &str) -> Result<String, String> {
     let path = url.path().trim_end_matches('/').to_owned();
     url.set_path(&path);
     Ok(url.to_string().trim_end_matches('/').to_owned())
+}
+
+pub(crate) fn allows_transport(url: &Url) -> bool {
+    let Some(host) = url.host() else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => true,
+        "http" if cfg!(debug_assertions) => match host {
+            url::Host::Domain(host) => host.eq_ignore_ascii_case("localhost"),
+            url::Host::Ipv4(ip) => ip.is_loopback(),
+            url::Host::Ipv6(ip) => ip.is_loopback(),
+        },
+        _ => false,
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -125,6 +135,9 @@ mod tests {
     fn invalid_overrides_are_rejected_even_with_valid_base() {
         for url in [
             "http://example.test",
+            "http://localhost.example.test",
+            "http://192.168.1.10",
+            "http://0.0.0.0",
             "https://user:pass@example.test",
             "https://example.test?q=x",
             "https://example.test#x",
