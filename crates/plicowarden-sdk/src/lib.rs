@@ -77,10 +77,10 @@ pub enum Request {
         id: Option<String>,
         patch: ItemPatch,
     },
+    ConfirmPlaintextExport(Zeroizing<String>),
     ExportVault {
         path: std::path::PathBuf,
-        format: service::ExportKind,
-        password: Zeroizing<String>,
+        authorization: service::ExportAuthorization,
     },
     ImportKdbx {
         path: std::path::PathBuf,
@@ -163,6 +163,7 @@ pub enum Reply {
     Edit(EditData),
     Mutation(Mutation),
     BatchMutation(service::BatchMutation),
+    PlaintextExportAuthorized(service::PlaintextExportPermit),
     Transfer(service::TransferResult),
     Copied,
     EmailSent,
@@ -600,7 +601,7 @@ async fn execute(service: &mut VaultService, request: Request) -> Result<Reply, 
         let ids = operation
             .reprompt_items()
             .ok_or("This operation does not support item confirmation.")?;
-        if let Err(message) = service.verify_item_password(&password).await {
+        if let Err(message) = service.verify_master_password(&password).await {
             return Ok(Reply::RepromptRequired {
                 operation,
                 message: Some(message),
@@ -707,11 +708,13 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
         Request::Save { id, patch } => {
             Reply::Mutation(service.save_item(id.as_deref(), patch).await?)
         }
+        Request::ConfirmPlaintextExport(password) => {
+            Reply::PlaintextExportAuthorized(service.authorize_plaintext_export(password).await?)
+        }
         Request::ExportVault {
             path,
-            format,
-            password,
-        } => Reply::Transfer(service.export_file(&path, format, password).await?),
+            authorization,
+        } => Reply::Transfer(service.export_file(&path, authorization).await?),
         Request::ImportKdbx {
             path,
             password,

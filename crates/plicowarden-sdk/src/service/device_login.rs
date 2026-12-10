@@ -34,7 +34,7 @@ pub(super) struct ApprovedDeviceLogin {
 }
 
 #[derive(Deserialize)]
-struct DeviceToken {
+pub(super) struct IdentityToken {
     access_token: Zeroizing<String>,
     refresh_token: Option<Zeroizing<String>>,
     expires_in: u64,
@@ -45,7 +45,76 @@ struct DeviceToken {
     #[serde(rename = "AccountKeys")]
     legacy_account_keys: Option<PrivateKeysResponseModel>,
     #[serde(alias = "Key")]
-    key: Option<String>,
+    pub(super) key: Option<String>,
+    #[serde(rename = "userDecryptionOptions", alias = "UserDecryptionOptions")]
+    decryption: Option<PasswordDecryption>,
+}
+
+#[derive(Deserialize)]
+struct PasswordDecryption {
+    #[serde(rename = "masterPasswordUnlock", alias = "MasterPasswordUnlock")]
+    unlock: Option<bitwarden_api_api::models::MasterPasswordUnlockResponseModel>,
+}
+
+impl IdentityToken {
+    pub(super) fn user_id(&self) -> Result<bitwarden_core::UserId, &'static str> {
+        token_user_id(&self.access_token)
+    }
+
+    pub(super) fn account_crypto(&self) -> Result<WrappedAccountCryptographicState, String> {
+        if let Some(keys) = self
+            .account_keys
+            .as_ref()
+            .or(self.legacy_account_keys.as_ref())
+        {
+            return WrappedAccountCryptographicState::try_from(keys)
+                .map_err(|_| "Invalid encrypted account keys.".into());
+        }
+        Ok(WrappedAccountCryptographicState::V1 {
+            private_key: self
+                .private_key
+                .as_deref()
+                .ok_or("The identity server did not return encrypted account keys.")?
+                .parse()
+                .map_err(|_| "Invalid encrypted account private key.")?,
+        })
+    }
+
+    pub(super) fn password_unlock(
+        &self,
+        email: &str,
+        kdf: bitwarden_crypto::Kdf,
+    ) -> Result<MasterPasswordUnlockData, String> {
+        if let Some(unlock) = self
+            .decryption
+            .as_ref()
+            .and_then(|data| data.unlock.as_ref())
+        {
+            return MasterPasswordUnlockData::try_from(unlock)
+                .map_err(|_| "The server returned invalid master password unlock data.".into());
+        }
+        Ok(MasterPasswordUnlockData {
+            kdf,
+            salt: email.to_owned(),
+            master_key_wrapped_user_key: self
+                .key
+                .as_deref()
+                .ok_or("The identity server did not return a protected user key.")?
+                .parse()
+                .map_err(|_| "Invalid protected user key.")?,
+            contained_key_id: None,
+        })
+    }
+
+    pub(super) fn into_authentication_tokens(self) -> Result<AuthenticationTokens, String> {
+        Ok(AuthenticationTokens {
+            access_token: self.access_token.to_string(),
+            refresh_token: self.refresh_token.map(|value| value.to_string()),
+            expires_on: Utc::now().timestamp().saturating_add(
+                i64::try_from(self.expires_in).map_err(|_| "Invalid session lifetime.")?,
+            ),
+        })
+    }
 }
 
 fn token_user_id(token: &str) -> Result<bitwarden_core::UserId, &'static str> {
@@ -78,13 +147,13 @@ fn token_user_id(token: &str) -> Result<bitwarden_core::UserId, &'static str> {
 }
 
 #[derive(Deserialize)]
-struct DeviceVerification {
+pub(super) struct IdentityVerification {
     #[serde(rename = "twoFactorProviders2", alias = "TwoFactorProviders2")]
     providers: HashMap<String, serde_json::Value>,
 }
 
-impl DeviceVerification {
-    fn options(&self) -> Vec<TwoFactorOption> {
+impl IdentityVerification {
+    pub(super) fn options(&self) -> Vec<TwoFactorOption> {
         use TwoFactorProviderId::*;
         [
             (&["0"][..], Authenticator, "Authenticator app", true),
@@ -151,10 +220,11 @@ impl VaultService {
         let api = client.0.internal.get_api_configurations();
         let requests = api.api_client.auth_requests_api();
         let expires = Instant::now() + APPROVAL_TIMEOUT;
+        let device_identifier = self.device_id()?.to_string();
         let request = requests.post(Some(AuthRequestCreateRequestModel {
             email: config.email.clone(),
             public_key: auth.public_key.to_string(),
-            device_identifier: PASSWORD_LOGIN_DEVICE_IDENTIFIER.into(),
+            device_identifier,
             access_code: code.to_string(),
             r#type: AuthRequestType::AuthenticateAndUnlock,
         })).await.map_err(|_| "Could not send the device request. Check the server or sign in with your master password.")?;
@@ -238,7 +308,7 @@ impl VaultService {
                 email: pending.email.clone(),
                 auth_request_id: Some(pending.id.to_string()),
                 sso_email2_fa_session_token: None,
-                device_identifier: Some(PASSWORD_LOGIN_DEVICE_IDENTIFIER.into()),
+                device_identifier: Some(self.device_id()?.to_string()),
             }))
             .await
             .map_err(|_| "Could not send the email verification code.".into())
@@ -255,6 +325,7 @@ impl VaultService {
         }
         progress(LoginStage::Authenticating);
         let api = pending.client.0.internal.get_api_configurations();
+        let device_identifier = self.device_id()?.to_string();
         let body = {
             let mut form = url::form_urlencoded::Serializer::new(String::new());
             form.extend_pairs([
@@ -264,7 +335,7 @@ impl VaultService {
                 ("password", &pending.code),
                 ("authRequest", &pending.id.to_string()),
                 ("client_id", DEVICE_CLIENT_ID),
-                ("deviceIdentifier", PASSWORD_LOGIN_DEVICE_IDENTIFIER),
+                ("deviceIdentifier", &device_identifier),
                 ("deviceName", "Plicowarden"),
                 ("deviceType", &(api.device_type as u8).to_string()),
             ]);
@@ -292,7 +363,7 @@ impl VaultService {
                 .to_vec(),
         );
         if !status.is_success() {
-            if let Ok(challenge) = serde_json::from_slice::<DeviceVerification>(&payload) {
+            if let Ok(challenge) = serde_json::from_slice::<IdentityVerification>(&payload) {
                 let providers = challenge.options();
                 if !providers.is_empty() {
                     self.pending_device_login = Some(pending);
@@ -309,9 +380,9 @@ impl VaultService {
             }
             return Err("The server rejected device sign-in. Start a new request or use your master password.".into());
         }
-        let token: DeviceToken = serde_json::from_slice(&payload)
+        let token: IdentityToken = serde_json::from_slice(&payload)
             .map_err(|_| "The server returned an invalid device sign-in response.")?;
-        let user_id = token_user_id(&token.access_token)?;
+        let user_id = token.user_id()?;
         let method = if pending.wraps_master_key {
             AuthRequestMethod::MasterKey {
                 protected_master_key: pending
@@ -320,6 +391,7 @@ impl VaultService {
                     .map_err(|_| "Invalid protected master key.")?,
                 auth_request_key: token
                     .key
+                    .as_deref()
                     .ok_or("The identity server did not return a protected user key.")?
                     .parse()
                     .map_err(|_| "Invalid protected user key.")?,
@@ -339,22 +411,7 @@ impl VaultService {
             .prelogin(pending.email.clone())
             .await
             .map_err(|_| "Could not read the account key settings. Start a new sign-in.")?;
-        let account_cryptographic_state = if let Some(keys) = token
-            .account_keys
-            .as_ref()
-            .or(token.legacy_account_keys.as_ref())
-        {
-            WrappedAccountCryptographicState::try_from(keys)
-                .map_err(|_| "Invalid encrypted account keys.")?
-        } else {
-            WrappedAccountCryptographicState::V1 {
-                private_key: token
-                    .private_key
-                    .ok_or("The identity server did not return encrypted account keys.")?
-                    .parse()
-                    .map_err(|_| "Invalid encrypted account private key.")?,
-            }
-        };
+        let account_cryptographic_state = token.account_crypto()?;
         pending
             .client
             .0
@@ -383,13 +440,7 @@ impl VaultService {
             .map_err(|_| "Could not save the device login method.")?;
         pending
             .tokens
-            .set(AuthenticationTokens {
-                access_token: token.access_token.to_string(),
-                refresh_token: token.refresh_token.map(|value| value.to_string()),
-                expires_on: Utc::now().timestamp().saturating_add(
-                    i64::try_from(token.expires_in).map_err(|_| "Invalid session lifetime.")?,
-                ),
-            })
+            .set(token.into_authentication_tokens()?)
             .await
             .map_err(|_| "Could not store the device sign-in session.")?;
         let snapshot = self
@@ -430,7 +481,7 @@ mod tests {
 
     #[test]
     fn device_login_challenge_recognizes_authenticator_without_metadata() {
-        let challenge: DeviceVerification =
+        let challenge: IdentityVerification =
             serde_json::from_str(r#"{"error":"invalid_grant","TwoFactorProviders2":{"0":null}}"#)
                 .unwrap();
         assert!(matches!(

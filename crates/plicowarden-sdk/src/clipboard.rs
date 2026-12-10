@@ -35,7 +35,13 @@ impl ClipboardService {
                             .as_mut()
                             .ok_or_else(|| "System clipboard unavailable.".to_owned())
                             .and_then(|clipboard| {
-                                clipboard.set_text(text.to_string()).map_err(|_| {
+                                let write = clipboard.set();
+                                #[cfg(target_os = "windows")]
+                                let write = {
+                                    use arboard::SetExtWindows;
+                                    write.exclude_from_history().exclude_from_cloud()
+                                };
+                                write.text(text.as_str()).map_err(|_| {
                                     "Could not copy to the system clipboard.".to_owned()
                                 })
                             });

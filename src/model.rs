@@ -1857,6 +1857,7 @@ impl Warden {
                     unreachable!("progress is handled without completing the request")
                 }
                 Reply::SecurityConfigured(_) => {}
+                Reply::PlaintextExportAuthorized(token) => self.plaintext_export_authorized(token),
                 Reply::Transfer(result) => {
                     if let Some(snapshot) = result.snapshot {
                         self.snapshot(snapshot);

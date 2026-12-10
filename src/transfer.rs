@@ -4,7 +4,10 @@ use crate::{
 };
 use plico::TextBuffer;
 use plico_tree::prelude::*;
-use plicowarden_sdk::{Request, service::ExportKind};
+use plicowarden_sdk::{
+    Request,
+    service::{ExportAuthorization, PlaintextExportPermit},
+};
 use zeroize::Zeroizing;
 
 pub struct TransferForm {
@@ -16,6 +19,8 @@ pub struct TransferForm {
     pub import_password: TextBuffer,
     pub key_file: String,
     pub plaintext_ack: bool,
+    confirm_plaintext: bool,
+    master_password: TextBuffer,
     pub import_ack: bool,
 }
 impl Default for TransferForm {
@@ -29,6 +34,8 @@ impl Default for TransferForm {
             import_password: TextBuffer::secret(),
             key_file: String::new(),
             plaintext_ack: false,
+            confirm_plaintext: false,
+            master_password: TextBuffer::secret(),
             import_ack: false,
         }
     }
@@ -39,6 +46,8 @@ impl TransferForm {
         self.confirmation.clear();
         self.import_password.clear();
         self.plaintext_ack = false;
+        self.confirm_plaintext = false;
+        self.master_password.clear();
         self.import_ack = false;
     }
     pub fn export_ready(&self) -> bool {
@@ -54,10 +63,7 @@ impl TransferForm {
     }
 }
 pub enum TransferIntent {
-    Export {
-        format: ExportKind,
-        password: Zeroizing<String>,
-    },
+    Export(ExportAuthorization),
     ImportKdbx {
         password: Zeroizing<String>,
         key_file: Option<std::path::PathBuf>,
@@ -78,7 +84,7 @@ impl TransferIntent {
     /// Host-only file selection. No UI state is captured by the dialog worker.
     pub(crate) fn choose_file(self) -> Option<Request> {
         match self {
-            Self::Export { format, password } => {
+            Self::Export(authorization) => {
                 let path = rfd::FileDialog::new()
                     .set_title("Export personal vault")
                     .add_filter("Bitwarden JSON", &["json"])
@@ -86,8 +92,7 @@ impl TransferIntent {
                     .save_file()?;
                 Some(Request::ExportVault {
                     path,
-                    format,
-                    password,
+                    authorization,
                 })
             }
             Self::ImportKdbx { password, key_file } => {
@@ -138,7 +143,7 @@ impl TransferIntent {
     }
 }
 impl Warden {
-    pub(crate) fn begin_attachment_transfer(&mut self, intent: TransferIntent) {
+    pub(crate) fn choose_transfer_file(&mut self, intent: TransferIntent) {
         if self.authenticated && !self.busy && !self.transfer_dialog {
             self.transfer_dialog = true;
             self.error.clear();
@@ -152,22 +157,29 @@ impl Warden {
         {
             return;
         }
-        let format = if self.transfer.format == "json" {
-            ExportKind::Json
-        } else {
-            ExportKind::EncryptedJson
-        };
-        let password = self.transfer.export_password.take();
-        self.transfer.confirmation.clear();
-        self.transfer_dialog = true;
         self.error.clear();
         self.notice.clear();
-        self.commands
-            .push(HostCommand::Transfer(TransferIntent::Export {
-                format,
-                password,
-            }));
+        if self.transfer.format == "json" {
+            self.transfer.confirm_plaintext = true;
+            return;
+        }
+        let password = self.transfer.export_password.take();
+        self.transfer.confirmation.clear();
+        self.choose_transfer_file(TransferIntent::Export(ExportAuthorization::Encrypted(
+            password,
+        )));
     }
+
+    pub(crate) fn plaintext_export_authorized(&mut self, permit: PlaintextExportPermit) {
+        if self.transfer.confirm_plaintext {
+            self.transfer.confirm_plaintext = false;
+            self.transfer.plaintext_ack = false;
+            self.choose_transfer_file(TransferIntent::Export(ExportAuthorization::Plaintext(
+                permit,
+            )));
+        }
+    }
+
     pub fn begin_import(&mut self) {
         if !self.authenticated
             || self.busy
@@ -192,6 +204,10 @@ impl Warden {
     }
     #[component]
     pub fn show_transfer_modal(&mut self, ui: &mut Ui) {
+        if self.transfer.confirm_plaintext {
+            self.show_plaintext_export_confirmation(ui);
+            return;
+        }
         if modal("Import / Export", self.transfer_modal_open)
             .width(600.)
             .show(ui, |ui| {
@@ -205,6 +221,48 @@ impl Warden {
             self.transfer.clear_secrets();
         }
     }
+    #[component]
+    fn show_plaintext_export_confirmation(&mut self, ui: &mut Ui) {
+        let mut cancel = false;
+        let dismissed = modal("Confirm plaintext export", true)
+            .width(420.)
+            .dismiss_on_backdrop(false)
+            .dismiss_on_escape(!self.busy)
+            .show(ui, |ui| {
+                column().width_full().gap(12.).show(ui, |ui| {
+                    text("Confirm plaintext export").font_size(18.).weight(650).show(ui);
+                    text("Enter your master password to save an unencrypted copy of your personal vault.")
+                        .color(MUTED).show(ui);
+                    let submitted = buffer_input(
+                        ui,
+                        "Master password",
+                        &self.transfer.master_password,
+                        |input| input.placeholder("Master password").autofocus(true).width_full().disabled(self.busy),
+                    ).submitted();
+                    if !self.error.is_empty() {
+                        text(&self.error).color(Color::Danger).show(ui);
+                    }
+                    row().gap(8.).width_full().justify(Justify::End).show(ui, |ui| {
+                        cancel = button("Cancel").ghost().disabled(self.busy).show(ui).clicked();
+                        let ready = !self.busy && !self.transfer.master_password.is_empty();
+                        let clicked = button(if self.busy { "Confirming…" } else { "Confirm" })
+                            .primary().disabled(!ready).show(ui).clicked();
+                        if ready && (clicked || submitted) {
+                            let password = self.transfer.master_password.take();
+                            self.error.clear();
+                            self.request(Request::ConfirmPlaintextExport(password));
+                        }
+                    });
+                });
+            })
+            .dismissed();
+        if cancel || dismissed {
+            self.transfer.confirm_plaintext = false;
+            self.transfer.master_password.clear();
+            self.error.clear();
+        }
+    }
+
     #[component]
     fn show_transfer_body(&mut self, ui: &mut Ui) {
         let disabled = !self.authenticated || self.busy || self.transfer_dialog;

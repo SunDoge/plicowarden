@@ -68,14 +68,22 @@ impl State {
         }
     }
     pub(crate) async fn restore(&self, payload: &Payload) -> Result<(), String> {
+        self.install_session(payload.tokens.clone(), payload.method.clone())
+            .await
+    }
+    pub(crate) async fn install_session(
+        &self,
+        tokens: AuthenticationTokens,
+        method: UserLoginMethod,
+    ) -> Result<(), String> {
         self.tokens
-            .set(payload.tokens.clone())
+            .set(tokens)
             .await
-            .map_err(|_| "Could not restore cached session")?;
+            .map_err(|_| "Could not store vault session")?;
         self.method
-            .set(payload.method.clone())
+            .set(method)
             .await
-            .map_err(|_| "Could not restore cached login method")?;
+            .map_err(|_| "Could not store vault login method")?;
         Ok(())
     }
     pub(crate) async fn access_token(&self) -> Option<Zeroizing<String>> {
@@ -146,6 +154,34 @@ fn db(root: &Path) -> Result<rusqlite::Connection, String> {
     }
     Ok(db)
 }
+pub(crate) fn installation_device_id(root: &Path) -> Result<uuid::Uuid, String> {
+    let db = db(root)?;
+    let error = |_| "Could not persist this installation's device identifier.";
+    // An additive table leaves the existing cache readable by older clients.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS installation_device (
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+            identifier TEXT NOT NULL
+        );",
+    )
+    .map_err(error)?;
+    db.execute(
+        "INSERT INTO installation_device (singleton, identifier) VALUES (1, ?1)
+         ON CONFLICT(singleton) DO NOTHING",
+        [uuid::Uuid::new_v4().to_string()],
+    )
+    .map_err(error)?;
+    let identifier: String = db
+        .query_row(
+            "SELECT identifier FROM installation_device WHERE singleton = 1",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    uuid::Uuid::parse_str(&identifier)
+        .map_err(|_| "The saved installation device identifier is invalid.".into())
+}
+
 pub fn accounts(root: &Path) -> Result<Vec<SavedAccount>, String> {
     if !root.join("accounts.sqlite3").is_file() {
         return Ok(Vec::new());
@@ -661,6 +697,67 @@ mod tests {
                     .any(|window| window == key_bytes)
             );
         }
+    }
+
+    #[test]
+    fn installation_device_id_survives_reopening_an_existing_account_cache() {
+        let root = tempfile::tempdir().unwrap();
+        let different_installation = tempfile::tempdir().unwrap();
+        let account = fixture(config("https://one.example.invalid"));
+        store(root.path(), &account).unwrap();
+
+        let id = installation_device_id(root.path()).unwrap();
+        assert_eq!(installation_device_id(root.path()).unwrap(), id);
+        assert_ne!(
+            installation_device_id(different_installation.path()).unwrap(),
+            id
+        );
+        assert_eq!(accounts(root.path()).unwrap()[0].id, account.account.id);
+    }
+
+    #[tokio::test]
+    async fn offline_session_checks_master_password_for_plaintext_export() {
+        use crate::service::{ExportAuthorization, LoginOutcome, VaultService};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config("https://one.example.invalid");
+        store(root.path(), &biometric_fixture(config.clone())).unwrap();
+        let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let LoginOutcome::Authenticated { snapshot } =
+            service.login(config, password()).await.unwrap()
+        else {
+            panic!("expected cached login");
+        };
+        assert!(snapshot.offline);
+        let permit = service
+            .authorize_plaintext_export(password())
+            .await
+            .unwrap();
+        let incorrect = service
+            .authorize_plaintext_export(Zeroizing::new("wrong-password".into()))
+            .await;
+        assert!(matches!(incorrect, Err(message) if message == "Incorrect master password."));
+        let export_path = root.path().join("plaintext.json");
+        let denied = service
+            .export_file(&export_path, ExportAuthorization::Plaintext(permit))
+            .await;
+        assert!(
+            matches!(denied, Err(message) if message.contains("Confirm your master password again"))
+        );
+        assert!(!export_path.exists());
+        let permit = service
+            .authorize_plaintext_export(password())
+            .await
+            .unwrap();
+        service.lock();
+        assert!(
+            service
+                .export_file(&export_path, ExportAuthorization::Plaintext(permit))
+                .await
+                .is_err()
+        );
+        assert!(!export_path.exists());
     }
 
     const BIOMETRIC_FIXTURE_FOLDER: &str = "Synthetic biometric folder";

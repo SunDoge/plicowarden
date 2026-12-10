@@ -6,10 +6,11 @@ use std::{
     path::Path,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ExportKind {
-    Json,
-    EncryptedJson,
+pub struct PlaintextExportPermit(uuid::Uuid);
+
+pub enum ExportAuthorization {
+    Plaintext(PlaintextExportPermit),
+    Encrypted(Zeroizing<String>),
 }
 pub struct TransferResult {
     pub message: String,
@@ -57,17 +58,46 @@ pub(super) fn write_new_private(path: &Path, bytes: &[u8]) -> Result<(), String>
     Ok(())
 }
 impl VaultService {
-    pub async fn export_file(
-        &self,
-        path: &Path,
-        format: ExportKind,
+    pub(crate) async fn authorize_plaintext_export(
+        &mut self,
         password: Zeroizing<String>,
+    ) -> Result<PlaintextExportPermit, String> {
+        self.plaintext_export = None;
+        self.verify_master_password(&password).await?;
+        let token = uuid::Uuid::new_v4();
+        self.plaintext_export = Some((token, Instant::now() + Duration::from_secs(120)));
+        Ok(PlaintextExportPermit(token))
+    }
+
+    pub async fn export_file(
+        &mut self,
+        path: &Path,
+        authorization: ExportAuthorization,
     ) -> Result<TransferResult, String> {
         let session = self.session.as_ref().ok_or_else(locked)?;
+        let export_password = match authorization {
+            ExportAuthorization::Plaintext(PlaintextExportPermit(token)) => {
+                if !self
+                    .plaintext_export
+                    .take()
+                    .is_some_and(|(expected, expires)| {
+                        token == expected && Instant::now() < expires
+                    })
+                {
+                    return Err(
+                        "Confirm your master password again to export an unencrypted file.".into(),
+                    );
+                }
+                None
+            }
+            ExportAuthorization::Encrypted(password) => {
+                if password.chars().count() < 8 {
+                    return Err("Use at least 8 characters for the export password.".into());
+                }
+                Some(password)
+            }
+        };
         touch(session);
-        if format == ExportKind::EncryptedJson && password.chars().count() < 8 {
-            return Err("Use at least 8 characters for the export password.".into());
-        }
         // Synchronize before selecting the personal-vault scope.
         self.refresh().await?;
         let capture = session.capture.0.read().await;
@@ -117,7 +147,7 @@ impl VaultService {
                 "The SDK could not export every selected item. No file was written.".into(),
             );
         }
-        let payload = if format == ExportKind::EncryptedJson {
+        let payload = if let Some(password) = export_password {
             Zeroizing::new(
                 exporter
                     .export_vault(
@@ -192,11 +222,14 @@ mod tests {
     }
     #[tokio::test]
     async fn locked_transfers_do_not_touch_files_or_network() {
-        let service = VaultService::default();
+        let mut service = VaultService::default();
         let path = Path::new("/not-a-real-vault");
         assert!(
             service
-                .export_file(path, ExportKind::Json, Zeroizing::new(String::new()))
+                .export_file(
+                    path,
+                    ExportAuthorization::Plaintext(PlaintextExportPermit(uuid::Uuid::new_v4()))
+                )
                 .await
                 .is_err()
         );

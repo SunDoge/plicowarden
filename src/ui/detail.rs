@@ -1423,7 +1423,7 @@ impl Warden {
                             .show(ui)
                             .clicked()
                     {
-                        self.begin_attachment_transfer(
+                        self.choose_transfer_file(
                             crate::transfer::TransferIntent::UploadAttachment {
                                 id: item.id.clone(),
                             },
@@ -1456,7 +1456,7 @@ impl Warden {
                                 .show(ui)
                                 .clicked()
                             {
-                                self.begin_attachment_transfer(
+                                self.choose_transfer_file(
                                     crate::transfer::TransferIntent::DownloadAttachment {
                                         id: item.id.clone(),
                                         attachment: attachment.id.clone(),

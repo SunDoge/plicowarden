@@ -92,6 +92,9 @@ alongside it.
 | Windows | `%LOCALAPPDATA%\Plicowarden\data` |
 
 The cache stores account metadata such as email and server URLs in plaintext.
+Each installation also stores a random device identifier in that database.
+After upgrading from a version with a shared identifier, the next online
+sign-in may require new-device verification.
 The vault snapshot and SDK access/refresh tokens are stored in an authenticated
 envelope encrypted with the vault user key. The database stores the user key
 wrapped for master-password unlock. The master password and decrypted vault
@@ -99,6 +102,10 @@ fields are kept out of the database. If enabled, Touch ID stores an unlock
 credential in macOS Keychain. Windows Hello protects an unlock key stored as
 `accounts-v1/windows-hello-<credential-id>.sealed` using an OS-managed credential.
 See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
+
+**Clipboard and exports.** On Windows, vault clipboard writes request exclusion
+from clipboard history and cloud synchronization. Plaintext vault export requires
+the master password and a successful online sync.
 
 **Release provenance.** The release workflow attests the published packages and
 `SHA256SUMS` through GitHub Actions. Verify a downloaded asset with

@@ -4,19 +4,17 @@ mod device_login;
 mod diagnostics;
 mod items;
 mod key_state;
+mod password_login;
 mod transfer;
 pub use items::{BatchFailure, BatchMutation, EditData, ItemPatch, Mutation};
-pub use transfer::{ExportKind, TransferResult};
+pub use transfer::{ExportAuthorization, PlaintextExportPermit, TransferResult};
 mod writes;
 pub use writes::LoginWrite;
 // Adapted from Warden Desktop's GPL-3.0-only SDK service (see the app README).
 use async_trait::async_trait;
 use bitwarden_api_api::models::AuthRequestUpdateRequestModel;
 use bitwarden_api_api::models::SyncResponseModel;
-use bitwarden_core::auth::login::{
-    LoginError, PasswordLoginRequest, PasswordLoginResponse, TwoFactorEmailRequest,
-    TwoFactorProvider, TwoFactorRequest, response::two_factor::TwoFactorProviders,
-};
+use bitwarden_core::auth::login::TwoFactorProvider;
 use bitwarden_core::key_management::{MasterPasswordUnlockData, SymmetricKeySlotId};
 use bitwarden_core::{ClientSettings, DeviceType, FromClient};
 use bitwarden_crypto_sync_handler::CryptoSyncHandler;
@@ -37,11 +35,6 @@ use tokio::sync::RwLock;
 use zeroize::{Zeroize, Zeroizing};
 const DEFAULT_AUTO_LOCK_AFTER: Duration = Duration::from_secs(300);
 const CACHED_REAUTH_PASSWORD_TTL: Duration = Duration::from_secs(120);
-// sdk-internal's password login registers this exact identifier in
-// bitwarden-core/src/auth/login/password.rs. Official Server validates that an
-// auth-request response comes from the same registered device. Keep this in
-// sync with the pinned SDK until its login API accepts an application ID.
-const PASSWORD_LOGIN_DEVICE_IDENTIFIER: &str = "b86dd6ab-4265-4ddf-a7f1-eb28d5677f33";
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginRequest {
@@ -412,6 +405,8 @@ pub struct VaultService {
     pub(crate) bypass_cache_once: bool,
     search_index: StdMutex<Option<crate::search::SearchIndex>>,
     cache_root: Option<std::path::PathBuf>,
+    device_id: std::sync::OnceLock<uuid::Uuid>,
+    plaintext_export: Option<(uuid::Uuid, Instant)>,
     cache_config: Option<LoginRequest>,
     cache_state: Option<Arc<crate::cache::State>>,
     cache_warning: Arc<StdMutex<Option<String>>>,
@@ -433,6 +428,8 @@ impl Default for VaultService {
             bypass_cache_once: false,
             search_index: StdMutex::new(None),
             cache_root: None,
+            device_id: Default::default(),
+            plaintext_export: None,
             cache_config: None,
             cache_state: None,
             cache_warning: Arc::new(StdMutex::new(None)),
@@ -447,7 +444,18 @@ impl Default for VaultService {
 impl VaultService {
     pub fn with_account_cache(mut self, root: Option<std::path::PathBuf>) -> Self {
         self.cache_root = root;
+        self.device_id.take();
         self
+    }
+    fn device_id(&self) -> Result<uuid::Uuid, String> {
+        if let Some(id) = self.device_id.get() {
+            return Ok(*id);
+        }
+        let id = match &self.cache_root {
+            Some(root) => crate::cache::installation_device_id(root)?,
+            None => uuid::Uuid::new_v4(),
+        };
+        Ok(*self.device_id.get_or_init(|| id))
     }
     pub fn configure_security(&mut self, settings: crate::security::SecuritySettings) {
         let settings = settings.validated();
@@ -500,12 +508,11 @@ impl VaultService {
                     password: password.clone(),
                     expires_at: Instant::now() + CACHED_REAUTH_PASSWORD_TTL,
                 };
-                let kdf = unlock.kdf.clone();
                 let method = bitwarden_core::key_management::crypto::InitUserCryptoMethod::MasterPasswordUnlock {
                     password: password.to_string(),
-                    master_password_unlock: unlock,
+                    master_password_unlock: unlock.clone(),
                 };
-                let snapshot = self.restore_cached(payload, kdf, method).await?;
+                let snapshot = self.restore_cached(payload, unlock, method).await?;
                 *self.cached_reauth.lock().unwrap() = Some(reauth);
                 return Ok(LoginOutcome::Authenticated { snapshot });
             }
@@ -579,7 +586,7 @@ impl VaultService {
             decrypted_user_key: STANDARD.encode(&*key),
         };
         drop(key);
-        match self.restore_cached(payload, unlock.kdf, method).await {
+        match self.restore_cached(payload, unlock, method).await {
             Ok(snapshot) => Ok(LoginOutcome::Authenticated { snapshot }),
             Err(error) => {
                 self.lock();
@@ -612,17 +619,10 @@ impl VaultService {
             .await;
         let email = request.email.trim().to_owned();
 
-        let sdk_request = PasswordLoginRequest {
-            email: email.clone(),
-            password: password.to_string(),
-            two_factor: None::<TwoFactorRequest>,
-        };
-        let login = isolated_password_login(&client, sdk_request).await?;
-        if !login.authenticated {
-            let providers = login
-                .two_factor
-                .ok_or_else(|| "The server did not authenticate this account.".to_string())?;
-            let options = two_factor_options(&providers);
+        if let Some(providers) = self
+            .password_grant(&client, &email, &password, None)
+            .await?
+        {
             self.pending_login = Some(PendingLogin {
                 email,
                 client,
@@ -630,7 +630,7 @@ impl VaultService {
                 created_at: Instant::now(),
                 icon_base_url,
             });
-            return Ok(LoginOutcome::TwoFactorRequired { providers: options });
+            return Ok(LoginOutcome::TwoFactorRequired { providers });
         }
 
         let snapshot = self
@@ -718,8 +718,7 @@ impl VaultService {
         } else {
             None
         };
-        let mut body =
-            AuthRequestUpdateRequestModel::new(PASSWORD_LOGIN_DEVICE_IDENTIFIER.into(), approve);
+        let mut body = AuthRequestUpdateRequestModel::new(self.device_id()?.to_string(), approve);
         body.key = key;
         session
             .client
@@ -806,25 +805,15 @@ impl VaultService {
             self.pending_login = Some(pending);
             return Err("Enter the verification code.".into());
         }
-        let sdk_request = PasswordLoginRequest {
-            email: pending.email.clone(),
-            password: pending.password.to_string(),
-            two_factor: Some(TwoFactorRequest {
-                token: token.to_owned(),
-                provider,
-                // Remembered-device tokens need secure persistence that this
-                // prototype deliberately does not implement.
-                remember: false,
-            }),
-        };
-        let login = match isolated_password_login(&pending.client, sdk_request).await {
-            Ok(login) => login,
-            Err(_) => {
-                self.pending_login = Some(pending);
-                return Err("Verification failed. Check the code and try again.".into());
-            }
-        };
-        if !login.authenticated {
+        let login = self
+            .password_grant(
+                &pending.client,
+                &pending.email,
+                &pending.password,
+                Some((provider, token)),
+            )
+            .await;
+        if !matches!(login, Ok(None)) {
             self.pending_login = Some(pending);
             return Err("Verification failed. Check the code and try again.".into());
         }
@@ -846,18 +835,7 @@ impl VaultService {
             .pending_login
             .as_ref()
             .ok_or_else(|| "Two-step login has expired. Start again.".to_string())?;
-        let mut request = TwoFactorEmailRequest {
-            email: pending.email.clone(),
-            password: pending.password.to_string(),
-        };
-        let result = pending
-            .client
-            .0
-            .auth()
-            .send_two_factor_email(&request)
-            .await;
-        request.password.zeroize();
-        result.map_err(|_| "Could not send the email verification code.".to_string())
+        self.send_password_verification_email(pending).await
     }
 
     async fn establish_session(
@@ -934,7 +912,7 @@ impl VaultService {
     async fn restore_cached(
         &mut self,
         payload: crate::cache::Payload,
-        kdf_params: bitwarden_crypto::Kdf,
+        unlock: MasterPasswordUnlockData,
         method: bitwarden_core::key_management::crypto::InitUserCryptoMethod,
     ) -> Result<VaultSnapshot, String> {
         let (settings, icon_base_url) = login_configuration(&payload.account.config)?;
@@ -966,7 +944,7 @@ impl VaultService {
                         .as_ref()
                         .and_then(|p| p.id)
                         .map(bitwarden_core::UserId::new),
-                    kdf_params,
+                    kdf_params: unlock.kdf.clone(),
                     email: payload.account.config.email.clone(),
                     account_cryptographic_state: crypto,
                     method,
@@ -991,6 +969,14 @@ impl VaultService {
             .on_sync(&payload.sync)
             .await
             .map_err(|_| "Could not restore cached items")?;
+        // Older snapshots can lack the unlock entry inside the sync response.
+        // The cache envelope already supplied the wrapping data for this vault.
+        capture
+            .0
+            .write()
+            .await
+            .password_unlock
+            .get_or_insert(unlock);
         sync.register_sync_handler(crypto);
         sync.register_sync_handler(folders);
         sync.register_sync_handler(capture.clone());
@@ -1311,7 +1297,7 @@ impl VaultService {
         })
     }
 
-    pub(crate) async fn verify_item_password(&self, password: &str) -> Result<(), String> {
+    pub(crate) async fn verify_master_password(&self, password: &str) -> Result<(), String> {
         let session = self.session.as_ref().ok_or_else(locked)?;
         let unlock = session
             .capture
@@ -1422,6 +1408,7 @@ impl VaultService {
         self.pending_login = None;
         self.pending_device_login = None;
         self.auth_requests.clear();
+        self.plaintext_export = None;
         self.reprompt_items.clear();
         self.clear_cached_reauth();
         if let Some(clipboard) = self.clipboard.get() {
@@ -1487,50 +1474,6 @@ async fn install_organization_keys(
         .initialize_org_crypto(request)
         .await
         .map_err(|_| "The SDK could not initialize organization keys.".to_owned())
-}
-
-struct PasswordLoginRequestGuard(PasswordLoginRequest);
-
-impl Drop for PasswordLoginRequestGuard {
-    fn drop(&mut self) {
-        self.0.password.zeroize();
-    }
-}
-
-async fn isolated_password_login(
-    client: &PasswordManagerClient,
-    request: PasswordLoginRequest,
-) -> Result<PasswordLoginResponse, String> {
-    let _timing = diagnostics::Timing::new("password_login");
-    let client = client.0.clone();
-    let task = tokio::spawn(async move {
-        let request = PasswordLoginRequestGuard(request);
-        client.auth().login_password(&request.0).await
-    });
-
-    await_password_login_task(task).await
-}
-
-struct AbortLogin(tokio::task::AbortHandle);
-impl Drop for AbortLogin {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-async fn await_password_login_task(
-    task: tokio::task::JoinHandle<Result<PasswordLoginResponse, LoginError>>,
-) -> Result<PasswordLoginResponse, String> {
-    let _abort_on_cancel = AbortLogin(task.abort_handle());
-    match task.await {
-        Ok(Ok(response)) => Ok(response),
-        Ok(Err(error)) => Err(format!("Login failed: {error}{}", diagnostics::error_detail(&error))),
-        Err(error) if error.is_panic() => Err(
-            "The Bitwarden SDK could not interpret the server's login response. This account or server may not be compatible with the pinned SDK yet."
-                .into(),
-        ),
-        Err(_) => Err("The Bitwarden SDK login task was cancelled.".into()),
-    }
 }
 
 fn totp_code_from_view(view: &CipherView, now: chrono::DateTime<Utc>) -> Result<TotpCode, String> {
@@ -1707,51 +1650,6 @@ fn last_chars(value: &str, count: usize) -> String {
     let chars = value.chars().collect::<Vec<_>>();
     let start = chars.len().saturating_sub(count);
     chars[start..].iter().collect()
-}
-
-fn two_factor_options(providers: &TwoFactorProviders) -> Vec<TwoFactorOption> {
-    let mut options = Vec::new();
-    if providers.authenticator.is_some() {
-        options.push(TwoFactorOption {
-            id: TwoFactorProviderId::Authenticator,
-            label: "Authenticator app",
-            hint: None,
-            supported: true,
-        });
-    }
-    if let Some(email) = &providers.email {
-        options.push(TwoFactorOption {
-            id: TwoFactorProviderId::Email,
-            label: "Email",
-            hint: Some(email.email.clone()),
-            supported: true,
-        });
-    }
-    if providers.yubi_key.is_some() {
-        options.push(TwoFactorOption {
-            id: TwoFactorProviderId::Yubikey,
-            label: "YubiKey OTP",
-            hint: None,
-            supported: true,
-        });
-    }
-    if providers.duo.is_some() || providers.organization_duo.is_some() {
-        options.push(TwoFactorOption {
-            id: TwoFactorProviderId::Duo,
-            label: "Duo",
-            hint: None,
-            supported: false,
-        });
-    }
-    if providers.web_authn.is_some() {
-        options.push(TwoFactorOption {
-            id: TwoFactorProviderId::Webauthn,
-            label: "WebAuthn",
-            hint: None,
-            supported: false,
-        });
-    }
-    options
 }
 
 fn parse_two_factor_provider(provider: &str) -> Result<TwoFactorProvider, String> {
@@ -2304,29 +2202,6 @@ mod tests {
         });
         assert!(!service.lock_if_idle());
         assert!(service.pending_login.is_some());
-    }
-    #[tokio::test]
-    async fn cancelled_login_aborts_its_spawned_sdk_task() {
-        struct Dropped(Arc<std::sync::atomic::AtomicBool>);
-        impl Drop for Dropped {
-            fn drop(&mut self) {
-                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
-        }
-        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let observed = dropped.clone();
-        let task = tokio::spawn(async move {
-            let _guard = Dropped(observed);
-            std::future::pending::<Result<PasswordLoginResponse, LoginError>>().await
-        });
-        tokio::task::yield_now().await;
-        assert!(
-            tokio::time::timeout(Duration::from_millis(1), await_password_login_task(task))
-                .await
-                .is_err()
-        );
-        tokio::task::yield_now().await;
-        assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
     }
     #[test]
     fn device_login_requests_expire_after_fifteen_minutes() {

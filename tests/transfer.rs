@@ -27,7 +27,7 @@ fn export_requires_matching_passwords_and_drops_ui_secrets_before_file_selection
     assert!(app.transfer.export_password.is_empty() && app.transfer.confirmation.is_empty());
     assert!(matches!(
         app.commands.last(),
-        Some(HostCommand::Transfer(TransferIntent::Export { .. }))
+        Some(HostCommand::Transfer(TransferIntent::Export(_)))
     ));
     app.lock();
     assert!(!app.transfer_dialog);
@@ -50,6 +50,30 @@ fn plaintext_export_and_import_require_explicit_choices_and_an_account() {
     app.begin_import();
     assert!(!app.transfer_dialog);
 }
+#[test]
+fn cancelling_plaintext_export_does_not_open_the_file_chooser() {
+    let mut app = PreviewConfig {
+        screen: "transfer".into(),
+        ..Default::default()
+    }
+    .app();
+    app.transfer.format = "json".into();
+    app.transfer.plaintext_ack = true;
+    app.begin_export();
+    assert!(!app.transfer_dialog && app.commands.is_empty());
+
+    let mut ui = Tester::new(app, 1000, 720).unwrap();
+    assert!(ui.text_evidence().contains("Confirm plaintext export"));
+    ui.execute(Command::Click {
+        role: "button".into(),
+        label: "Cancel".into(),
+        occurrence: None,
+    })
+    .unwrap();
+    assert!(!ui.view().transfer_dialog && ui.view().commands.is_empty());
+    assert!(!ui.text_evidence().contains("Confirm plaintext export"));
+}
+
 #[test]
 fn transfer_passwords_do_not_enter_declaration_snapshots() {
     let app = PreviewConfig {
