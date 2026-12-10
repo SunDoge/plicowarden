@@ -363,6 +363,16 @@ impl Warden {
                                         self.show_vault();
                                         self.notice.clear();
                                     }
+                                    if self.flight_status != crate::logging::Status::Unavailable
+                                        && button("Flight Recorder")
+                                            .ghost()
+                                            .width_full()
+                                            .show(ui)
+                                            .clicked()
+                                    {
+                                        self.flight_recorder_open = true;
+                                        ui.request_rebuild();
+                                    }
                                 });
                         });
                 });

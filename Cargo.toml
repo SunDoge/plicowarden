@@ -95,7 +95,8 @@ minimum-system-version = "13.0"
 signing-identity = "-"
 
 [dependencies]
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
 plico.workspace = true
 plico-tree.workspace = true
 plico-desktop.workspace = true
@@ -110,6 +111,7 @@ zeroize.workspace = true
 directories.workspace = true
 getrandom = "0.3"
 rfd = "0.17.2"
+tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
@@ -120,7 +122,6 @@ linux-bundled-freetype = ["plico-desktop/linux-bundled-freetype"]
 
 [dev-dependencies]
 plicowarden-test-support = { path = "crates/plicowarden-test-support" }
-tempfile.workspace = true
 pollster = "1"
 plico-wgpu.workspace = true
 

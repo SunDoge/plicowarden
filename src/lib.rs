@@ -7,6 +7,8 @@ pub mod display;
 pub mod generator;
 pub mod host;
 mod icons;
+#[doc(hidden)]
+pub mod logging;
 pub mod login_progress;
 mod lucide_icons;
 pub mod model;

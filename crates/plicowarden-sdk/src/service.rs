@@ -895,6 +895,7 @@ impl VaultService {
         })
         .await
         .map_err(|error| {
+            tracing::warn!(target: "plicowarden::app_log", phase = "initial", "Vault synchronization failed");
             format!(
                 "Login succeeded, but the first vault sync failed: {error}{}",
                 diagnostics::error_detail(&error)
@@ -1029,6 +1030,7 @@ impl VaultService {
             .await
             .map(|_| ())
             .map_err(|error| {
+                tracing::warn!(target: "plicowarden::app_log", phase = "background", "Vault synchronization failed");
                 format!(
                     "Background sync failed: {error}{}",
                     diagnostics::error_detail(&error)
@@ -1053,6 +1055,7 @@ impl VaultService {
             })
             .await
             .map_err(|error| {
+                tracing::warn!(target: "plicowarden::app_log", phase = "foreground", "Vault synchronization failed");
                 format!(
                     "Vault sync failed: {error}{}",
                     diagnostics::error_detail(&error)

@@ -70,12 +70,19 @@ impl DesktopHost {
                 }
                 None
             }
-            DesktopEvent::TrayUnavailable => Some(AppEvent::Notice(
-                "Tray unavailable. Closing the window will quit Plicowarden.".into(),
-            )),
-            DesktopEvent::NotificationFailed(_) => Some(AppEvent::Notice(
-                "System notification unavailable. Review pending approvals in Plicowarden.".into(),
-            )),
+            DesktopEvent::TrayUnavailable => {
+                tracing::warn!(target: "plicowarden::app_log", "System tray unavailable");
+                Some(AppEvent::Notice(
+                    "Tray unavailable. Closing the window will quit Plicowarden.".into(),
+                ))
+            }
+            DesktopEvent::NotificationFailed(_) => {
+                tracing::warn!(target: "plicowarden::app_log", "System notification failed");
+                Some(AppEvent::Notice(
+                    "System notification unavailable. Review pending approvals in Plicowarden."
+                        .into(),
+                ))
+            }
             _ => None,
         }
     }

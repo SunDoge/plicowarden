@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     icons,
+    logging::{Action, Status},
     model::{HostCommand, Warden},
 };
 use plico_tree::prelude::*;
@@ -1061,6 +1062,11 @@ impl Warden {
             }
         });
 
+        if self.flight_status != Status::Unavailable {
+            inset_card().padding(16.).gap(8.).show(ui, |ui| {
+                self.show_flight_recorder(ui);
+            });
+        }
         inset_card().padding(16.).gap(6.).show(ui, |ui| {
             text("Privacy & architecture")
                 .font_size(13.)
@@ -1072,5 +1078,83 @@ impl Warden {
                 .color(MUTED)
                 .show(ui);
         });
+    }
+
+    #[component]
+    pub(super) fn show_flight_recorder_modal(&mut self, ui: &mut Ui) {
+        if modal("Flight Recorder", self.flight_recorder_open)
+            .width((ui.viewport_width() - 48.).clamp(240., 440.))
+            .show(ui, |ui| {
+                self.show_flight_recorder(ui);
+                if button("Close Flight Recorder").ghost().show(ui).clicked() {
+                    self.flight_recorder_open = false;
+                }
+            })
+            .dismissed()
+        {
+            self.flight_recorder_open = false;
+        }
+    }
+
+    #[component]
+    fn show_flight_recorder(&mut self, ui: &mut Ui) {
+        text("Flight Recorder").font_size(14.).weight(650).show(ui);
+        text("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded.")
+            .font_size(12.)
+            .color(MUTED)
+            .show(ui);
+
+        let action = match self.flight_status {
+            Status::Unavailable => return,
+            Status::Idle => button("Start recording")
+                .primary()
+                .show(ui)
+                .clicked()
+                .then_some(Action::Start),
+            Status::Recording(deadline) => {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                let seconds = remaining.as_millis().div_ceil(1_000);
+                text(format!(
+                    "Recording · {}:{:02} remaining",
+                    seconds / 60,
+                    seconds % 60
+                ))
+                .font_size(13.)
+                .weight(600)
+                .show(ui);
+                ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
+                button("Stop recording")
+                    .show(ui)
+                    .clicked()
+                    .then_some(Action::Stop)
+            }
+            Status::Ready => {
+                let label = if self.flight_exporting {
+                    "Saving recording…"
+                } else {
+                    "Save recording…"
+                };
+                let export = button(label)
+                    .primary()
+                    .disabled(self.flight_exporting)
+                    .show(ui)
+                    .clicked();
+                let discard = button("Discard recording")
+                    .ghost()
+                    .disabled(self.flight_exporting)
+                    .show(ui)
+                    .clicked();
+                export
+                    .then_some(Action::Export)
+                    .or(discard.then_some(Action::Discard))
+            }
+        };
+        if let Some(action) = action {
+            self.commands.push(HostCommand::FlightRecorder(action));
+            ui.request_rebuild();
+        }
+        if let Some(feedback) = self.flight_feedback {
+            text(feedback).font_size(12.).color(MUTED).show(ui);
+        }
     }
 }

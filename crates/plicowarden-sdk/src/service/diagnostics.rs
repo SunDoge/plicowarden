@@ -2,10 +2,6 @@
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-fn enabled() -> bool {
-    std::env::var_os("PLICOWARDEN_AUTH_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"))
-}
-
 #[cfg(test)]
 pub(super) fn client(settings: ClientSettings) -> PasswordManagerClient {
     client_with_state(
@@ -31,26 +27,21 @@ pub(super) fn client_with_state(
     PasswordManagerClient(client)
 }
 
-pub(super) struct Timing(&'static str, Option<Instant>);
+pub(super) struct Timing(&'static str, Instant);
 impl Timing {
     pub(super) fn new(stage: &'static str) -> Self {
-        let start = enabled().then(Instant::now);
-        if start.is_some() {
-            tracing::info!(stage, event = "start", "authentication stage");
-        }
-        Self(stage, start)
+        tracing::info!(stage, event = "start", "authentication stage");
+        Self(stage, Instant::now())
     }
 }
 impl Drop for Timing {
     fn drop(&mut self) {
-        if let Some(start) = self.1 {
-            tracing::info!(
-                stage = self.0,
-                event = "end",
-                elapsed_ms = start.elapsed().as_millis() as u64,
-                "authentication stage ended (may indicate cancellation)"
-            );
-        }
+        tracing::info!(
+            stage = self.0,
+            event = "end",
+            elapsed_ms = self.1.elapsed().as_millis() as u64,
+            "authentication stage ended (may indicate cancellation)"
+        );
     }
 }
 
@@ -133,13 +124,11 @@ impl reqwest_middleware::Middleware for Transport {
         let result = send(request, extensions, next.clone(), true).await;
         match (result, retry) {
             (Err(error), Some(request)) if retryable(&error) => {
-                if enabled() {
-                    tracing::warn!(
-                        endpoint = "sync",
-                        event = "retry",
-                        "retrying read-only sync download once"
-                    );
-                }
+                tracing::warn!(
+                    endpoint = "sync",
+                    event = "retry",
+                    "retrying read-only sync download once"
+                );
                 send(request, extensions, next, true).await
             }
             (result, _) => result,
@@ -177,10 +166,7 @@ async fn send(
     let id = IDS.fetch_add(1, Ordering::Relaxed);
     let endpoint = endpoint(request.url().path());
     let start = Instant::now();
-    let trace = enabled();
-    if trace {
-        tracing::info!(request = id, endpoint, event = "start", "HTTP request");
-    }
+    tracing::info!(request = id, endpoint, event = "start", "HTTP request");
     let result = async {
         let mut response = if read_body {
             tokio::time::timeout(Duration::from_secs(30), next.run(request, extensions))
@@ -189,16 +175,14 @@ async fn send(
         } else {
             next.run(request, extensions).await?
         };
-        if trace {
-            tracing::info!(
-                request = id,
-                endpoint,
-                event = "headers",
-                status = response.status().as_u16(),
-                elapsed_ms = start.elapsed().as_millis() as u64,
-                "HTTP response headers (body not yet read)"
-            );
-        }
+        tracing::info!(
+            request = id,
+            endpoint,
+            event = "headers",
+            status = response.status().as_u16(),
+            elapsed_ms = start.elapsed().as_millis() as u64,
+            "HTTP response headers (body not yet read)"
+        );
         if !read_body {
             return Ok(response);
         }
@@ -215,22 +199,18 @@ async fn send(
         {
             bytes.extend_from_slice(&chunk);
         }
-        if trace {
-            tracing::info!(
-                request = id,
-                endpoint,
-                event = "body_complete",
-                bytes = bytes.len(),
-                elapsed_ms = start.elapsed().as_millis() as u64,
-                "HTTP response body downloaded"
-            );
-        }
+        tracing::info!(
+            request = id,
+            endpoint,
+            event = "body_complete",
+            bytes = bytes.len(),
+            elapsed_ms = start.elapsed().as_millis() as u64,
+            "HTTP response body downloaded"
+        );
         Ok(builder.body(bytes).expect("valid buffered response").into())
     }
     .await;
-    if let Err(error) = &result
-        && trace
-    {
+    if let Err(error) = &result {
         tracing::warn!(request = id, endpoint, event = "failed", elapsed_ms = start.elapsed().as_millis() as u64, transport = %transport_detail(error), "HTTP transport failure");
     }
     result

@@ -167,6 +167,7 @@ pub fn demo_items() -> Vec<Item> {
     .collect()
 }
 pub enum HostCommand {
+    FlightRecorder(crate::logging::Action),
     CopyError(String),
     Transfer(crate::transfer::TransferIntent),
     Window(plico_renderer::WindowCommand),
@@ -382,6 +383,10 @@ pub struct Warden {
     pub biometric_modal_open: bool,
     pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
     pub settings_tab: String,
+    pub(crate) flight_status: crate::logging::Status,
+    pub(crate) flight_feedback: Option<&'static str>,
+    pub(crate) flight_exporting: bool,
+    pub(crate) flight_recorder_open: bool,
     pub security: crate::security::SecuritySettings,
     pub active_security: crate::security::SecuritySettings,
     pub security_saving: bool,
@@ -539,6 +544,10 @@ impl Default for Warden {
             biometric_modal_open: false,
             item_confirmation: Default::default(),
             settings_tab: "appearance".into(),
+            flight_status: Default::default(),
+            flight_feedback: None,
+            flight_exporting: false,
+            flight_recorder_open: false,
             security: Default::default(),
             active_security: Default::default(),
             security_saving: false,

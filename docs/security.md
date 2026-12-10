@@ -15,6 +15,9 @@ travel, but it is not an independently audited password manager. Consult
   approvals and active service state.
 - Diagnostic logs expose fixed phases and transport categories rather than
   request bodies, tokens or passwords.
+- The local application log records a fixed set of Plicowarden events. With
+  opt-in, detailed diagnostics go to stderr or a bounded Flight Recorder file. See
+  [log locations and retention](login-diagnostics.md).
 - Synthetic recipes and screenshots must never contain real account data.
 
 ## Local data

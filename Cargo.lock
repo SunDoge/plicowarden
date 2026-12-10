@@ -5709,6 +5709,7 @@ dependencies = [
  "serde_json",
  "snafu",
  "tempfile",
+ "tracing",
  "tracing-subscriber",
  "usage-rs",
  "windows-sys 0.61.2",

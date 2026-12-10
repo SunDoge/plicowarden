@@ -1,8 +1,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use plicowarden::{PreviewConfig, Warden, host::Host};
+use plicowarden::{PreviewConfig, Warden, host::Host, logging};
 use snafu::{ResultExt, Snafu};
 use std::path::PathBuf;
+
 #[derive(usage_rs::Cli)]
 #[usage(about = "Plicowarden — a native Rust Bitwarden client using Plico")]
 struct Options {
@@ -39,14 +40,6 @@ fn main() -> Result<(), Error> {
         // Explorer and processes with redirected handles need no new console.
         unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
-    if auth_trace {
-        // Deliberately exclude SDK request tracing, which can log auth bodies.
-        let _ = tracing_subscriber::fmt()
-            .with_env_filter("off,plicowarden_sdk::service::diagnostics=info")
-            .with_writer(std::io::stderr)
-            .with_ansi(false)
-            .try_init();
-    }
     let options = Options::parse();
     if let Some(output) = options.capture {
         let from_file = options.scenario.is_some();
@@ -69,8 +62,13 @@ fn main() -> Result<(), Error> {
             .context(CaptureSnafu)?;
         return Ok(());
     }
+    let data_dir = directories::ProjectDirs::from("", "", "Plicowarden");
+    let flight_recorder = logging::init(data_dir.as_ref().map(|d| d.data_local_dir()), auth_trace);
+    tracing::info!(target: "plicowarden::app_log", version = env!("CARGO_PKG_VERSION"), "Application started");
     let (desktop, tray) = plicowarden::desktop::integration();
-    let host = Host::new(Warden::default(), true).with_desktop(desktop);
+    let host = Host::new(Warden::default(), true)
+        .with_desktop(desktop)
+        .with_flight_recorder(flight_recorder);
     let mut window_options = plicowarden::display::window_options(host.app.custom_titlebar);
     if options.opaque_window {
         window_options = window_options.linux_csd(false).corner_radius(0);
@@ -78,7 +76,7 @@ fn main() -> Result<(), Error> {
     let zoom = host.app.zoom.clone();
     // The engine's persisted-state file (login email, region, self-hosted
     // server) under the same data directory as the appearance settings.
-    let persisted = directories::ProjectDirs::from("", "", "Plicowarden").map(|d| {
+    let persisted = data_dir.map(|d| {
         plico_desktop::PersistedStatePersistence::new(
             d.data_local_dir().join("persisted-state.plico"),
         )
@@ -87,7 +85,7 @@ fn main() -> Result<(), Error> {
     if let Some(extension) = persisted {
         extensions.push(Box::new(extension));
     }
-    plico_desktop::run_windows(
+    let result = plico_desktop::run_windows(
         vec![(
             Box::new(plico_desktop::ZoomSource::with_controller(
                 Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
@@ -101,5 +99,11 @@ fn main() -> Result<(), Error> {
         },
     )
     .map(|_| ())
-    .context(DesktopSnafu)
+    .context(DesktopSnafu);
+    if result.is_ok() {
+        tracing::info!(target: "plicowarden::app_log", "Application stopped");
+    } else {
+        tracing::error!(target: "plicowarden::app_log", "Desktop event loop failed");
+    }
+    result
 }

@@ -1,5 +1,33 @@
 # Login diagnostics
 
+The desktop app normally writes a local application log. It records the app
+version, startup and shutdown, and fixed messages for sync, tray, notification,
+and desktop event loop failures. It keeps up to 512 KiB in `app.log` and one
+previous file, `app.log.1`. Both live in the `logs` folder under the application
+data directory. Plicowarden does not upload them.
+
+| Platform | Current application log |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/plicowarden/logs/app.log` or `~/.local/share/plicowarden/logs/app.log` |
+| macOS | `~/Library/Application Support/Plicowarden/logs/app.log` |
+| Windows | `%LOCALAPPDATA%\Plicowarden\data\logs\app.log` |
+
+## Flight Recorder
+
+Open **Settings → About → Flight Recorder**, or choose **Flight Recorder** on
+the sign-in or lock screen. Start recording, reproduce the problem, then stop
+and save a copy. Recording stops automatically after 10 minutes or before
+the file exceeds 512 KiB. You can also discard the recording.
+
+The recorder starts off. It captures the app version, platform, fixed operation
+labels and the same restricted connection events described below. It excludes
+passwords, vault contents, account identifiers, full URLs, headers, bodies and
+third-party logs. The local recording survives a restart so you can recover it
+after an unexpected exit. It stays in the app log directory until discarded.
+Saving a copy uses the file picker and leaves any existing file untouched.
+
+## Detailed login diagnostics
+
 Launch the executable from a terminal with the opt-in diagnostics enabled:
 
 ```sh
@@ -12,8 +40,9 @@ Use `./target/release/plicowarden` for a release build, or the executable inside
 failure, then quit the application and inspect `plicowarden-auth.log`.
 
 Events use `tracing` with structured fields. With this switch, the application
-installs a stderr subscriber restricted to its authentication diagnostics target;
-it deliberately does not use a broad `RUST_LOG=trace` filter.
+adds a stderr output restricted to its authentication diagnostics target.
+Detailed login events stay out of `app.log`. Both outputs use fixed target
+filters.
 
 Diagnostics record fixed endpoint labels (`prelogin`, `token`, `sync`, `other`),
 request IDs, status codes and elapsed milliseconds. They exclude URLs, account

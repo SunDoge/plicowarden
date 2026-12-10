@@ -89,6 +89,7 @@ impl Warden {
                 if self.router.show(Page::Login) {
                     self.show_account(ui);
                     self.show_accounts_modal(ui);
+                    self.show_flight_recorder_modal(ui);
                     if self.custom_titlebar {
                         self.show_window_controls(ui);
                         let inset = (76. / self.zoom.factor()) as f32;

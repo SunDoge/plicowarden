@@ -1,6 +1,7 @@
 //! Native host owns all workers. Workers receive values, never references to UI state.
 use crate::{
     appearance::Appearance,
+    logging::{Action, FlightRecorder, RECORDER_TARGET, Status},
     model::{HostCommand, Warden},
 };
 use plico_desktop::{EffectPayload, EffectQueue, EffectRequest};
@@ -14,6 +15,9 @@ use std::{
 pub struct Host {
     pub app: Warden,
     desktop: Option<crate::desktop::DesktopHost>,
+    flight_recorder: Option<FlightRecorder>,
+    flight_export_tx: mpsc::Sender<Result<bool, &'static str>>,
+    flight_export_rx: mpsc::Receiver<Result<bool, &'static str>>,
     effects: EffectQueue,
     client: Option<Client>,
     icon_loader: Option<plicowarden_sdk::icons::IconLoader>,
@@ -37,9 +41,13 @@ impl Host {
         let (settings_tx, settings_rx) = mpsc::channel();
         let (transfer_tx, transfer_rx) = mpsc::channel();
         let (security_tx, security_rx) = mpsc::channel();
+        let (flight_export_tx, flight_export_rx) = mpsc::channel();
         let mut host = Self {
             app,
             desktop: None,
+            flight_recorder: None,
+            flight_export_tx,
+            flight_export_rx,
             effects: EffectQueue::default(),
             client: None,
             icon_loader: None,
@@ -154,6 +162,47 @@ impl Host {
         self.desktop = Some(desktop);
         self
     }
+    pub fn with_flight_recorder(mut self, recorder: Option<FlightRecorder>) -> Self {
+        if let Some(recorder) = &recorder {
+            self.app.flight_status = recorder.status();
+        }
+        self.flight_recorder = recorder;
+        self
+    }
+
+    fn flight_action(&mut self, action: Action) {
+        let Some(recorder) = &self.flight_recorder else {
+            return;
+        };
+        if self.app.flight_exporting {
+            return;
+        }
+        self.app.flight_feedback = None;
+        match action {
+            Action::Start => {
+                if recorder.start().is_err() {
+                    self.app.flight_feedback = Some("Could not start recording.");
+                }
+            }
+            Action::Stop => recorder.stop(),
+            Action::Discard => {
+                if recorder.discard().is_err() {
+                    self.app.flight_feedback = Some("Could not discard the recording.");
+                }
+            }
+            Action::Export => {
+                self.app.flight_exporting = true;
+                let recorder = recorder.clone();
+                let tx = self.flight_export_tx.clone();
+                let wake = self.wake.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(recorder.export());
+                    wake();
+                });
+            }
+        }
+        self.app.flight_status = recorder.status();
+    }
     pub fn with_settings_path(mut self, path: PathBuf) -> Self {
         self.settings_path = Some(path);
         self
@@ -171,6 +220,7 @@ impl Host {
     fn flush(&mut self) {
         for command in std::mem::take(&mut self.app.commands) {
             match command {
+                HostCommand::FlightRecorder(action) => self.flight_action(action),
                 HostCommand::SaveSecurity(settings) => {
                     let path = self.security_path.clone();
                     let tx = self.security_tx.clone();
@@ -217,6 +267,7 @@ impl Host {
                     }
                 }
                 HostCommand::Disconnect => {
+                    tracing::info!(target: RECORDER_TARGET, "Vault session closed");
                     self.transfer_generation = self.transfer_generation.wrapping_add(1);
                     self.app.transfer_dialog = false;
                     self.auth_poll_at = None;
@@ -224,6 +275,19 @@ impl Host {
                     self.client.take();
                 }
                 HostCommand::Account { ticket, request } => {
+                    let operation = match request.as_ref() {
+                        plicowarden_sdk::Request::Login { .. } => Some("sign_in_or_unlock"),
+                        plicowarden_sdk::Request::Reconnect { .. } => Some("reconnect"),
+                        plicowarden_sdk::Request::LoginWithDevice(_) => Some("device_sign_in"),
+                        plicowarden_sdk::Request::UnlockBiometric(_) => Some("biometric_unlock"),
+                        plicowarden_sdk::Request::TwoFactor(_) => Some("verify_sign_in"),
+                        plicowarden_sdk::Request::Sync => Some("sync"),
+                        plicowarden_sdk::Request::BackgroundSync => Some("background_sync"),
+                        _ => None,
+                    };
+                    if let Some(operation) = operation {
+                        tracing::info!(target: RECORDER_TARGET, operation, "Account operation requested");
+                    }
                     let settings = self.app.active_security;
                     let client = self.client.get_or_insert_with(|| {
                         let client = Client::with_security(settings);
@@ -262,14 +326,29 @@ impl TreeView for Host {
     }
     fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
         self.poll_site_icons();
+        if matches!(self.app.flight_status, Status::Recording(_))
+            && let Some(recorder) = &self.flight_recorder
+        {
+            self.app.flight_status = recorder.status();
+        }
         self.app.show(ui);
     }
     fn theme(&self) -> plico::Theme {
         self.app.theme()
     }
     fn commit_declaration(&mut self) -> bool {
+        let previous = (
+            self.app.flight_status,
+            self.app.flight_feedback,
+            self.app.flight_exporting,
+        );
         self.flush();
-        false
+        previous
+            != (
+                self.app.flight_status,
+                self.app.flight_feedback,
+                self.app.flight_exporting,
+            )
     }
     fn on_unhandled_key(
         &mut self,
@@ -294,6 +373,15 @@ impl TreeView for Host {
     }
     fn poll_updates(&mut self) -> bool {
         let mut changed = self.poll_site_icons();
+        while let Ok(result) = self.flight_export_rx.try_recv() {
+            self.app.flight_exporting = false;
+            self.app.flight_feedback = match result {
+                Ok(true) => Some("Recording saved."),
+                Ok(false) => None,
+                Err(error) => Some(error),
+            };
+            changed = true;
+        }
         if self.app.authenticated
             && !self.auth_poll_in_flight
             && self
