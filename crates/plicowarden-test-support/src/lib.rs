@@ -1,5 +1,4 @@
 //! Headless test driver using the desktop renderer's semantic command protocol.
-#![allow(dead_code)] // Integration tests and examples import this module independently.
 
 use plico::VirtualClock;
 use plico_renderer::{

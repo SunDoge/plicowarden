@@ -1,5 +1,3 @@
-#[path = "support/retained.rs"]
-mod retained;
 use plico_desktop::ZoomSource;
 use plico_renderer::{
     FrameSource, Modifiers, Point, PointerButton, PointerEvent, PointerPhase, TextContext, UiEvent,
@@ -162,7 +160,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                 factor * 2.,
             )
             .unwrap();
-        let mounted = retained::mounted_nodes(&source.tree);
+        let mounted = plicowarden_test_support::mounted_nodes(&source.tree);
         for node in &source.semantic_snapshot().unwrap().nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
@@ -233,7 +231,7 @@ fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearan
         .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
         .unwrap();
     let subtitle = |source: &Source<Warden>| {
-        let nodes = retained::mounted_nodes(&source.tree);
+        let nodes = plicowarden_test_support::mounted_nodes(&source.tree);
         let style = nodes
             .iter()
             .find(|node| node.text() == Some("Demo vault"))

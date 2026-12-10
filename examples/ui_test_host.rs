@@ -1,10 +1,8 @@
 //! Interactive headless test transport. Mounts synthetic previews only.
-#[path = "../tests/support/retained.rs"]
-mod retained;
 use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::{Event, Reply, Request, service::AuthRequest};
-use retained::Tester;
+use plicowarden_test_support::Tester;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{

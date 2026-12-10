@@ -1,8 +1,6 @@
 //! Experimental recipe runner: one build, independent cases, optional shared GPU.
-#[path = "../tests/support/retained.rs"]
-mod retained;
 use plico_desktop::{CaptureSession, PreviewScenario};
-use retained::Tester;
+use plicowarden_test_support::Tester;
 
 use plicowarden::PreviewConfig;
 use serde::{Deserialize, Serialize};

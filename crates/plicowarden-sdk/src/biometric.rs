@@ -184,7 +184,6 @@ mod macos {
 }
 
 #[cfg(windows)]
-#[path = "biometric_windows.rs"]
 mod windows_backend;
 
 #[cfg(target_os = "macos")]

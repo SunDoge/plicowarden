@@ -1,9 +1,7 @@
-#[path = "support/retained.rs"]
-mod retained;
 use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
-use retained::Tester;
+use plicowarden_test_support::Tester;
 
 fn click(ui: &mut Tester<Warden>, label: &str) {
     ui.execute(Command::Click {

@@ -1,8 +1,6 @@
-#[path = "support/retained.rs"]
-mod retained;
 use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden, model::HostCommand, transfer::TransferIntent};
-use retained::Tester;
+use plicowarden_test_support::Tester;
 use zeroize::Zeroizing;
 #[test]
 fn export_requires_matching_passwords_and_drops_ui_secrets_before_file_selection() {

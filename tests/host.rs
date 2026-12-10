@@ -1,9 +1,7 @@
-#[path = "support/retained.rs"]
-mod retained;
 use plico_renderer::testing::Command;
 use plico_tree::TreeView;
 use plicowarden::{Warden, host::Host};
-use retained::Tester;
+use plicowarden_test_support::Tester;
 use std::{
     sync::{Arc, mpsc},
     time::Duration,

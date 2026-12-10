@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/plicowarden-sdk"]
+members = ["crates/plicowarden-sdk", "crates/plicowarden-test-support"]
 default-members = [".", "crates/plicowarden-sdk"]
 
 [workspace.package]
@@ -119,6 +119,7 @@ default = []
 linux-bundled-freetype = ["plico-desktop/linux-bundled-freetype"]
 
 [dev-dependencies]
+plicowarden-test-support = { path = "crates/plicowarden-test-support" }
 tempfile.workspace = true
 pollster = "1"
 plico-wgpu.workspace = true
