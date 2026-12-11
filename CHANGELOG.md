@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/SunDoge/plicowarden/compare/v0.1.3...v0.1.4) - 2026-12-10
+
+### Added
+
+- add local logs and a flight recorder
+
+### Fixed
+
+- *(security)* harden device login, export, and clipboard
+
+### Other
+
+- remove explicit Rust module paths
+
 ## [0.1.3](https://github.com/SunDoge/plicowarden/compare/v0.1.2...v0.1.3) - 2026-12-09
 
 ### Fixed
