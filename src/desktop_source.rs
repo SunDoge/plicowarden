@@ -3,8 +3,7 @@ use crate::host::Host;
 use plico_renderer::{
     EffectCompletion, EffectRequest, EventResponse, FrameSource, FrameSourceError, ImeEvent,
     ImeState, KeyPhase, MultiClickSettings, Point, PointerButton, PointerPhase, Scene,
-    SemanticAction, SemanticSnapshot, TextContext, UiEvent, WakeCallback, layout::PlacedNode,
-    source::GpuContext,
+    SemanticAction, SemanticSnapshot, TextContext, UiEvent, WakeCallback, source::GpuContext,
 };
 use plico_tree::TreeSource;
 use std::{ops::Range, sync::Arc, time::Instant};
@@ -48,8 +47,8 @@ impl FrameSource for DesktopSource {
         fn set_gpu_context(self: &mut Self, context: Option<GpuContext>);
         fn prepare_for_event(self: &mut Self, text: &mut TextContext) -> Result<(), FrameSourceError>;
         fn prepare_for_input(self: &mut Self, text: &mut TextContext, event: &UiEvent) -> Result<(), FrameSourceError>;
-        fn build_frame(self: &mut Self, text: &mut TextContext, width: u32, height: u32) -> Vec<PlacedNode>;
-        fn try_build_frame(self: &mut Self, text: &mut TextContext, width: u32, height: u32) -> Result<Vec<PlacedNode>, FrameSourceError>;
+        fn prepare_layout(self: &mut Self, text: &mut TextContext, width: u32, height: u32) -> Result<(), FrameSourceError>;
+        fn paint_scene(self: &mut Self, scene: &mut Scene, text: &mut TextContext, size: (u32, u32), scale: f64);
         fn render_frame(self: &mut Self, scene: &mut Scene, text: &mut TextContext, size: (u32, u32), scale: f64) -> Result<(usize, f64, f64), FrameSourceError>;
         fn render_logical_frame(self: &mut Self, scene: &mut Scene, text: &mut TextContext, size: (f32, f32), scale: f64) -> Result<(usize, f64, f64), FrameSourceError>;
         fn set_semantics_enabled(self: &mut Self, enabled: bool);

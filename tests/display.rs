@@ -47,7 +47,7 @@ fn click(source: &mut ZoomSource, text: &mut TextContext, label: &str) {
             properties: Default::default(),
         }));
     }
-    source.build_frame(text, 1224, 850);
+    source.prepare_layout(text, 1224, 850).unwrap();
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn compact_controls_keep_logical_size_and_hit_targets_at_retina_density() {
         previous = Some(row);
         click(&mut compact, &mut text, "Search all vaults");
         compact.handle_event(UiEvent::TextInput("github".into()));
-        compact.build_frame(&mut text, 1224, 850);
+        compact.prepare_layout(&mut text, 1224, 850).unwrap();
         let tree = compact.semantic_snapshot().unwrap();
         assert!(
             tree.nodes
@@ -200,7 +200,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
 fn title_toolbar_uses_compact_controls_without_shrinking_content_actions() {
     let mut source = source(1.);
     let mut text = TextContext::new();
-    source.build_frame(&mut text, 1224, 850);
+    source.prepare_layout(&mut text, 1224, 850).unwrap();
 
     for label in [
         "Toggle sidebar",
