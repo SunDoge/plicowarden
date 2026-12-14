@@ -380,6 +380,10 @@ pub struct Warden {
     /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
     pub copied_feedback: Option<(String, std::time::Duration)>,
     pub settings_open: bool,
+    pub(crate) pins: plicowarden_sdk::PinSessions,
+    pub(crate) pin_setup: Option<crate::security::PinSetup>,
+    pub(crate) unlock_pin: TextBuffer,
+    pub(crate) use_master_password: bool,
     pub biometric_modal_open: bool,
     pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
     pub settings_tab: String,
@@ -541,6 +545,10 @@ impl Default for Warden {
             show_item_id: false,
             copied_feedback: None,
             settings_open: false,
+            pins: Default::default(),
+            pin_setup: None,
+            unlock_pin: TextBuffer::secret(),
+            use_master_password: false,
             biometric_modal_open: false,
             item_confirmation: Default::default(),
             settings_tab: "appearance".into(),
@@ -848,8 +856,11 @@ impl Warden {
             &request,
             Request::UnlockBiometric(_) | Request::ConfigureBiometric { password: Some(_) }
         );
-        let local_unlock = matches!(&request, Request::UnlockBiometric(_))
-            || (matches!(&request, Request::Login { .. }) && self.has_cached_account());
+        let local_unlock = matches!(
+            &request,
+            Request::UnlockBiometric(_) | Request::UnlockPin { .. }
+        ) || (matches!(&request, Request::Login { .. })
+            && self.has_cached_account());
         self.login_stage = if local_unlock {
             Some(plicowarden_sdk::service::LoginStage::UnlockingCache)
         } else {
@@ -1129,6 +1140,9 @@ impl Warden {
         self.totp_query.clear();
         self.editor = None;
         self.password.clear();
+        self.pin_setup = None;
+        self.unlock_pin.clear();
+        self.use_master_password = false;
         self.biometric_password.clear();
         self.login_password_step = false;
         self.login_show_password = false;
@@ -1236,6 +1250,7 @@ impl Warden {
         self.compact_detail = false;
         self.factors.clear();
         self.password.clear();
+        self.unlock_pin.clear();
         self.otp.clear();
         self.login_focus = true;
         self.login_password_step = false;
@@ -1254,7 +1269,9 @@ impl Warden {
         self.identity_url = custom.identity.unwrap_or_default();
         self.icons_url = custom.icons.unwrap_or_default();
         self.login_password_step = true;
-        self.notice = if account.biometric_unlock {
+        self.notice = if self.pins.enabled(&account.id) {
+            String::new()
+        } else if account.biometric_unlock {
             format!(
                 "Unlock the locally cached vault with {} or your master password.",
                 plicowarden_sdk::biometric::NAME
@@ -1296,6 +1313,7 @@ impl Warden {
     pub(crate) fn unlock_biometric(&mut self) {
         self.commands.push(HostCommand::Disconnect);
         self.password.clear();
+        self.unlock_pin.clear();
         self.request(Request::UnlockBiometric(self.account_configuration()));
     }
     pub(crate) fn login_with_device(&mut self) {
@@ -1400,6 +1418,7 @@ impl Warden {
             .collect();
         self.close_login();
         self.password.clear();
+        self.unlock_pin.clear();
         self.otp.clear();
         self.factors.clear();
         // A fresh sync may rename or remove items: keep cached details only
@@ -1985,6 +2004,15 @@ impl Warden {
                     }
                 }
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
+                Reply::PinConfigured(enabled) => {
+                    self.pin_setup = None;
+                    self.notice = if enabled {
+                        "PIN enabled until you quit Plicowarden."
+                    } else {
+                        "PIN disabled."
+                    }
+                    .into();
+                }
                 Reply::BiometricConfigured(enabled) => {
                     if enabled {
                         self.biometric_modal_open = false;

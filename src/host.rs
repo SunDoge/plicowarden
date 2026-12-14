@@ -290,7 +290,7 @@ impl Host {
                     }
                     let settings = self.app.active_security;
                     let client = self.client.get_or_insert_with(|| {
-                        let client = Client::with_security(settings);
+                        let client = Client::with_pin_sessions(settings, self.app.pins.clone());
                         client.set_wake(Arc::clone(&self.wake));
                         client
                     });

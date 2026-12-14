@@ -199,6 +199,7 @@ impl Warden {
                 if self.show_settings_modal(ui) {
                     self.settings_open = false;
                 }
+                self.show_pin_setup(ui);
                 self.show_biometric_confirmation(ui);
                 self.show_item_confirmation(ui);
                 let mut palette_state = std::mem::take(&mut self.palette_modal_open);

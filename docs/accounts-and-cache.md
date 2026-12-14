@@ -60,6 +60,20 @@ newer items while disconnected. Offline edits are not queued: mutations and
 attachment transfers require the server. Switching accounts locks the previous
 account.
 
+### App PIN
+
+Open **Settings → Security → Set PIN…** with a cached vault unlocked. Confirm
+the master password and enter the same 6–32 digits twice. Leading zeros count.
+The lock screen then asks for the PIN by default. Choose **Use master password**
+to switch back or reconnect to the server. You can change or disable the PIN
+in Security. The app PIN is separate from your Windows Hello PIN.
+
+Each account has its own in-memory PIN-wrapped key and attempt counter.
+Switching accounts preserves both. Successful PIN unlock resets the counter.
+Five consecutive wrong attempts remove the wrapped key for that account.
+Quitting Plicowarden clears all PIN enrollments. After either event, unlock
+another way and set a new PIN if desired.
+
 ### Touch ID on macOS
 
 With an unlocked, cached vault, open **Settings → Security**, choose

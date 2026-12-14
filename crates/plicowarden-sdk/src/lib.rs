@@ -4,6 +4,8 @@ pub mod cache;
 mod clipboard;
 pub mod icons;
 mod notifications;
+mod pin;
+pub use pin::PinSessions;
 pub mod protected;
 mod search;
 pub mod security;
@@ -35,6 +37,11 @@ pub enum Request {
         password: Zeroizing<String>,
     },
     LoginWithDevice(LoginRequest),
+    UnlockPin {
+        config: LoginRequest,
+        pin: Zeroizing<String>,
+    },
+    ConfigurePin(Option<(Zeroizing<String>, Zeroizing<String>)>),
     UnlockBiometric(service::LoginRequest),
     ConfigureBiometric {
         // A password enables biometric unlock. None removes the local credential.
@@ -139,6 +146,7 @@ pub enum Reply {
         approved: bool,
     },
     SavedAccounts(Vec<cache::SavedAccount>),
+    PinConfigured(bool),
     BiometricConfigured(bool),
     RepromptRequired {
         operation: Box<Request>,
@@ -251,6 +259,9 @@ impl Client {
         Self::with_security(Default::default())
     }
     pub fn with_security(settings: security::SecuritySettings) -> Self {
+        Self::with_pin_sessions(settings, PinSessions::default())
+    }
+    pub fn with_pin_sessions(settings: security::SecuritySettings, pins: PinSessions) -> Self {
         let activity = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let worker_activity = activity.clone();
         let (tx, mut incoming) = async_mpsc::channel::<Work>(8);
@@ -283,6 +294,7 @@ impl Client {
             };
             runtime.block_on(async {
                 let mut service = VaultService::default().with_account_cache(cache::directory());
+                service.pins = pins;
                 service.configure_security(settings);
                 let mut broker = ssh_agent::Broker::new(access.clone());
                 let mut agent: Option<ssh_agent::RunningAgent> = None;
@@ -395,7 +407,7 @@ impl Client {
                         },
                         work = incoming.recv() => match work { Some(work) => work, None => break },
                     };
-                    let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::LoginWithDevice(_) | Request::UnlockBiometric(_));
+                    let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::LoginWithDevice(_) | Request::UnlockBiometric(_) | Request::UnlockPin {..});
                     if replacing_session || matches!(&work.request, Request::ForgetAccount(_)) {
                         cancel_background(&mut background).await;
                         stop_agent(&access, &mut agent, &mut broker, &notify);
@@ -429,7 +441,7 @@ impl Client {
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) |
-                        Request::ConfigureBiometric { .. } |
+                        Request::ConfigureBiometric { .. } | Request::ConfigurePin(_) |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
                         // Give explicit synchronization and writes priority over a stale download.
                         cancel_background(&mut background).await;
@@ -643,6 +655,12 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
         }
         Request::TwoFactor(input) => Reply::Login(service.submit_two_factor(input).await?),
         Request::LoginWithDevice(_) => unreachable!("handled by the worker"),
+        Request::UnlockPin { config, pin } => Reply::Login(service.unlock_pin(config, pin).await?),
+        Request::ConfigurePin(credentials) => {
+            let enabled = credentials.is_some();
+            service.configure_pin(credentials)?;
+            Reply::PinConfigured(enabled)
+        }
         Request::UnlockBiometric(config) => Reply::Login(service.unlock_biometric(config).await?),
         Request::ConfigureBiometric { password } => {
             let enabled = password.is_some();
@@ -675,6 +693,7 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
         Request::ForgetAccount(id) => {
             if let Some(root) = cache::directory() {
                 cache::forget(&root, &id)?;
+                service.pins.remove(&id);
                 Reply::SavedAccounts(cache::accounts(&root)?)
             } else {
                 return Err("Account data directory is unavailable".into());

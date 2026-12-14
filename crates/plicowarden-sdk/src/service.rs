@@ -396,6 +396,7 @@ struct CachedReauth {
 }
 
 pub struct VaultService {
+    pub(crate) pins: crate::PinSessions,
     session: Option<Session>,
     pending_login: Option<PendingLogin>,
     pending_device_login: Option<device_login::ApprovedDeviceLogin>,
@@ -419,6 +420,7 @@ pub struct VaultService {
 impl Default for VaultService {
     fn default() -> Self {
         Self {
+            pins: Default::default(),
             session: None,
             pending_login: None,
             pending_device_login: None,
@@ -520,6 +522,38 @@ impl VaultService {
         self.authenticate_online(request, password, &progress).await
     }
 
+    pub(crate) fn configure_pin(
+        &self,
+        credentials: Option<(Zeroizing<String>, Zeroizing<String>)>,
+    ) -> Result<(), String> {
+        let (Some(root), Some(config)) = (&self.cache_root, &self.cache_config) else {
+            return Err("Unlock a locally cached vault first.".into());
+        };
+        if self.is_locked() {
+            return Err("Unlock your vault first.".into());
+        }
+        let id = crate::cache::account_id(config)?;
+        if let Some((password, pin)) = credentials {
+            let key = crate::cache::verified_vault_key(root, config, &password)?;
+            self.pins.enroll(id, &pin, &key)?;
+        } else {
+            self.pins.remove(&id);
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn unlock_pin(
+        &mut self,
+        config: LoginRequest,
+        pin: Zeroizing<String>,
+    ) -> Result<LoginOutcome, String> {
+        self.lock();
+        let id = crate::cache::account_id(&config)?;
+        let key = self.pins.unlock(&id, &pin)?;
+        drop(pin);
+        self.restore_with_vault_key(config, key).await
+    }
+
     pub(crate) async fn configure_biometric(
         &self,
         password: Option<Zeroizing<String>>,
@@ -535,7 +569,7 @@ impl VaultService {
         }
         let id = crate::cache::account_id(config)?;
         let key = password
-            .map(|password| crate::cache::verified_biometric_key(root, config, &password))
+            .map(|password| crate::cache::verified_vault_key(root, config, &password))
             .transpose()?;
         crate::cache::configure_biometric(root, &id, key).await
     }
@@ -565,10 +599,10 @@ impl VaultService {
         if crate::cache::biometric_credential(root, &id)?.as_ref() != Some(&credential) {
             return Err("Biometric settings changed. Use your master password.".into());
         }
-        self.restore_biometric(config, key).await
+        self.restore_with_vault_key(config, key).await
     }
 
-    pub(crate) async fn restore_biometric(
+    pub(crate) async fn restore_with_vault_key(
         &mut self,
         config: LoginRequest,
         key: Zeroizing<Vec<u8>>,
@@ -580,7 +614,7 @@ impl VaultService {
             .cache_root
             .as_ref()
             .ok_or("No local vault is available.")?;
-        let (payload, unlock) = crate::cache::load_biometric(root, &config, &key)?
+        let (payload, unlock) = crate::cache::load_with_vault_key(root, &config, &key)?
             .ok_or("No local vault is available. Use your master password.")?;
         let method = InitUserCryptoMethod::DecryptedKey {
             decrypted_user_key: STANDARD.encode(&*key),

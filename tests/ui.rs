@@ -182,6 +182,35 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
 }
 
 #[test]
+fn pin_setup_masks_secrets_and_requires_matching_digits() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::Request;
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.settings_open = true;
+    app.settings_tab = "security".into();
+    app.active_account_id = Some("synthetic-account".into());
+    let mut ui = Tester::new(app, 1000, 720).unwrap();
+    click(&mut ui, "Set PIN…");
+    text(&mut ui, "Master password", "synthetic-password");
+    text(&mut ui, "New PIN", "012345");
+    text(&mut ui, "Confirm PIN", "654321");
+    assert!(!ui.text_evidence().contains("synthetic-password"));
+    assert!(!ui.text_evidence().contains("012345"));
+    assert!(!ui.text_evidence().contains("654321"));
+    click(&mut ui, "Save PIN");
+    assert_eq!(ui.view().error, "PINs do not match.");
+    assert!(ui.view().pending.is_none());
+    text(&mut ui, "Confirm PIN", "012345");
+    click(&mut ui, "Save PIN");
+    assert!(ui.view().commands.iter().any(|command| matches!(command,
+        HostCommand::Account {request, ..} if matches!(request.as_ref(),
+            Request::ConfigurePin(Some((password, pin))) if **password == "synthetic-password" && **pin == "012345"
+        )
+    )));
+}
+
+#[test]
 fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success() {
     use plicowarden::model::HostCommand;
     use plicowarden_sdk::{Event, Reply, Request};

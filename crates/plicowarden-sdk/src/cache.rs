@@ -328,7 +328,7 @@ pub(crate) fn load(
     })
 }
 
-pub(crate) fn verified_biometric_key(
+pub(crate) fn verified_vault_key(
     root: &Path,
     config: &LoginRequest,
     password: &str,
@@ -346,17 +346,17 @@ pub(crate) fn verified_biometric_key(
         key = Some(Zeroizing::new(user_key.to_encoded().as_ref().to_vec()));
         Ok(slot)
     })?;
-    key.ok_or_else(|| format!("Sync the vault before enabling {}.", crate::biometric::NAME))
+    key.ok_or_else(|| "Sync the vault before enabling quick unlock.".to_owned())
 }
 
-pub(crate) fn load_biometric(
+pub(crate) fn load_with_vault_key(
     root: &Path,
     config: &LoginRequest,
     key: &[u8],
 ) -> Result<Option<(Payload, MasterPasswordUnlockData)>, String> {
     load_with_key(root, config, |_, context| {
         let key = SymmetricCryptoKey::try_from(&BitwardenLegacyKeyBytes::from(key))
-            .map_err(|_| "The biometric vault key is invalid. Use your master password.")?;
+            .map_err(|_| "The local vault key is invalid. Use your master password.")?;
         Ok(context.add_local_symmetric_key(key))
     })
 }
@@ -682,12 +682,12 @@ mod tests {
                 .iter()
                 .all(|a| !a.biometric_unlock)
         );
-        assert!(verified_biometric_key(root.path(), &a, "wrong-password").is_err());
-        let key = verified_biometric_key(root.path(), &a, "synthetic-cache-password").unwrap();
-        let (payload, _) = load_biometric(root.path(), &a, &key).unwrap().unwrap();
+        assert!(verified_vault_key(root.path(), &a, "wrong-password").is_err());
+        let key = verified_vault_key(root.path(), &a, "synthetic-cache-password").unwrap();
+        let (payload, _) = load_with_vault_key(root.path(), &a, &key).unwrap().unwrap();
         assert!(payload.account.config == a);
-        assert!(load_biometric(root.path(), &b, &key).is_err());
-        assert!(load_biometric(root.path(), &a, &[0; 64]).is_err());
+        assert!(load_with_vault_key(root.path(), &b, &key).is_err());
+        assert!(load_with_vault_key(root.path(), &a, &[0; 64]).is_err());
         let key_bytes = key.as_slice();
         for file in std::fs::read_dir(root.path()).unwrap() {
             let bytes = std::fs::read(file.unwrap().path()).unwrap();
@@ -786,6 +786,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pin_unlock_survives_worker_replacement_but_not_restart_or_five_failures() {
+        use crate::service::{LoginOutcome, VaultService};
+        let root = tempfile::tempdir().unwrap();
+        let account = config("https://one.example.invalid");
+        let id = account_id(&account).unwrap();
+        store(root.path(), &biometric_fixture(account.clone())).unwrap();
+        let worker = || VaultService::default().with_account_cache(Some(root.path().to_owned()));
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let pin = || Zeroizing::new("012345".into());
+        let wrong = || Zeroizing::new("000000".into());
+        let mut service = worker();
+        assert!(service.configure_pin(Some((password(), pin()))).is_err());
+        service.login(account.clone(), password()).await.unwrap();
+        assert!(service.configure_pin(Some((wrong(), pin()))).is_err());
+        assert!(
+            service
+                .configure_pin(Some((password(), Zeroizing::new("12345a".into()))))
+                .is_err()
+        );
+        service.configure_pin(Some((password(), pin()))).unwrap();
+        let sessions = service.pins.clone();
+        drop(service);
+        let mut next = worker();
+        assert!(next.unlock_pin(account.clone(), pin()).await.is_err());
+        next.pins = sessions.clone();
+        assert!(
+            next.unlock_pin(config("https://other.example.invalid"), pin())
+                .await
+                .is_err()
+        );
+        assert!(next.unlock_pin(account.clone(), wrong()).await.is_err());
+        let LoginOutcome::Authenticated { snapshot } =
+            next.unlock_pin(account.clone(), pin()).await.unwrap()
+        else {
+            panic!("expected offline unlock")
+        };
+        assert!(snapshot.offline);
+        assert_eq!(snapshot.folders[0].name, BIOMETRIC_FIXTURE_FOLDER);
+        assert!(next.authorize_plaintext_export(pin()).await.is_err());
+        next.configure_pin(None).unwrap();
+        assert!(!sessions.enabled(&id));
+        next.configure_pin(Some((password(), pin()))).unwrap();
+        for attempt in 1..=5 {
+            let mut retry = worker();
+            retry.pins = sessions.clone();
+            assert!(retry.unlock_pin(account.clone(), wrong()).await.is_err());
+            assert!(retry.is_locked());
+            assert_eq!(sessions.enabled(&id), attempt < 5);
+        }
+        assert!(next.unlock_pin(account, pin()).await.is_err());
+    }
+
+    #[tokio::test]
     async fn biometric_key_restores_an_offline_session_without_a_reauthentication_password() {
         use crate::service::{LoginOutcome, VaultService};
 
@@ -793,10 +846,10 @@ mod tests {
         let config = config("https://one.example.invalid");
         let envelope = biometric_fixture(config.clone());
         store(root.path(), &envelope).unwrap();
-        let key = verified_biometric_key(root.path(), &config, "synthetic-cache-password").unwrap();
+        let key = verified_vault_key(root.path(), &config, "synthetic-cache-password").unwrap();
         let mut service = VaultService::default().with_account_cache(Some(root.path().to_owned()));
         let LoginOutcome::Authenticated { snapshot } = service
-            .restore_biometric(config.clone(), key)
+            .restore_with_vault_key(config.clone(), key)
             .await
             .unwrap()
         else {

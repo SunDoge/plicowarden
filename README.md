@@ -103,6 +103,14 @@ credential in macOS Keychain. Windows Hello protects an unlock key stored as
 `accounts-v1/windows-hello-<credential-id>.sealed` using an OS-managed credential.
 See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
 
+**PIN unlock.** Open **Settings → Security → Set PIN** for a cached account.
+Confirm your master password and choose 6–32 digits. The Bitwarden SDK uses
+Argon2id with a random salt to wrap the account key. Plicowarden keeps the
+wrapped key in memory only. Quitting the app, forgetting the account, disabling
+the PIN or entering five incorrect PINs in a row removes it. Set up a new PIN
+after restarting. Someone who can read process memory could guess a short PIN
+offline. The PIN cannot authorize plaintext exports or master password prompts.
+
 **Clipboard and exports.** On Windows, vault clipboard writes request exclusion
 from clipboard history and cloud synchronization. Plaintext vault export requires
 the master password and a successful online sync.

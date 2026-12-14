@@ -458,6 +458,101 @@ impl Warden {
     }
 
     #[component]
+    fn show_pin_unlock(&mut self, ui: &mut Ui, focus: bool) {
+        column().width_full().gap(8.).show(ui, |ui| {
+            text("PIN").font_size(14.).weight(600).color(INK).show(ui);
+            let submitted = buffer_input(ui, "PIN", &self.unlock_pin, |input| {
+                input
+                    .autofocus(true)
+                    .request_focus(focus)
+                    .placeholder("Enter PIN")
+                    .width_full()
+                    .disabled(self.busy)
+            })
+            .submitted();
+            let ready = !self.busy && !self.unlock_pin.is_empty();
+            let clicked = button(if self.busy { "Unlocking…" } else { "Unlock" })
+                .primary()
+                .width_full()
+                .disabled(!ready)
+                .show(ui)
+                .clicked();
+            if ready && (submitted || clicked) {
+                self.commands.push(HostCommand::Disconnect);
+                self.request(Request::UnlockPin {
+                    config: self.account_configuration(),
+                    pin: self.unlock_pin.take(),
+                });
+            }
+        });
+    }
+
+    #[component]
+    fn show_password_login(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
+        column().width_full().gap(8.).show(ui, |ui| {
+            text("Master password")
+                .font_size(14.)
+                .weight(600)
+                .color(INK)
+                .show(ui);
+            let submitted = reveal_password_input(
+                ui,
+                "Master password",
+                &self.password,
+                &mut self.login_show_password,
+                ("Show master password", "Hide master password"),
+                self.busy,
+                |input| input.autofocus(true).request_focus(focus),
+            )
+            .submitted();
+            if submitted {
+                self.login();
+            }
+        });
+        if button(if self.busy {
+            if locked {
+                "Unlocking…"
+            } else {
+                "Logging in…"
+            }
+        } else if self.has_cached_account() {
+            "Unlock"
+        } else {
+            "Sign in"
+        })
+        .primary()
+        .radius(RADIUS)
+        .corner_smoothing(1.)
+        .elevation(Elevation::CONTROL)
+        .width_full()
+        .disabled(self.busy || self.password.is_empty())
+        .show(ui)
+        .clicked()
+        {
+            self.login();
+        }
+        if button("Log in with another device")
+            .ghost()
+            .width_full()
+            .disabled(self.busy)
+            .show(ui)
+            .clicked()
+        {
+            self.login_with_device();
+        }
+        if (self.has_cached_account() || !self.error.is_empty())
+            && button("Connect to server instead")
+                .ghost()
+                .width_full()
+                .disabled(self.busy || self.password.is_empty())
+                .show(ui)
+                .clicked()
+        {
+            self.reconnect();
+        }
+    }
+
+    #[component]
     fn show_login_card(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
         surface().width_full().padding(24.).gap(16.).show(ui, |ui| {
             let server_target = self.login_server_target();
@@ -517,56 +612,29 @@ impl Warden {
                         self.continue_login();
                     }
                 } else {
-                    column().width_full().gap(8.).show(ui, |ui| {
-                        text("Master password")
-                            .font_size(14.)
-                            .weight(600)
-                            .color(INK)
-                            .show(ui);
-                        let submitted = reveal_password_input(
-                            ui,
-                            "Master password",
-                            &self.password,
-                            &mut self.login_show_password,
-                            ("Show master password", "Hide master password"),
-                            self.busy,
-                            |input| input.autofocus(true).request_focus(focus),
-                        )
-                        .submitted();
-                        if submitted {
-                            self.login();
-                        }
-                    });
-                    if button(if self.busy {
-                        if locked {
-                            "Unlocking…"
-                        } else {
-                            "Logging in…"
-                        }
-                    } else if self.has_cached_account() {
-                        "Unlock"
+                    let available = locked && self.selected_cached_account()
+                        .is_some_and(|account| self.pins.enabled(&account.id));
+                    let use_pin = available && !self.use_master_password;
+                    if use_pin {
+                        self.show_pin_unlock(ui, focus);
                     } else {
-                        "Sign in"
-                    })
-                    .primary()
-                    .radius(RADIUS)
-                    .corner_smoothing(1.)
-                    .elevation(Elevation::CONTROL)
-                    .width_full()
-                    .disabled(self.busy || self.password.is_empty())
-                    .show(ui)
-                    .clicked()
-                    {
-                        self.login();
+                        self.show_password_login(ui, locked, focus);
                     }
-                    if button("Log in with another device")
-                        .ghost()
-                        .width_full()
-                        .disabled(self.busy)
-                        .show(ui)
-                        .clicked()
+                    if available
+                        && button(if use_pin { "Use master password" } else { "Use PIN" })
+                            .ghost()
+                            .width_full()
+                            .disabled(self.busy)
+                            .show(ui)
+                            .clicked()
                     {
-                        self.login_with_device();
+                        self.use_master_password = use_pin;
+                        self.login_focus = true;
+                        self.password.clear();
+                        self.login_show_password = false;
+                        self.unlock_pin.clear();
+                        self.login_progress = Default::default();
+                        self.error.clear();
                     }
                     if plicowarden_sdk::biometric::SUPPORTED
                         && self
@@ -585,16 +653,6 @@ impl Warden {
                             .font_size(13.)
                             .color(MUTED)
                             .show(ui);
-                    }
-                    if (self.has_cached_account() || !self.error.is_empty())
-                        && button("Connect to server instead")
-                            .ghost()
-                            .width_full()
-                            .disabled(self.busy || self.password.is_empty())
-                            .show(ui)
-                            .clicked()
-                    {
-                        self.reconnect();
                     }
                 }
             } else {
