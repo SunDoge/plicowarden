@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/SunDoge/plicowarden/compare/v0.1.4...v0.1.5) - 2026-12-14
+
+### Added
+
+- *(security)* add per-account PIN unlock until app exit
+
+### Fixed
+
+- *(deps)* replace yanked owned_ttf_parser and update ab_glyph
+
+### Other
+
+- *(deps)* upgrade Plico to 0.9.0 and migrate frame layout calls
+
 ## [0.1.4](https://github.com/SunDoge/plicowarden/compare/v0.1.3...v0.1.4) - 2026-12-10
 
 ### Added
