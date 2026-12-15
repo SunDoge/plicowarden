@@ -5737,6 +5737,7 @@ dependencies = [
  "bitwarden-exporters",
  "bitwarden-importers",
  "bitwarden-pm",
+ "bitwarden-send",
  "bitwarden-state",
  "bitwarden-sync",
  "bitwarden-vault",

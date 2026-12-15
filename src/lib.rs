@@ -103,6 +103,7 @@ impl plico_tree::TreeView for Warden {
             && !key.synthetic
             && key.modifiers.is_empty()
             && !self.router.show(model::Page::Login)
+            && !self.router.show(model::Page::Send)
             && !self.settings_open
             && self.editor.is_none()
             && !self.palette_modal_open
@@ -153,6 +154,10 @@ impl Warden {
             }
             if self.settings_open {
                 self.settings_open = false;
+                return true;
+            }
+            if self.router.show(model::Page::Send) && !self.transfer_dialog && self.sends.cancel() {
+                self.error.clear();
                 return true;
             }
         }
@@ -428,6 +433,44 @@ impl PreviewConfig {
                 app.lock();
             }
             "login" => app.open_login(),
+            "send" => {
+                use plicowarden_sdk::service::sends::{Outcome, Summary};
+                app.authenticated = true;
+                app.account_email = "recipe@example.invalid".into();
+                app.router.replace(model::Page::Send);
+                let sample = |name: &str, kind, id: &str, disabled| Summary {
+                    id: serde_json::from_value(serde_json::json!(id)).unwrap(),
+                    name: name.into(),
+                    kind,
+                    auth: "Password",
+                    editable: true,
+                    disabled,
+                    count: 1,
+                    limit: Some(3),
+                    deletion: "2032-01-15T12:00:00Z".parse().unwrap(),
+                    expiration: Some("2032-01-10T12:00:00Z".parse().unwrap()),
+                };
+                app.apply_send(Outcome::List(vec![
+                    sample(
+                        "Guest Wi-Fi",
+                        "Text",
+                        "12345678-1234-4321-8234-012345678901",
+                        false,
+                    ),
+                    sample(
+                        "Project brief",
+                        "File",
+                        "12345678-1234-4321-8234-012345678902",
+                        false,
+                    ),
+                    sample(
+                        "Workshop notes",
+                        "Text",
+                        "12345678-1234-4321-8234-012345678903",
+                        true,
+                    ),
+                ]));
+            }
             "codes" => app.open_totp(),
             "generator" => app.open_generator(),
             "editor" => app.editor = Some(model::Editor::new()),

@@ -12,7 +12,7 @@
 Plicowarden is a native Rust password-manager client built with
 [Plico](https://github.com/SunDoge/plico) and wgpu. It provides a three-column
 vault, local encrypted cache and search, account switching, item editing,
-password generation, import/export, device-login approval and an opt-in Unix
+password generation, Bitwarden Send, import/export, device-login approval and an opt-in Unix
 SSH agent.
 
 > Plicowarden is under active development. Review the
@@ -39,6 +39,18 @@ preferences:
 cargo run --locked -- --scenario scenarios/vault.json \
   --capture reports/warden/vault.png
 ```
+
+## Share with Bitwarden Send
+
+Sign in and open **Utilities → Send**. Choose **New text** or **New file**,
+set a deletion date and optionally add a password, expiration or view limit.
+After saving, choose **Copy link**. The link contains the decryption key.
+Share a password separately if you set one. Editing the Send with a blank
+password field keeps its current access settings.
+
+Send requires a network connection. Files are limited to 64 MiB in this
+client and may require a paid plan on your server. For self-hosted accounts,
+set the server URL to the web vault base so recipients can open the link.
 
 ## Develop
 

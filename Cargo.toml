@@ -30,6 +30,7 @@ bitwarden-encoding = { git = "https://github.com/bitwarden/sdk-internal.git", re
 bitwarden-exporters = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-importers = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-pm = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-send = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-state = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-sync = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-vault = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }

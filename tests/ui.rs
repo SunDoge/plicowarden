@@ -1942,3 +1942,77 @@ fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
     assert!(has_text(&ui, "Plico (Apache-2.0)"));
     assert!(has_text(&ui, &format!("v{}", env!("CARGO_PKG_VERSION"))));
 }
+
+#[test]
+fn send_editor_routes_secrets_to_worker_and_discards_on_lock() {
+    use plicowarden::model::{HostCommand, Page};
+    use plicowarden_sdk::{
+        Event, Reply, Request,
+        service::sends::{Action, Outcome},
+    };
+    let mut app = Warden::default();
+    app.authenticated = true;
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    click(&mut ui, "Send");
+    ui.advance(std::time::Duration::from_millis(220)).unwrap();
+    assert!(ui.view().router.show(Page::Send));
+    ui.update_view(|app| {
+        let ticket = app.pending.unwrap();
+        app.commands.clear();
+        app.apply(Event {
+            ticket,
+            result: Ok(Reply::Send(Outcome::List(Vec::new()))),
+        });
+    })
+    .unwrap();
+    click(&mut ui, "New text");
+    text(&mut ui, "Send name", "Fixture");
+    text(&mut ui, "Send text", "synthetic body");
+    text(&mut ui, "Send password", "synthetic key");
+    assert!(!ui.text_evidence().contains("synthetic key"));
+    text(&mut ui, "Maximum views", "2");
+    click(&mut ui, "Create Send");
+    assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::Save(d,None)) if d.name=="Fixture" && *d.text=="synthetic body" && *d.password=="synthetic key" && d.limit==Some(2) && d.delete_hours==Some(168)))));
+    ui.update_view(|app| app.lock()).unwrap();
+    assert!(!ui.text_evidence().contains("synthetic body"));
+    assert!(
+        !ui.view()
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, HostCommand::Account { .. }))
+    );
+}
+
+#[test]
+fn send_list_filters_and_requires_confirmation_before_deleting() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request, service::sends::Action};
+    let app = PreviewConfig {
+        screen: "send".into(),
+        ..Default::default()
+    }
+    .app();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let id = serde_json::from_value::<plicowarden_sdk::service::sends::SendId>(serde_json::json!(
+        "12345678-1234-4321-8234-012345678902"
+    ))
+    .unwrap();
+    text(&mut ui, "Search Sends", "brief");
+    click(&mut ui, "Copy link");
+    assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::CopyLink(target)) if *target==id))));
+    ui.update_view(|app| {
+        let ticket = app.pending.unwrap();
+        app.commands.clear();
+        app.apply(Event {
+            ticket,
+            result: Ok(Reply::Copied),
+        });
+    })
+    .unwrap();
+    click(&mut ui, "Delete Send");
+    assert!(ui.view().pending.is_none());
+    click(&mut ui, "Cancel");
+    click(&mut ui, "Delete Send");
+    click(&mut ui, "Delete permanently");
+    assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::Delete(target)) if *target==id))));
+}

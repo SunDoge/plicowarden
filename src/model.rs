@@ -348,6 +348,8 @@ pub enum Page {
     #[default]
     #[route(id = "vault", label = "Vault")]
     Vault,
+    #[route(id = "send", label = "Send")]
+    Send,
     #[route(id = "generator", label = "Generator")]
     Generator,
     #[route(id = "codes", label = "One-time Codes")]
@@ -366,6 +368,7 @@ pub struct Warden {
     pub ascending: bool,
     pub sort_by_type: bool,
     pub transfer: crate::transfer::TransferForm,
+    pub(crate) sends: crate::ui::sends::SendPage,
     pub transfer_dialog: bool,
     pub transfer_modal_open: bool,
     pub bulk_mode: bool,
@@ -532,6 +535,7 @@ impl Default for Warden {
             ascending: true,
             sort_by_type: false,
             transfer: Default::default(),
+            sends: Default::default(),
             transfer_dialog: false,
             transfer_modal_open: false,
             bulk_mode: false,
@@ -975,7 +979,7 @@ impl Warden {
         self.search_matches = None;
     }
     pub fn set_filter(&mut self, filter: &str) {
-        if self.router.show(Page::Generator) || self.router.show(Page::Totp) {
+        if !self.router.show(Page::Vault) && !self.router.show(Page::Login) {
             self.router.go(Page::Vault);
         }
         self.compact_sidebar = false;
@@ -1063,7 +1067,10 @@ impl Warden {
         self.refresh_all_totp();
     }
     pub fn open_generator(&mut self) {
-        self.router.go(Page::Generator);
+        self.open_tool(Page::Generator);
+    }
+    pub(crate) fn open_tool(&mut self, page: Page) {
+        self.router.go(page);
         self.compact_sidebar = false;
         self.compact_detail = false;
         self.bulk_selected.clear();
@@ -1094,6 +1101,7 @@ impl Warden {
         self.move_ids.clear();
         self.move_folder.clear();
         self.transfer_modal_open = false;
+        self.sends = Default::default();
         self.transfer.clear_secrets();
         self.transfer_dialog = false;
         self.bulk_selected.clear();
@@ -1451,10 +1459,13 @@ impl Warden {
                 snapshot.decrypt_failures
             );
         }
-        if self.router.show(Page::Totp) {
+        if self.router.show(Page::Send) && !self.sends.loaded && !self.busy {
+            self.request(Request::Send(sends::Action::List));
+        } else if self.router.show(Page::Totp) {
             self.refresh_all_totp();
         } else if !self.selected.is_empty()
             && self.editor.is_none()
+            && !self.router.show(Page::Send)
             && !self.router.show(Page::Generator)
         {
             self.request(Request::Details(self.selected.clone()));
@@ -2003,6 +2014,7 @@ impl Warden {
                             .push(HostCommand::Window(plico_renderer::WindowCommand::Minimize));
                     }
                 }
+                Reply::Send(outcome) => self.apply_send(outcome),
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
                 Reply::PinConfigured(enabled) => {
                     self.pin_setup = None;

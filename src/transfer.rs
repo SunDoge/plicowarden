@@ -63,6 +63,7 @@ impl TransferForm {
     }
 }
 pub enum TransferIntent {
+    SendFile(Box<plicowarden_sdk::service::sends::Draft>),
     Export(ExportAuthorization),
     ImportKdbx {
         password: Zeroizing<String>,
@@ -84,6 +85,14 @@ impl TransferIntent {
     /// Host-only file selection. No UI state is captured by the dialog worker.
     pub(crate) fn choose_file(self) -> Option<Request> {
         match self {
+            Self::SendFile(draft) => {
+                let path = rfd::FileDialog::new()
+                    .set_title("Choose a file to encrypt and share")
+                    .pick_file()?;
+                Some(Request::Send(
+                    plicowarden_sdk::service::sends::Action::Save(draft, Some(path)),
+                ))
+            }
             Self::Export(authorization) => {
                 let path = rfd::FileDialog::new()
                     .set_title("Export personal vault")

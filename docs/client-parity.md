@@ -24,6 +24,7 @@ authorized live sandbox check is recorded in `experiments/live-vault-validation.
 | Export | Personal non-trashed items/folders, official JSON or password-protected JSON; item count checked before writing; no overwrite; Unix file mode 0600 | Bitwarden CLI restored a Plicowarden encrypted export using a disposable local Edgewarden account |
 | Import | KDBX with optional key file and Bitwarden password-protected JSON; restores to the personal vault and refreshes after upload | Synthetic cross-account encryption test and local restoration of Bitwarden CLI encrypted JSON |
 | Attachments | Download; upload and delete on editable personal items; worker-side encryption and decryption, with a 64 MiB file limit | Local Edgewarden upload, byte-for-byte download and deletion; direct and Azure upload request tests; deployed server verification pending |
+| Bitwarden Send | Text and file creation, list, editing, disable, delete, password, access count and limit, expiration, auto-deletion and link copying | Local Edgewarden verified password-protected recipient access, decryption, file round-trip and deletion. Cloud accounts and Azure uploads remain untested. |
 | Generator | Password, passphrase, username, copy and in-memory history | OS randomness and native-input tests |
 | SSH agent | Unix signing approval, per-signature timeout/lock revocation, and an in-memory access history (last 200 outcomes with key name, fingerprint and peer PID) under Settings › SSH agent › History | Local synthetic agent tests; no real vault integration |
 | Tray / notifications | Native menu (open/lock/quit), close-to-tray with fallback, saved close/notification preferences, privacy-safe SSH and device sign-in approval notifications; authenticated SignalR wakeups with reconnect/catch-up and 30-second polling fallback | SignalR MessagePack framing, environment URL, isolated Linux X11/D-Bus smoke and host lock tests; live notification delivery, native macOS/Windows and packaged notification identity pending |
@@ -55,7 +56,7 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 | Attachments | Account storage/quota feedback, attachment backup and restoration |
 | Import formats | Unencrypted and account-restricted Bitwarden JSON, CSV, browser/other manager parsers, destination/review/duplicate controls |
 | Export formats | CSV, organization exports, authenticated export re-prompt and tested restoration compatibility |
-| Send | Text/file Send create/edit/delete, expiration/access count, password and share links |
+| Send | Email OTP and item Send editing, password removal, in-app recipient view |
 | Autofill | Browser/native messaging, system credential provider/passkeys and desktop autotype |
 | OS integration | Launch-at-login, deep links and app shortcuts |
 | Settings | Remaining security/account/app preferences, language/theme, favicon/privacy preferences |

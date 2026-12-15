@@ -17,6 +17,13 @@ export default suite([
       focus(button("Reverse sort")), capture("blurred"),
     ],
   })),
+  ...matrix(viewports, viewport => recipe(`send-${viewport.name}`, {
+    state: demoVault({ screen: "send" }), viewport,
+    steps: [
+      expect(button("Copy link")).exists(), capture("list"),
+      click(button("New text")), expect(textbox("Send password")).exists(), capture("editor"),
+    ],
+  })),
   recipe("favorites-motion", {
     state: demoVault(), viewport: viewports[0],
     steps: [

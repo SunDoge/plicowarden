@@ -508,7 +508,7 @@ impl Warden {
                                 self.folders_modal_open = true;
                             }
                         });
-                    let utilities_height = sidebar_rows_height(4);
+                    let utilities_height = sidebar_rows_height(5);
                     if sidebar_section(ui, "Utilities", self.sidebar_utilities_open) {
                         self.sidebar_utilities_open = !self.sidebar_utilities_open;
                         ui.request_rebuild();
@@ -535,6 +535,17 @@ impl Warden {
                                 Color::Literal(0x0891b2),
                             ) {
                                 self.transfer_modal_open = true;
+                            }
+                            if nav(
+                                ui,
+                                "mail",
+                                "Send",
+                                None,
+                                self.router.show(Page::Send),
+                                self.busy || self.editor.is_some() || self.transfer_dialog,
+                                Color::Literal(0x0284c7),
+                            ) {
+                                self.open_sends();
                             }
                             let totp_count = self
                                 .items

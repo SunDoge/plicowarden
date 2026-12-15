@@ -5,6 +5,7 @@ mod diagnostics;
 mod items;
 mod key_state;
 mod password_login;
+pub mod sends;
 mod transfer;
 pub use items::{BatchFailure, BatchMutation, EditData, ItemPatch, Mutation};
 pub use transfer::{ExportAuthorization, PlaintextExportPermit, TransferResult};

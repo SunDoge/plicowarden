@@ -27,6 +27,7 @@ bitwarden-api-api.workspace = true
 bitwarden-core.workspace = true
 bitwarden-crypto-sync-handler.workspace = true
 bitwarden-pm.workspace = true
+bitwarden-send.workspace = true
 bitwarden-sync.workspace = true
 bitwarden-vault.workspace = true
 bitwarden-exporters.workspace = true

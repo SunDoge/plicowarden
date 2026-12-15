@@ -27,6 +27,7 @@ use zeroize::Zeroizing;
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 /// Deliberately not Debug/Serialize: requests can contain credentials.
 pub enum Request {
+    Send(service::sends::Action),
     ConfigureSecurity(security::SecuritySettings),
     Login {
         config: LoginRequest,
@@ -130,6 +131,7 @@ pub enum Request {
     },
 }
 pub enum Reply {
+    Send(service::sends::Outcome),
     SecurityConfigured(security::SecuritySettings),
     Login(LoginOutcome),
     LoginProgress(service::LoginStage),
@@ -440,7 +442,7 @@ impl Client {
                         Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::Search(_) |
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
-                        Request::ClearSshHistory | Request::ConfigureSecurity(_) |
+                        Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) |
                         Request::ConfigureBiometric { .. } | Request::ConfigurePin(_) |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
                         // Give explicit synchronization and writes priority over a stale download.
@@ -719,6 +721,7 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             service.copy_field(&id, &field).await?;
             Reply::Copied
         }
+        Request::Send(action) => service.send_action(action).await?,
         Request::CopyText(text) => {
             service.copy_text(text).await?;
             Reply::Copied

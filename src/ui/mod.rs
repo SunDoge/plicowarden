@@ -6,6 +6,7 @@ mod list;
 mod login;
 mod modals;
 mod overlays;
+pub(crate) mod sends;
 mod settings;
 mod sidebar;
 mod totp;
@@ -23,13 +24,20 @@ enum ActivePane {
     Editor,
     Totp,
     Generator,
+    Send,
     Vault,
 }
 
 impl ActivePane {
     // Keep layer order independent of navigation direction. Changing it while
     // two panes overlap would change the composite even at the same opacities.
-    const PAINT_ORDER: [Self; 4] = [Self::Vault, Self::Editor, Self::Totp, Self::Generator];
+    const PAINT_ORDER: [Self; 5] = [
+        Self::Vault,
+        Self::Editor,
+        Self::Totp,
+        Self::Generator,
+        Self::Send,
+    ];
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +55,9 @@ impl Warden {
     #[component]
     pub fn show_ui(&mut self, ui: &mut Ui) {
         self.apply_deferred_snapshot();
+        if !self.router.show(Page::Send) {
+            self.sends.close_editor();
+        }
         self.update_local_search();
         let visible = self.visible();
         self.bulk_selected
@@ -68,7 +79,9 @@ impl Warden {
         // than squeezing a third column; at 640 the detail replaces the list.
         let narrow = viewport_width < 900.;
         let single = viewport_width < 640.;
-        let utility_page = self.router.show(Page::Totp) || self.router.show(Page::Generator);
+        let utility_page = self.router.show(Page::Send)
+            || self.router.show(Page::Totp)
+            || self.router.show(Page::Generator);
         let hide_list = utility_page || (single && self.compact_detail && !self.compact_sidebar);
         let hide_detail = !utility_page && single && !self.compact_detail && !self.compact_sidebar;
         let layout = VaultContentLayout {
@@ -444,6 +457,8 @@ impl Warden {
             .to_owned();
         let active_pane = if self.editor.is_some() {
             ActivePane::Editor
+        } else if self.router.show(Page::Send) {
+            ActivePane::Send
         } else if self.router.show(Page::Totp) {
             ActivePane::Totp
         } else if self.router.show(Page::Generator) {
@@ -489,7 +504,7 @@ impl Warden {
                 // A simultaneous resize already moves the panes. Skip starting a
                 // crossfade that would rasterize both pages at the new size.
                 let reduced = ui.display_preferences().reduce_motion || (resized && switched);
-                std::array::from_fn::<_, 4, _>(|index| {
+                std::array::from_fn::<_, 5, _>(|index| {
                     let pane = ActivePane::PAINT_ORDER[index];
                     let editor_closed = pane == ActivePane::Editor && self.editor.is_none();
                     // Fade the old labels out sooner so they do not compete
@@ -650,6 +665,7 @@ impl Warden {
         let content = |ui: &mut Ui<'_>| {
             match pane {
                 ActivePane::Editor => self.show_editor(ui),
+                ActivePane::Send => self.show_sends(ui),
                 ActivePane::Totp => self.show_totp(ui),
                 ActivePane::Generator => self.show_generator(ui),
                 ActivePane::Vault => {
