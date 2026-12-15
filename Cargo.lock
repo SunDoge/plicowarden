@@ -266,7 +266,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb 0.13.2",
 ]
@@ -2578,7 +2578,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2819,7 +2819,7 @@ checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
 dependencies = [
  "io-lifetimes 2.0.4",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3027,7 +3027,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3686,7 +3686,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
 dependencies = [
  "io-lifetimes 3.0.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4933,7 +4933,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -5428,8 +5428,8 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plico"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "bitflags 2.13.2",
  "chrono",
@@ -5454,8 +5454,8 @@ dependencies = [
 
 [[package]]
 name = "plico-app-host"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "plico",
  "plico-dev",
@@ -5464,9 +5464,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "plico-cache"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
+dependencies = [
+ "lru",
+]
+
+[[package]]
 name = "plico-desktop"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "image",
  "peniko",
@@ -5486,8 +5494,8 @@ dependencies = [
 
 [[package]]
 name = "plico-dev"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "plico",
  "rmp-serde",
@@ -5497,8 +5505,8 @@ dependencies = [
 
 [[package]]
 name = "plico-macros"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5507,32 +5515,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "plico-native"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
-dependencies = [
- "cairo-rs",
- "freetype-rs",
- "lru",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-text",
- "pango",
- "pangocairo",
- "snafu",
- "tempfile",
- "unicode-bidi",
- "windows 0.62.2",
- "windows-core 0.62.2",
- "yeslogic-fontconfig-sys",
-]
-
-[[package]]
 name = "plico-platform"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "bitflags 2.13.2",
  "directories",
@@ -5545,8 +5530,8 @@ dependencies = [
 
 [[package]]
 name = "plico-renderer"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -5560,6 +5545,7 @@ dependencies = [
  "peniko",
  "plico",
  "plico-platform",
+ "plico-text",
  "png",
  "portable-atomic",
  "rustc-hash 2.1.3",
@@ -5574,8 +5560,8 @@ dependencies = [
 
 [[package]]
 name = "plico-shell"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "accesskit",
  "accesskit_xplat",
@@ -5598,7 +5584,6 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-web-kit",
  "open",
- "parley",
  "peniko",
  "plico-renderer",
  "plico-wgpu",
@@ -5624,17 +5609,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "plico-text"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
+dependencies = [
+ "cairo-rs",
+ "freetype-rs",
+ "linebender_resource_handle",
+ "lru",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-text",
+ "pango",
+ "pangocairo",
+ "peniko",
+ "plico-cache",
+ "rustc-hash 2.1.3",
+ "snafu",
+ "tempfile",
+ "tracing",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "yeslogic-fontconfig-sys",
+]
+
+[[package]]
 name = "plico-tree"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
  "bitflags 2.13.2",
  "kurbo",
- "parley",
  "peniko",
  "plico",
  "plico-macros",
  "plico-renderer",
+ "plico-text",
  "rmp-serde",
  "rustc-hash 2.1.3",
  "serde",
@@ -5645,9 +5659,10 @@ dependencies = [
 
 [[package]]
 name = "plico-wgpu"
-version = "0.9.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=af253823a6b38a421e023966993bb67b3b0e16ea#af253823a6b38a421e023966993bb67b3b0e16ea"
+version = "0.9.1"
+source = "git+https://github.com/SunDoge/plico.git?rev=572188040fbff0e2bd1a0477d0086e98227a5e41#572188040fbff0e2bd1a0477d0086e98227a5e41"
 dependencies = [
+ "ash",
  "block2 0.6.2",
  "bytemuck",
  "dpi",
@@ -5661,8 +5676,9 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-quartz-core 0.3.2",
  "peniko",
- "plico-native",
+ "plico-cache",
  "plico-renderer",
+ "plico-text",
  "pollster 1.0.1",
  "raw-window-handle",
  "resvg",
@@ -6502,7 +6518,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6569,7 +6585,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7469,10 +7485,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8656,7 +8672,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9306,7 +9322,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
 dependencies = [
  "bitflags 2.13.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
