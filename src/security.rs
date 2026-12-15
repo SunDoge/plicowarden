@@ -52,17 +52,40 @@ pub fn save(path: &Path, settings: SecuritySettings) -> Result<(), Error> {
     let _ = std::fs::remove_file(temporary);
     result
 }
-pub(crate) struct PinSetup {
-    password: plico::TextBuffer,
-    pin: plico::TextBuffer,
-    confirm: plico::TextBuffer,
+pub(crate) enum PinSetup {
+    Verify(plico::TextBuffer),
+    Choose {
+        permit: Option<plicowarden_sdk::PinPermit>,
+        pin: plico::TextBuffer,
+        confirm: plico::TextBuffer,
+    },
+}
+
+impl PinSetup {
+    pub(crate) fn start() -> Self {
+        Self::Verify(plico::TextBuffer::secret())
+    }
+
+    pub(crate) fn authorized(&mut self, permit: plicowarden_sdk::PinPermit) {
+        if matches!(self, Self::Verify(_)) {
+            *self = Self::Choose {
+                permit: Some(permit),
+                pin: plico::TextBuffer::secret(),
+                confirm: plico::TextBuffer::secret(),
+            };
+        }
+    }
 }
 
 impl Drop for PinSetup {
     fn drop(&mut self) {
-        self.password.clear();
-        self.pin.clear();
-        self.confirm.clear();
+        match self {
+            Self::Verify(password) => password.clear(),
+            Self::Choose { pin, confirm, .. } => {
+                pin.clear();
+                confirm.clear();
+            }
+        }
     }
 }
 
@@ -162,11 +185,7 @@ impl Warden {
                     .clicked()
                     {
                         self.error.clear();
-                        self.pin_setup = Some(PinSetup {
-                            password: plico::TextBuffer::secret(),
-                            pin: plico::TextBuffer::secret(),
-                            confirm: plico::TextBuffer::secret(),
-                        });
+                        self.pin_setup = Some(PinSetup::start());
                     }
                     if enabled
                         && button("Disable PIN")
@@ -241,41 +260,76 @@ impl Warden {
         if !self.authenticated || !self.settings_open || self.settings_tab != "security" {
             self.pin_setup = None;
         }
-        let Some(form) = self.pin_setup.as_ref() else {
+        let Some(form) = self.pin_setup.as_mut() else {
             return;
         };
         let mut cancel = false;
         let mut submit = false;
+        let busy = self.busy;
         let response = modal("Set PIN", true)
             .width(420.)
-            .dismiss_on_escape(!self.busy)
+            .dismiss_on_escape(!busy)
             .dismiss_on_backdrop(false)
             .show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
                     text("Set PIN").font_size(18.).weight(650).show(ui);
-                    text("Choose 6–32 digits. Your PIN expires when you quit the app.")
-                        .color(MUTED)
-                        .show(ui);
-                    buffer_input(ui, "Master password", &form.password, |input| {
-                        input
-                            .placeholder("Master password")
-                            .autofocus(true)
-                            .width_full()
-                            .disabled(self.busy)
-                    });
-                    buffer_input(ui, "New PIN", &form.pin, |input| {
-                        input
-                            .placeholder("New PIN")
-                            .width_full()
-                            .disabled(self.busy)
-                    });
-                    let enter = buffer_input(ui, "Confirm PIN", &form.confirm, |input| {
-                        input
-                            .placeholder("Confirm PIN")
-                            .width_full()
-                            .disabled(self.busy)
-                    })
-                    .submitted();
+                    let (ready, enter, label) = match form {
+                        PinSetup::Verify(password) => {
+                            text("Verify your master password to continue.")
+                                .color(MUTED)
+                                .show(ui);
+                            let enter = buffer_input(ui, "Master password", password, |input| {
+                                input
+                                    .placeholder("Master password")
+                                    .autofocus(true)
+                                    .width_full()
+                                    .disabled(busy)
+                            })
+                            .submitted();
+                            (
+                                !password.is_empty(),
+                                enter,
+                                if busy { "Verifying…" } else { "Continue" },
+                            )
+                        }
+                        PinSetup::Choose { pin, confirm, .. } => {
+                            text("Choose 6–32 digits. Your PIN expires when you quit the app.")
+                                .color(MUTED)
+                                .show(ui);
+                            buffer_input(ui, "New PIN", pin, |input| {
+                                input
+                                    .placeholder("New PIN")
+                                    .autofocus(true)
+                                    .width_full()
+                                    .disabled(busy)
+                            });
+                            let enter = buffer_input(ui, "Confirm PIN", confirm, |input| {
+                                input.placeholder("Confirm PIN").width_full().disabled(busy)
+                            })
+                            .submitted();
+                            let (valid, matches, incomplete) = pin.with_value(|pin| {
+                                confirm.with_value(|confirm| {
+                                    (
+                                        plicowarden_sdk::PinSessions::valid_format(pin),
+                                        pin == confirm,
+                                        confirm.len() < pin.len(),
+                                    )
+                                })
+                            });
+                            if !confirm.is_empty() && !valid {
+                                text("Use 6–32 digits for your PIN.")
+                                    .color(Color::Danger)
+                                    .show(ui);
+                            } else if valid && !incomplete && !matches {
+                                text("PINs do not match.").color(Color::Danger).show(ui);
+                            }
+                            (
+                                valid && matches,
+                                enter,
+                                if busy { "Saving…" } else { "Save PIN" },
+                            )
+                        }
+                    };
                     if !self.error.is_empty() {
                         text(&self.error).color(Color::Danger).show(ui);
                     }
@@ -284,21 +338,13 @@ impl Warden {
                         .gap(8.)
                         .justify(Justify::End)
                         .show(ui, |ui| {
-                            cancel = button("Cancel")
-                                .ghost()
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked();
-                            let ready = !self.busy
-                                && !form.password.is_empty()
-                                && !form.pin.is_empty()
-                                && !form.confirm.is_empty();
-                            let clicked = button("Save PIN")
+                            cancel = button("Cancel").ghost().disabled(busy).show(ui).clicked();
+                            let clicked = button(label)
                                 .primary()
-                                .disabled(!ready)
+                                .disabled(busy || !ready)
                                 .show(ui)
                                 .clicked();
-                            submit = ready && (clicked || enter);
+                            submit = !busy && ready && (clicked || enter);
                         });
                 });
             });
@@ -306,26 +352,21 @@ impl Warden {
             self.pin_setup = None;
             self.error.clear();
         } else if submit {
-            if !form
-                .pin
-                .with_value(plicowarden_sdk::PinSessions::valid_format)
-            {
-                self.error = "Use 6–32 digits for your PIN.".into();
-                return;
-            }
-            if !form
-                .pin
-                .with_value(|pin| form.confirm.with_value(|confirm| pin == confirm))
-            {
-                self.error = "PINs do not match.".into();
-                form.confirm.clear();
-                return;
-            }
-            form.confirm.clear();
-            self.request(plicowarden_sdk::Request::ConfigurePin(Some((
-                form.password.take(),
-                form.pin.take(),
-            ))));
+            let request = match form {
+                PinSetup::Verify(password) => {
+                    plicowarden_sdk::Request::AuthorizePin(password.take())
+                }
+                PinSetup::Choose {
+                    permit,
+                    pin,
+                    confirm,
+                } => {
+                    confirm.clear();
+                    let Some(permit) = permit.take() else { return };
+                    plicowarden_sdk::Request::ConfigurePin(Some((permit, pin.take())))
+                }
+            };
+            self.request(request);
         }
     }
 

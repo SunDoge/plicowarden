@@ -786,6 +786,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pin_authorization_is_bound_to_the_dialog_and_unlocked_session() {
+        let root = tempfile::tempdir().unwrap();
+        let account = config("https://one.example.invalid");
+        store(root.path(), &biometric_fixture(account.clone())).unwrap();
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let pin = || Zeroizing::new("012345".into());
+        let mut service = crate::service::VaultService::default()
+            .with_account_cache(Some(root.path().to_owned()));
+        service.login(account.clone(), password()).await.unwrap();
+        let old = service.authorize_pin(password()).await.unwrap();
+        let current = service.authorize_pin(password()).await.unwrap();
+        assert!(service.configure_pin(Some((old, pin()))).await.is_err());
+        assert!(service.configure_pin(Some((current, pin()))).await.is_err());
+        let permit = service.authorize_pin(password()).await.unwrap();
+        service.lock();
+        service.login(account, password()).await.unwrap();
+        assert!(service.configure_pin(Some((permit, pin()))).await.is_err());
+        let permit = service.authorize_pin(password()).await.unwrap();
+        tokio::time::pause();
+        tokio::time::advance(std::time::Duration::from_secs(121)).await;
+        assert!(service.configure_pin(Some((permit, pin()))).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn timed_out_pin_setup_cannot_enable_pin_after_worker_exit() {
+        let root = tempfile::tempdir().unwrap();
+        let account = config("https://one.example.invalid");
+        let id = account_id(&account).unwrap();
+        store(root.path(), &biometric_fixture(account.clone())).unwrap();
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let mut service = crate::service::VaultService::default()
+            .with_account_cache(Some(root.path().to_owned()));
+        service.login(account, password()).await.unwrap();
+        let sessions = service.pins.clone();
+        let permit = service.authorize_pin(password()).await.unwrap();
+        tokio::time::pause();
+        let result = {
+            let save = service.configure_pin(Some((permit, Zeroizing::new("012345".into()))));
+            tokio::pin!(save);
+            tokio::select! {
+                biased;
+                _ = &mut save => panic!("PIN derivation blocked the account runtime"),
+                _ = std::future::ready(()) => {}
+            }
+            tokio::time::advance(std::time::Duration::from_secs(16)).await;
+            save.await
+        };
+        assert!(result.unwrap_err().contains("timed out"));
+        drop(service);
+        assert!(!sessions.enabled(&id));
+    }
+
+    #[tokio::test]
     async fn pin_unlock_survives_worker_replacement_but_not_restart_or_five_failures() {
         use crate::service::{LoginOutcome, VaultService};
         let root = tempfile::tempdir().unwrap();
@@ -797,15 +850,24 @@ mod tests {
         let pin = || Zeroizing::new("012345".into());
         let wrong = || Zeroizing::new("000000".into());
         let mut service = worker();
-        assert!(service.configure_pin(Some((password(), pin()))).is_err());
+        assert!(service.authorize_pin(password()).await.is_err());
         service.login(account.clone(), password()).await.unwrap();
-        assert!(service.configure_pin(Some((wrong(), pin()))).is_err());
+        assert!(service.authorize_pin(wrong()).await.is_err());
         assert!(
             service
-                .configure_pin(Some((password(), Zeroizing::new("12345a".into()))))
+                .configure_pin(Some((Default::default(), pin())))
+                .await
                 .is_err()
         );
-        service.configure_pin(Some((password(), pin()))).unwrap();
+        let permit = service.authorize_pin(password()).await.unwrap();
+        assert!(
+            service
+                .configure_pin(Some((permit, Zeroizing::new("12345a".into()))))
+                .await
+                .is_err()
+        );
+        let permit = service.authorize_pin(password()).await.unwrap();
+        service.configure_pin(Some((permit, pin()))).await.unwrap();
         let sessions = service.pins.clone();
         drop(service);
         let mut next = worker();
@@ -825,9 +887,10 @@ mod tests {
         assert!(snapshot.offline);
         assert_eq!(snapshot.folders[0].name, BIOMETRIC_FIXTURE_FOLDER);
         assert!(next.authorize_plaintext_export(pin()).await.is_err());
-        next.configure_pin(None).unwrap();
+        next.configure_pin(None).await.unwrap();
         assert!(!sessions.enabled(&id));
-        next.configure_pin(Some((password(), pin()))).unwrap();
+        let permit = next.authorize_pin(password()).await.unwrap();
+        next.configure_pin(Some((permit, pin()))).await.unwrap();
         for attempt in 1..=5 {
             let mut retry = worker();
             retry.pins = sessions.clone();

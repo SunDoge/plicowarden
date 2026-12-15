@@ -1870,6 +1870,12 @@ impl Warden {
         let login_stage = self.login_stage.take();
         match event.result {
             Err(error) => {
+                if matches!(
+                    self.pin_setup,
+                    Some(crate::security::PinSetup::Choose { permit: None, .. })
+                ) {
+                    self.pin_setup = Some(crate::security::PinSetup::start());
+                }
                 self.error = if let Some(stage) = login_stage {
                     self.login_progress.fail();
                     format!("{} {error}", stage.label())
@@ -2016,6 +2022,11 @@ impl Warden {
                 }
                 Reply::Send(outcome) => self.apply_send(outcome),
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
+                Reply::PinAuthorized(permit) => {
+                    if let Some(form) = &mut self.pin_setup {
+                        form.authorized(permit);
+                    }
+                }
                 Reply::PinConfigured(enabled) => {
                     self.pin_setup = None;
                     self.notice = if enabled {

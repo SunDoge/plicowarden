@@ -398,6 +398,7 @@ struct CachedReauth {
 
 pub struct VaultService {
     pub(crate) pins: crate::PinSessions,
+    pin_authorization: Option<crate::pin::Authorization>,
     session: Option<Session>,
     pending_login: Option<PendingLogin>,
     pending_device_login: Option<device_login::ApprovedDeviceLogin>,
@@ -422,6 +423,7 @@ impl Default for VaultService {
     fn default() -> Self {
         Self {
             pins: Default::default(),
+            pin_authorization: None,
             session: None,
             pending_login: None,
             pending_device_login: None,
@@ -523,20 +525,54 @@ impl VaultService {
         self.authenticate_online(request, password, &progress).await
     }
 
-    pub(crate) fn configure_pin(
-        &self,
-        credentials: Option<(Zeroizing<String>, Zeroizing<String>)>,
-    ) -> Result<(), String> {
+    pub(crate) async fn authorize_pin(
+        &mut self,
+        password: Zeroizing<String>,
+    ) -> Result<crate::PinPermit, String> {
+        self.pin_authorization = None;
         let (Some(root), Some(config)) = (&self.cache_root, &self.cache_config) else {
             return Err("Unlock a locally cached vault first.".into());
         };
         if self.is_locked() {
-            return Err("Unlock your vault first.".into());
+            return Err(locked());
         }
         let id = crate::cache::account_id(config)?;
-        if let Some((password, pin)) = credentials {
-            let key = crate::cache::verified_vault_key(root, config, &password)?;
-            self.pins.enroll(id, &pin, &key)?;
+        let root = root.clone();
+        let config = config.clone();
+        let verify = tokio::task::spawn_blocking(move || {
+            crate::cache::verified_vault_key(&root, &config, &password)
+        });
+        let key = tokio::time::timeout(Duration::from_secs(15), verify)
+            .await
+            .map_err(|_| "Password verification timed out. Try again.")?
+            .map_err(|_| "Could not verify the master password. Try again.")??;
+        let (authorization, permit) = crate::pin::Authorization::issue(id, key);
+        self.pin_authorization = Some(authorization);
+        Ok(permit)
+    }
+
+    pub(crate) async fn configure_pin(
+        &mut self,
+        credentials: Option<(crate::PinPermit, Zeroizing<String>)>,
+    ) -> Result<(), String> {
+        let authorization = self.pin_authorization.take();
+        let config = self.cache_config.as_ref().ok_or_else(locked)?;
+        if self.is_locked() {
+            return Err(locked());
+        }
+        let id = crate::cache::account_id(config)?;
+        if let Some((permit, pin)) = credentials {
+            let key = authorization
+                .and_then(|auth| auth.consume(&id, permit))
+                .ok_or("PIN setup expired. Verify your master password again.")?;
+            // Only the active worker may publish a wrapped key after derivation.
+            let prepare =
+                tokio::task::spawn_blocking(move || crate::PinSessions::prepare(&pin, &key));
+            let entry = tokio::time::timeout(Duration::from_secs(15), prepare)
+                .await
+                .map_err(|_| "Saving the PIN timed out. Your PIN was not changed.")?
+                .map_err(|_| "Could not prepare PIN unlock. Try again.")??;
+            self.pins.enroll(id, entry)?;
         } else {
             self.pins.remove(&id);
         }
@@ -929,6 +965,7 @@ impl VaultService {
         progress(LoginStage::Decrypting);
         let _decrypt_timing = diagnostics::Timing::new("vault_decrypt");
         install_organization_keys(&client, &*capture.0.read().await).await?;
+        self.pin_authorization = None;
         self.session = Some(Session {
             email,
             client,
@@ -1026,6 +1063,7 @@ impl VaultService {
         }
         self.cache_config = Some(payload.account.config.clone());
         self.cache_state = Some(state);
+        self.pin_authorization = None;
         self.session = Some(Session {
             email: payload.account.config.email.clone(),
             client,
@@ -1443,6 +1481,7 @@ impl VaultService {
         self.pending_login = None;
         self.pending_device_login = None;
         self.auth_requests.clear();
+        self.pin_authorization = None;
         self.plaintext_export = None;
         self.reprompt_items.clear();
         self.clear_cached_reauth();
@@ -1452,6 +1491,13 @@ impl VaultService {
     }
 
     pub fn lock_if_idle(&mut self) -> bool {
+        if self
+            .pin_authorization
+            .as_ref()
+            .is_some_and(crate::pin::Authorization::expired)
+        {
+            self.pin_authorization = None;
+        }
         let expired = self.session.as_ref().is_some_and(|session| {
             session
                 .last_activity

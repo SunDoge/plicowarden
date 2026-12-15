@@ -9,7 +9,43 @@ use zeroize::Zeroizing;
 const UNAVAILABLE: &str = "PIN unlock unavailable. Use your master password.";
 const ATTEMPTS: u8 = 5;
 
-struct Entry {
+/// Only the matching worker-side authorization makes a permit valid.
+/// Closing the dialog drops the only strong reference.
+#[derive(Default)]
+pub struct PinPermit(Arc<()>);
+
+pub(crate) struct Authorization {
+    permit: std::sync::Weak<()>,
+    deadline: tokio::time::Instant,
+    account: String,
+    key: Zeroizing<Vec<u8>>,
+}
+
+impl Authorization {
+    pub(crate) fn issue(account: String, key: Zeroizing<Vec<u8>>) -> (Self, PinPermit) {
+        let permit = PinPermit::default();
+        let authorization = Self {
+            permit: Arc::downgrade(&permit.0),
+            deadline: tokio::time::Instant::now() + std::time::Duration::from_secs(120),
+            account,
+            key,
+        };
+        (authorization, permit)
+    }
+
+    pub(crate) fn expired(&self) -> bool {
+        self.permit.strong_count() == 0 || tokio::time::Instant::now() >= self.deadline
+    }
+
+    pub(crate) fn consume(self, account: &str, permit: PinPermit) -> Option<Zeroizing<Vec<u8>>> {
+        (!self.expired()
+            && self.account == account
+            && self.permit.ptr_eq(&Arc::downgrade(&permit.0)))
+        .then_some(self.key)
+    }
+}
+
+pub(crate) struct Entry {
     salt: [u8; 32],
     wrapped: EncString,
     remaining: u8,
@@ -37,7 +73,7 @@ impl PinSessions {
         }
     }
 
-    pub(crate) fn enroll(&self, id: String, pin: &str, key: &[u8]) -> Result<(), String> {
+    pub(crate) fn prepare(pin: &str, key: &[u8]) -> Result<Entry, String> {
         if !Self::valid_format(pin) {
             return Err("Use 6–32 digits for your PIN.".into());
         }
@@ -47,14 +83,15 @@ impl PinSessions {
         let wrapped = derive(pin, &salt)?
             .encrypt_user_key(&key)
             .map_err(|_| UNAVAILABLE)?;
-        self.0.lock().map_err(|_| UNAVAILABLE)?.insert(
-            id,
-            Entry {
-                salt,
-                wrapped,
-                remaining: ATTEMPTS,
-            },
-        );
+        Ok(Entry {
+            salt,
+            wrapped,
+            remaining: ATTEMPTS,
+        })
+    }
+
+    pub(crate) fn enroll(&self, id: String, entry: Entry) -> Result<(), String> {
+        self.0.lock().map_err(|_| UNAVAILABLE)?.insert(id, entry);
         Ok(())
     }
 

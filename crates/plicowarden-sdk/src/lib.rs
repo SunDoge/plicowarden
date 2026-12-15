@@ -5,7 +5,7 @@ mod clipboard;
 pub mod icons;
 mod notifications;
 mod pin;
-pub use pin::PinSessions;
+pub use pin::{PinPermit, PinSessions};
 pub mod protected;
 mod search;
 pub mod security;
@@ -42,7 +42,8 @@ pub enum Request {
         config: LoginRequest,
         pin: Zeroizing<String>,
     },
-    ConfigurePin(Option<(Zeroizing<String>, Zeroizing<String>)>),
+    AuthorizePin(Zeroizing<String>),
+    ConfigurePin(Option<(PinPermit, Zeroizing<String>)>),
     UnlockBiometric(service::LoginRequest),
     ConfigureBiometric {
         // A password enables biometric unlock. None removes the local credential.
@@ -148,6 +149,7 @@ pub enum Reply {
         approved: bool,
     },
     SavedAccounts(Vec<cache::SavedAccount>),
+    PinAuthorized(PinPermit),
     PinConfigured(bool),
     BiometricConfigured(bool),
     RepromptRequired {
@@ -443,7 +445,7 @@ impl Client {
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) |
-                        Request::ConfigureBiometric { .. } | Request::ConfigurePin(_) |
+                        Request::ConfigureBiometric { .. } | Request::AuthorizePin(_) | Request::ConfigurePin(_) |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
                         // Give explicit synchronization and writes priority over a stale download.
                         cancel_background(&mut background).await;
@@ -658,9 +660,12 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
         Request::TwoFactor(input) => Reply::Login(service.submit_two_factor(input).await?),
         Request::LoginWithDevice(_) => unreachable!("handled by the worker"),
         Request::UnlockPin { config, pin } => Reply::Login(service.unlock_pin(config, pin).await?),
+        Request::AuthorizePin(password) => {
+            Reply::PinAuthorized(service.authorize_pin(password).await?)
+        }
         Request::ConfigurePin(credentials) => {
             let enabled = credentials.is_some();
-            service.configure_pin(credentials)?;
+            service.configure_pin(credentials).await?;
             Reply::PinConfigured(enabled)
         }
         Request::UnlockBiometric(config) => Reply::Login(service.unlock_biometric(config).await?),

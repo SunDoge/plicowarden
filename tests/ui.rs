@@ -184,7 +184,7 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
 #[test]
 fn pin_setup_masks_secrets_and_requires_matching_digits() {
     use plicowarden::model::HostCommand;
-    use plicowarden_sdk::Request;
+    use plicowarden_sdk::{Event, Reply, Request};
     let mut app = Warden::default();
     app.authenticated = true;
     app.settings_open = true;
@@ -192,22 +192,84 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     app.active_account_id = Some("synthetic-account".into());
     let mut ui = Tester::new(app, 1000, 720).unwrap();
     click(&mut ui, "Set PIN…");
+    let has_field = |ui: &Tester<Warden>, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|node| node.label.as_deref() == Some(label))
+    };
+    let reply = |ui: &mut Tester<Warden>, result| {
+        let ticket = ui.view().pending.unwrap();
+        ui.update_view(|view| view.apply(Event { ticket, result }))
+            .unwrap();
+    };
+    assert!(has_field(&ui, "Master password"));
+    assert!(!has_field(&ui, "New PIN"));
+    assert!(!has_field(&ui, "Confirm PIN"));
     text(&mut ui, "Master password", "synthetic-password");
+    assert!(!ui.text_evidence().contains("synthetic-password"));
+    click(&mut ui, "Continue");
+    assert!(ui.view().commands.iter().any(|command| matches!(command,
+        HostCommand::Account {request, ..} if matches!(request.as_ref(),
+            Request::AuthorizePin(password) if **password == "synthetic-password"
+        )
+    )));
+    assert!(!has_field(&ui, "New PIN"));
+    reply(&mut ui, Err("Incorrect master password".into()));
+    assert!(ui.text_evidence().contains("Incorrect master password"));
+    assert!(!has_field(&ui, "New PIN"));
+    let authorize = |ui: &mut Tester<Warden>| {
+        text(ui, "Master password", "synthetic-password");
+        ui.execute(Command::Key {
+            key: "Enter".into(),
+        })
+        .unwrap();
+        reply(ui, Ok(Reply::PinAuthorized(Default::default())));
+        assert!(!has_field(ui, "Master password"));
+        assert!(has_field(ui, "New PIN"));
+        assert!(has_field(ui, "Confirm PIN"));
+    };
+    authorize(&mut ui);
+    click(&mut ui, "Cancel");
+    click(&mut ui, "Set PIN…");
+    assert!(!has_field(&ui, "New PIN"));
+    authorize(&mut ui);
     text(&mut ui, "New PIN", "012345");
     text(&mut ui, "Confirm PIN", "654321");
-    assert!(!ui.text_evidence().contains("synthetic-password"));
     assert!(!ui.text_evidence().contains("012345"));
     assert!(!ui.text_evidence().contains("654321"));
-    click(&mut ui, "Save PIN");
-    assert_eq!(ui.view().error, "PINs do not match.");
+    assert!(ui.text_evidence().contains("PINs do not match."));
+    ui.execute(Command::Key {
+        key: "Enter".into(),
+    })
+    .unwrap();
     assert!(ui.view().pending.is_none());
+    for _ in 0..6 {
+        ui.execute(Command::Key {
+            key: "Backspace".into(),
+        })
+        .unwrap();
+    }
     text(&mut ui, "Confirm PIN", "012345");
+    assert!(!ui.text_evidence().contains("PINs do not match."));
     click(&mut ui, "Save PIN");
     assert!(ui.view().commands.iter().any(|command| matches!(command,
         HostCommand::Account {request, ..} if matches!(request.as_ref(),
-            Request::ConfigurePin(Some((password, pin))) if **password == "synthetic-password" && **pin == "012345"
+            Request::ConfigurePin(Some((_, pin))) if **pin == "012345"
         )
     )));
+    reply(&mut ui, Err("PIN setup expired".into()));
+    assert!(has_field(&ui, "Master password"));
+    assert!(!has_field(&ui, "New PIN"));
+    authorize(&mut ui);
+    text(&mut ui, "New PIN", "012345");
+    text(&mut ui, "Confirm PIN", "012345");
+    click(&mut ui, "Save PIN");
+    reply(&mut ui, Ok(Reply::PinConfigured(true)));
+    assert!(!ui.view().busy);
+    assert!(ui.view().settings_open);
+    assert!(!has_field(&ui, "New PIN"));
+    assert!(!has_field(&ui, "Master password"));
 }
 
 #[test]

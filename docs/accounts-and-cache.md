@@ -63,7 +63,9 @@ account.
 ### App PIN
 
 Open **Settings → Security → Set PIN…** with a cached vault unlocked. Confirm
-the master password and enter the same 6–32 digits twice. Leading zeros count.
+the master password first. Once verified, enter the same 6–32 digits twice
+and select **Save PIN**. Leading zeros count. Verification expires after two
+minutes or when you close the dialog or lock the vault.
 The lock screen then asks for the PIN by default. Choose **Use master password**
 to switch back or reconnect to the server. You can change or disable the PIN
 in Security. The app PIN is separate from your Windows Hello PIN.
