@@ -99,7 +99,7 @@ fn totp_progress_ring_is_a_valid_single_shader_surface() {
 }
 
 #[test]
-fn short_sync_progress_float_stays_attached_to_the_footer() {
+fn short_sync_progress_float_stays_attached_to_the_toolbar() {
     let mut app = PreviewConfig {
         screen: "syncing".into(),
         ..Default::default()
@@ -116,20 +116,21 @@ fn short_sync_progress_float_stays_attached_to_the_footer() {
     let sync = nodes
         .iter()
         .find(|node| node.label.as_deref() == Some("Sync"))
-        .expect("footer sync button");
+        .expect("toolbar sync button");
     let lock = nodes
         .iter()
         .find(|node| node.label.as_deref() == Some("Lock vault"))
-        .expect("footer lock button");
+        .expect("toolbar lock button");
     let right_gap = 950. - lock.bounds[2];
     assert!(
         (8. ..=15.).contains(&right_gap),
-        "footer is misaligned with the vault edge: {right_gap}px"
+        "toolbar is misaligned with the vault edge: {right_gap}px"
     );
-    let gap = sync.bounds[1] - close.bounds[3];
+    assert!(sync.bounds[3] < 48.);
+    let gap = close.bounds[1] - sync.bounds[3];
     assert!(
         (0. ..100.).contains(&gap),
-        "short progress card drifted away from footer: close={:?}, sync={:?}",
+        "short progress card drifted away from toolbar: close={:?}, sync={:?}",
         close.bounds,
         sync.bounds
     );
@@ -492,9 +493,9 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         .into_iter()
         .find(|n| n.label.as_deref() == Some("Select GitHub"))
         .unwrap();
-    // 8 px window inset + 274 px sidebar + 8 px gap + 6 px list padding.
+    // 244 px sidebar + 1 px separator + 6 px list padding.
     assert!(
-        selected.bounds[0] >= 294. && selected.bounds[0] <= 298.,
+        selected.bounds[0] >= 250. && selected.bounds[0] <= 252.,
         "selection bounds {:?}",
         selected.bounds
     );
@@ -1059,7 +1060,7 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 
 #[test]
 fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
-    for (width, height, sidebar, list) in [(1440, 1000, 274., 374.), (1000, 720, 208., 276.)] {
+    for (width, height, sidebar, list) in [(1440, 1000, 244., 360.), (1000, 720, 204., 280.)] {
         let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
@@ -2252,4 +2253,43 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
             .iter()
             .any(|c| matches!(c, plicowarden::model::HostCommand::Account { .. }))
     );
+}
+
+#[test]
+fn only_the_focused_vault_pane_uses_active_selection_ink() {
+    use plico_tree::prelude::Color;
+
+    let mut ui = Tester::new(Warden::default(), 1200, 800).unwrap();
+    let title_color = |ui: &Tester<Warden>, label: &str| {
+        ui.nodes()
+            .iter()
+            .find_map(|node| {
+                let text = node.text_style()?;
+                (text.content == label && text.font_size == 13.).then_some(text.color)
+            })
+            .unwrap()
+    };
+    for (focus, sidebar, list) in [
+        ("All Items", true, false),
+        ("Select GitHub", false, true),
+        ("Reverse sort", false, false),
+    ] {
+        ui.execute(Command::Focus {
+            role: "button".into(),
+            label: focus.into(),
+            occurrence: None,
+        })
+        .unwrap();
+        ui.advance(std::time::Duration::from_millis(300)).unwrap();
+        let ink = |active| {
+            if active {
+                Color::Literal(0xffffff)
+            } else {
+                Color::Foreground
+            }
+        };
+        assert_eq!(title_color(&ui, "All Items"), ink(sidebar), "{focus}");
+        assert_eq!(title_color(&ui, "GitHub"), ink(list), "{focus}");
+        assert_eq!(ui.view().selected, "github");
+    }
 }

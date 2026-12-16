@@ -3,7 +3,7 @@ export interface VaultFixture {
   query: string;
   selected: string;
   filter: string;
-  /** Legacy preview input; chrome material selection no longer varies by recipe. */
+  /** Use the solid fallback for window chrome. */
   opaque: boolean;
   custom_titlebar?: boolean;
 }

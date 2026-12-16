@@ -55,10 +55,10 @@ pub(crate) fn lit_button(
     button: plico_tree::widgets::Button<'_>,
     disabled: bool,
     content: impl FnOnce(&mut Ui),
-) -> bool {
+) -> Response {
     let prefs = ui.display_preferences();
     if disabled || prefs.high_contrast || prefs.reduce_transparency || prefs.reduce_motion {
-        return button.show_children(ui, content).response.clicked();
+        return button.show_children(ui, content).response;
     }
     ui.local(
         || false,
@@ -77,7 +77,7 @@ pub(crate) fn lit_button(
                 *lit = response.hovered();
                 ui.request_rebuild();
             }
-            response.clicked()
+            response
         },
     )
 }
@@ -99,6 +99,28 @@ fn material(ui: &mut Ui, asset: &'static ShaderAsset, radius: f32, values: &[f32
         surface.values(values)
     };
     let _ = surface.show(ui);
+}
+
+// Draw only under chrome. Keep alpha for the native compositor, and let the
+// glass sample the gradient before the foreground controls are painted.
+static CHROME_WASH: ShaderAsset = ShaderAsset::new(
+    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let dark = plico.values[0].x > 0.5;
+        let sidebar = plico.values[0].y > 0.5;
+        let sky = select(vec3f(0.50, 0.76, 1.0), vec3f(0.10, 0.31, 0.53), dark);
+        let iris = select(vec3f(0.73, 0.64, 1.0), vec3f(0.32, 0.20, 0.55), dark);
+        let rose = select(vec3f(1.0, 0.72, 0.78), vec3f(0.49, 0.18, 0.34), dark);
+        let t = select(uv.x + 0.09 * (uv.y - 0.5), uv.y + 0.18 * (uv.x - 0.5), sidebar);
+        let base = mix(sky, iris, smoothstep(0.0, 0.48, t));
+        let color = mix(base, rose, smoothstep(0.52, 1.0, t));
+        let alpha = select(0.55, 0.32, sidebar);
+        return vec4f(color * alpha, alpha);
+    }"#,
+);
+
+pub(crate) fn chrome_wash(ui: &mut Ui, sidebar: bool) {
+    let values = [f32::from(ui.theme().is_dark()), f32::from(sidebar)];
+    material(ui, &CHROME_WASH, 0., &values, false);
 }
 
 static TINT_FINISH: ShaderAsset = ShaderAsset::new(

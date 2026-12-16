@@ -52,6 +52,7 @@ fn main() -> Result<(), Error> {
         } else {
             plico_desktop::PreviewScenario::<PreviewConfig>::default()
         };
+        scenario.state.opaque |= options.opaque_window;
         if scenario.state.screen.is_empty() {
             scenario.state.screen = options.screen;
         }
@@ -69,7 +70,8 @@ fn main() -> Result<(), Error> {
     let data_dir = directories::ProjectDirs::from("", "", "Plicowarden");
     let flight_recorder = logging::init(data_dir.as_ref().map(|d| d.data_local_dir()), auth_trace);
     tracing::info!(target: "plicowarden::app_log", version = env!("CARGO_PKG_VERSION"), "Application started");
-    let host = Host::new(Warden::default(), true);
+    let mut host = Host::new(Warden::default(), true);
+    host.app.opaque_window = options.opaque_window;
     let (desktop, tray) = plicowarden::desktop::integration(host.app.appearance.language);
     let shortcuts = desktop.shortcuts(host.app.appearance.global_shortcuts);
     let host = host
@@ -77,7 +79,10 @@ fn main() -> Result<(), Error> {
         .with_flight_recorder(flight_recorder);
     let mut window_options = plicowarden::display::window_options(host.app.custom_titlebar);
     if options.opaque_window {
-        window_options = window_options.linux_csd(false).corner_radius(0);
+        window_options = window_options
+            .background(plico_desktop::WindowBackground::Opaque)
+            .linux_csd(false)
+            .corner_radius(0);
     }
     let zoom = host.app.zoom.clone();
     let mut extensions: Vec<Box<dyn plico_desktop::ShellExtension>> =

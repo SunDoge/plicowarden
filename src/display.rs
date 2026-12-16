@@ -8,6 +8,7 @@ pub fn window_options(custom_titlebar: bool) -> WindowOptions {
     // Start above the compact toolbar (1120) and short list (780) breakpoints.
     WindowOptions::new()
         .title("Plicowarden")
+        .background(plico_desktop::WindowBackground::Blurred)
         .decorations(!custom_titlebar)
         .linux_csd(cfg!(target_os = "linux"))
         .corner_radius(CORNER_RADIUS.into())
