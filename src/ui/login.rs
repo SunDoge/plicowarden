@@ -19,7 +19,7 @@ fn region_selector(ui: &mut Ui, selected: &mut usize, disabled: bool) {
                 .enumerate()
             {
                 ui.keyed(index as u64, |ui| {
-                    let control = button(*label)
+                    let control = button(ui.msg(label))
                         .height(30.)
                         .padding_x(8.)
                         .radius(RADIUS)
@@ -94,7 +94,7 @@ fn login_server_identity(ui: &mut Ui, target: &str, description: &str, disabled:
                                 .ellipsis(true)
                                 .show(ui);
                         });
-                    if button("Change server")
+                    if button(ui.msg("Change server"))
                         .ghost()
                         .height(28.)
                         .padding_x(8.)
@@ -152,12 +152,12 @@ fn login_brand(ui: &mut Ui, width: f32) {
                     .weight(700)
                     .color(Color::Literal(0x60a5fa))
                     .show(ui);
-                text("Every login,")
+                text(ui.msg("Every login,"))
                     .font_size(28.)
                     .weight(700)
                     .color(Color::Literal(0xf8fafc))
                     .show(ui);
-                text("behind one door.")
+                text(ui.msg("behind one door."))
                     .font_size(28.)
                     .weight(700)
                     .color(Color::Literal(0xf8fafc))
@@ -183,7 +183,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
                                 .show(ui, |ui| {
                                     glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
                                 });
-                            text(label)
+                            text(ui.msg(label))
                                 .font_size(13.)
                                 .color(Color::Literal(0xcbd5e1))
                                 .show(ui);
@@ -338,7 +338,7 @@ impl Warden {
                                         self.show_server_config_card(ui);
                                     }
                                     if !self.saved_accounts.is_empty()
-                                        && button("Switch account")
+                                        && button(ui.msg("Switch account"))
                                             .ghost()
                                             .width_full()
                                             .disabled(self.busy)
@@ -348,7 +348,7 @@ impl Warden {
                                         self.accounts_modal_open = true;
                                     }
                                     if !locked
-                                        && button("Browse demo vault")
+                                        && button(ui.msg("Browse demo vault"))
                                             .icon(icons::get("grid"))
                                             .ghost()
                                             .width_full()
@@ -364,7 +364,7 @@ impl Warden {
                                         self.notice.clear();
                                     }
                                     if self.flight_status != crate::logging::Status::Unavailable
-                                        && button("Flight Recorder")
+                                        && button(ui.msg("Flight Recorder"))
                                             .ghost()
                                             .width_full()
                                             .show(ui)
@@ -404,7 +404,7 @@ impl Warden {
                         .height(44.)
                         .radius(12.)
                         .background(Color::Selection)
-                        .border(1., Color::Literal(0xc7dbfb))
+                        .border(1., ui.theme().subtle_border(Color::Accent))
                         .align(Align::Center)
                         .justify(Justify::Center)
                         .show(ui, |ui| {
@@ -421,11 +421,11 @@ impl Warden {
                         });
                 }
                 text(if !self.factors.is_empty() {
-                    "Verify your identity"
+                    ui.msg("Verify your identity")
                 } else if locked {
-                    "Vault locked"
+                    ui.msg("Vault locked")
                 } else {
-                    "Welcome back"
+                    ui.msg("Welcome back")
                 })
                 .font_size(22.)
                 .weight(700)
@@ -442,14 +442,14 @@ impl Warden {
                         .color(MUTED)
                         .show(ui);
                 } else if locked {
-                    text("Sign in to open your vault.")
+                    text(ui.msg("Sign in to open your vault."))
                         .font_size(13.)
                         .color(MUTED)
                         .show(ui);
                 } else if self.login_password_step {
                     text(&self.email).font_size(14.).color(MUTED).show(ui);
                 } else if self.factors.is_empty() {
-                    text("Sign in to your Plicowarden vault.")
+                    text(ui.msg("Sign in to your Plicowarden vault."))
                         .font_size(13.)
                         .color(MUTED)
                         .show(ui);
@@ -461,22 +461,27 @@ impl Warden {
     fn show_pin_unlock(&mut self, ui: &mut Ui, focus: bool) {
         column().width_full().gap(8.).show(ui, |ui| {
             text("PIN").font_size(14.).weight(600).color(INK).show(ui);
+            let placeholder = ui.msg("Enter PIN");
             let submitted = buffer_input(ui, "PIN", &self.unlock_pin, |input| {
                 input
                     .autofocus(true)
                     .request_focus(focus)
-                    .placeholder("Enter PIN")
+                    .placeholder(placeholder)
                     .width_full()
                     .disabled(self.busy)
             })
             .submitted();
             let ready = !self.busy && !self.unlock_pin.is_empty();
-            let clicked = button(if self.busy { "Unlocking…" } else { "Unlock" })
-                .primary()
-                .width_full()
-                .disabled(!ready)
-                .show(ui)
-                .clicked();
+            let clicked = button(if self.busy {
+                ui.msg("Unlocking…")
+            } else {
+                ui.msg("Unlock")
+            })
+            .primary()
+            .width_full()
+            .disabled(!ready)
+            .show(ui)
+            .clicked();
             if ready && (submitted || clicked) {
                 self.commands.push(HostCommand::Disconnect);
                 self.request(Request::UnlockPin {
@@ -490,7 +495,7 @@ impl Warden {
     #[component]
     fn show_password_login(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
         column().width_full().gap(8.).show(ui, |ui| {
-            text("Master password")
+            text(ui.msg("Master password"))
                 .font_size(14.)
                 .weight(600)
                 .color(INK)
@@ -511,14 +516,14 @@ impl Warden {
         });
         if button(if self.busy {
             if locked {
-                "Unlocking…"
+                ui.msg("Unlocking…")
             } else {
-                "Logging in…"
+                ui.msg("Logging in…")
             }
         } else if self.has_cached_account() {
-            "Unlock"
+            ui.msg("Unlock")
         } else {
-            "Sign in"
+            ui.msg("Sign in")
         })
         .primary()
         .radius(RADIUS)
@@ -531,7 +536,7 @@ impl Warden {
         {
             self.login();
         }
-        if button("Log in with another device")
+        if button(ui.msg("Log in with another device"))
             .ghost()
             .width_full()
             .disabled(self.busy)
@@ -541,7 +546,7 @@ impl Warden {
             self.login_with_device();
         }
         if (self.has_cached_account() || !self.error.is_empty())
-            && button("Connect to server instead")
+            && button(ui.msg("Connect to server instead"))
                 .ghost()
                 .width_full()
                 .disabled(self.busy || self.password.is_empty())
@@ -562,32 +567,32 @@ impl Warden {
             }
             if let Some(phrase) = self.device_login_phrase.clone() {
                 if phrase.is_empty() {
-                    text("Sending sign-in request…").show(ui);
+                    text(ui.msg("Sending sign-in request…")).show(ui);
                 } else {
                     text(
-                        "Check the fingerprint phrase on your other device, then approve the request there.",
+                        ui.msg("Check the fingerprint phrase on your other device, then approve the request there."),
                     )
                     .color(MUTED)
                     .show(ui);
-                    text("Fingerprint phrase").weight(600).show(ui);
+                    text(ui.msg("Fingerprint phrase")).weight(600).show(ui);
                     column().width_full().selectable(true).show(ui, |ui| {
                         text(&phrase).font_size(16.).show(ui);
                     });
-                    text("Waiting for approval…").color(MUTED).show(ui);
+                    text(ui.msg("Waiting for approval…")).color(MUTED).show(ui);
                 }
             } else if self.factors.is_empty() {
                 if locked && !self.login_password_step {
-                    if button("Sign in").primary().width_full().show(ui).clicked() {
+                    if button(ui.msg("Sign in")).primary().width_full().show(ui).clicked() {
                         self.back_to_email();
                     }
                 } else if !self.login_password_step {
                     column().width_full().gap(8.).show(ui, |ui| {
-                        text("Email address")
+                        text(ui.msg("Email address"))
                             .font_size(14.)
                             .weight(600)
                             .color(INK)
                             .show(ui);
-                        let submitted = text_input("Email address", &mut self.email)
+                        let submitted = text_input(ui.msg("Email address"), &mut self.email)
                             .autofocus(true)
                             .request_focus(focus)
                             .placeholder("you@example.com")
@@ -599,7 +604,7 @@ impl Warden {
                             self.continue_login();
                         }
                     });
-                    if button("Continue")
+                    if button(ui.msg("Continue"))
                         .primary()
                         .radius(RADIUS)
                         .corner_smoothing(1.)
@@ -621,7 +626,7 @@ impl Warden {
                         self.show_password_login(ui, locked, focus);
                     }
                     if available
-                        && button(if use_pin { "Use master password" } else { "Use PIN" })
+                        && button(if use_pin { ui.msg("Use master password") } else { ui.msg("Use PIN") })
                             .ghost()
                             .width_full()
                             .disabled(self.busy)
@@ -677,7 +682,7 @@ impl Warden {
                     text(hint).font_size(13.).color(MUTED).show(ui);
                 }
                 if supported {
-                    text("Verification code")
+                    text(ui.msg("Verification code"))
                         .font_size(14.)
                         .weight(600)
                         .color(INK)
@@ -690,7 +695,7 @@ impl Warden {
                             .disabled(self.busy)
                     })
                     .submitted();
-                    if button(if self.busy { "Verifying…" } else { "Verify" })
+                    if button(if self.busy { ui.msg("Verifying…") } else { ui.msg("Verify") })
                         .primary()
                         .radius(RADIUS)
                         .corner_smoothing(1.)
@@ -704,12 +709,12 @@ impl Warden {
                         self.submit_verification();
                     }
                 } else {
-                    text("This method is not available in Plicowarden. Choose another verification method or go back.")
+                    text(ui.msg("This method is not available in Plicowarden. Choose another verification method or go back."))
                         .color(Color::Warning)
                         .show(ui);
                 }
                 if self.factor == "email"
-                    && button("Send email code")
+                    && button(ui.msg("Send email code"))
                         .icon(icons::get("mail"))
                         .ghost()
                         .disabled(self.busy)
@@ -721,7 +726,7 @@ impl Warden {
             }
             self.show_login_progress(ui);
             if self.busy
-                && button("Cancel sign-in")
+                && button(ui.msg("Cancel sign-in"))
                     .icon(icons::get("close"))
                     .ghost()
                     .show(ui)
@@ -735,12 +740,12 @@ impl Warden {
                     .push(HostCommand::CopyError(self.error.clone()));
             }
             if !self.notice.is_empty() && !(locked && self.notice == "Vault locked.") {
-                text(&self.notice).color(MUTED).show(ui);
+                text(ui.msg(&self.notice)).color(MUTED).show(ui);
             }
             if !locked
                 && (self.login_password_step || !self.factors.is_empty())
                 && !self.busy
-                && button("Back").width_full().height(32.).show(ui).clicked()
+                && button(ui.msg("Back")).width_full().height(32.).show(ui).clicked()
             {
                 self.back_to_email();
             }
@@ -750,7 +755,7 @@ impl Warden {
     #[component]
     fn show_server_config_card(&mut self, ui: &mut Ui) {
         surface().padding(20.).gap(12.).show(ui, |ui| {
-            text("Server").font_size(16.).weight(650).show(ui);
+            text(ui.msg("Server")).font_size(16.).weight(650).show(ui);
             let mut region = match self.region.as_str() {
                 "us" => 1,
                 "eu" => 2,
@@ -763,22 +768,25 @@ impl Warden {
             }
             self.region = next_region.into();
             if self.region == "self-hosted" {
-                text("Server URL").font_size(13.).weight(600).show(ui);
-                text_input("Server URL", &mut self.server)
+                text(ui.msg("Server URL"))
+                    .font_size(13.)
+                    .weight(600)
+                    .show(ui);
+                text_input(ui.msg("Server URL"), &mut self.server)
                     .placeholder("https://vault.example.com")
                     .width_full()
                     .disabled(self.busy)
                     .show(ui);
-                checkbox("Custom service endpoints", &mut self.advanced).show(ui);
+                checkbox(ui.msg("Custom service endpoints"), &mut self.advanced).show(ui);
                 if self.advanced {
                     for (label, value) in [
                         ("API URL", &mut self.api_url),
                         ("Identity URL", &mut self.identity_url),
                         ("Icons URL", &mut self.icons_url),
                     ] {
-                        text(label).font_size(13.).color(MUTED).show(ui);
-                        text_input(label, value)
-                            .placeholder("Optional override")
+                        text(ui.msg(label)).font_size(13.).color(MUTED).show(ui);
+                        text_input(ui.msg(label), value)
+                            .placeholder(ui.msg("Optional override"))
                             .width_full()
                             .disabled(self.busy)
                             .show(ui);
@@ -789,7 +797,7 @@ impl Warden {
                 self.commands
                     .push(HostCommand::CopyError(self.environment_error.clone()));
             }
-            if button("Done")
+            if button(ui.msg("Done"))
                 .radius(RADIUS)
                 .icon(icons::get("check"))
                 .width_full()
@@ -827,7 +835,7 @@ impl Warden {
                             .min_width(0.)
                             .gap(2.)
                             .show(ui, |ui| {
-                                text("Connection progress")
+                                text(ui.msg("Connection progress"))
                                     .font_size(13.)
                                     .weight(600)
                                     .show(ui);
@@ -838,7 +846,7 @@ impl Warden {
                                     .show(ui);
                             });
                         if !self.router.show(Page::Login)
-                            && button("Hide progress")
+                            && button(ui.msg("Hide progress"))
                                 .ghost()
                                 .height(28.)
                                 .show(ui)
@@ -888,7 +896,7 @@ impl Warden {
                         }
                         column().width(0.).grow(1.).show(ui, |ui| {
                             text(if step.state == StepState::Loading {
-                                step.stage.label()
+                                ui.msg(step.stage.label())
                             } else {
                                 step.stage.title()
                             })

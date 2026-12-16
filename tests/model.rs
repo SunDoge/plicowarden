@@ -173,12 +173,20 @@ fn appearance_is_the_only_persisted_projection_and_roundtrips() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("appearance.json");
     let value = plicowarden::appearance::Appearance {
+        theme: plicowarden::appearance::ThemeMode::Dark,
+        site_icons: false,
+        language: plicowarden::i18n::Language::Chinese,
+        global_shortcuts: true,
         ui_scale: 0.85,
         custom_titlebar: true,
     };
     value.save(&path).unwrap();
     let restored = plicowarden::appearance::Appearance::load(&path).unwrap();
     assert_eq!(restored.ui_scale, 0.85);
+    assert!(!restored.site_icons);
+    assert!(restored.global_shortcuts);
+    assert_eq!(restored.language, plicowarden::i18n::Language::Chinese);
+    assert!(restored.theme.is_dark(false));
     assert!(restored.custom_titlebar);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(!text.contains("password"));
@@ -186,41 +194,17 @@ fn appearance_is_the_only_persisted_projection_and_roundtrips() {
 }
 
 #[test]
-fn passphrases_and_usernames_use_the_full_dictionary_and_bounds() {
-    let words: std::collections::BTreeSet<_> = include_str!("../assets/eff-short-words.txt")
-        .lines()
-        .collect();
-    assert_eq!(words.len(), 1296);
-    // "yo-yo" is part of the EFF list, so splitting on '-' cannot count the
-    // words. Parse the phrase instead: each word is followed by one separator.
-    fn composed(phrase: &str, count: usize, words: &std::collections::BTreeSet<&str>) -> bool {
-        if count == 0 {
-            return phrase.is_empty();
-        }
-        words.iter().any(|word| {
-            phrase.strip_prefix(word).is_some_and(|rest| {
-                if count == 1 {
-                    rest.is_empty()
-                } else {
-                    rest.strip_prefix('-')
-                        .is_some_and(|rest| composed(rest, count - 1, words))
-                }
-            })
-        })
-    }
-    for count in [0, 6, 9, 12, usize::MAX] {
-        let result = plicowarden::generator::passphrase(count).unwrap();
-        assert!(
-            composed(&result, count.clamp(6, 12), &words),
-            "{}",
-            &*result
-        );
-    }
-    let value = plicowarden::generator::username().unwrap();
-    let (words_part, digits) = value.rsplit_once('-').unwrap();
-    assert!(composed(words_part, 2, &words), "{}", &*value);
+fn generated_usernames_can_omit_the_numeric_suffix() {
+    let mut options = plicowarden::generator::Options::default();
+    let value = options.username().unwrap();
+    let (_, digits) = value.rsplit_once('-').unwrap();
     assert_eq!(digits.len(), 4);
     assert!(digits.bytes().all(|b| b.is_ascii_digit()));
+    options.username_number = false;
+    options.username_capitalize = true;
+    let value = options.username().unwrap();
+    assert!(value.as_bytes()[0].is_ascii_uppercase());
+    assert!(!value.bytes().any(|b| b.is_ascii_digit()));
 }
 
 #[test]
@@ -616,4 +600,32 @@ fn totp_page_tracks_concurrent_codes_refreshes_on_expiry_and_clears_on_lock() {
     assert!(app.totp_tickets.is_empty());
     assert!(app.totp_batch_ticket.is_none());
     assert!(app.totp_query.is_empty());
+}
+
+#[test]
+fn background_sync_waits_for_editor_and_invalidates_revealed_fields() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.editor = Some(Editor::new());
+    app.reveal = true;
+    app.shown_password = Some(Zeroizing::new("synthetic".into()));
+    app.apply(Event {
+        ticket: 0,
+        result: Ok(Reply::BackgroundSnapshot(VaultSnapshot {
+            email: app.account_email.clone(),
+            account_id: app.active_account_id.clone(),
+            items: Vec::new(),
+            folders: Vec::new(),
+            decrypt_failures: 0,
+            offline: false,
+            cache_warning: None,
+        })),
+    });
+    app.apply_deferred_snapshot();
+    assert!(app.editor.is_some() && app.deferred_snapshot.is_some());
+    assert!(!app.items.is_empty());
+    app.editor = None;
+    app.apply_deferred_snapshot();
+    assert!(app.items.is_empty() && app.deferred_snapshot.is_none());
+    assert!(!app.reveal && app.shown_password.is_none());
 }

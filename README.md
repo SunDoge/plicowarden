@@ -40,6 +40,48 @@ cargo run --locked -- --scenario scenarios/vault.json \
   --capture reports/warden/vault.png
 ```
 
+To build [native packages](docs/packaging.md), run `mise trust`, `mise install`
+and `mise run package`. Anvix writes the packages to `dist/`.
+
+## Review your vault
+
+Open **Vault health** from the sidebar or command palette. The SDK worker checks
+active logins and cards locally for weak or reused passwords, possible duplicate
+logins, HTTP websites and cards expiring by the end of next month. Select a
+result to review the original item. Protected or unreadable entries are skipped.
+The report is cleared on sync or lock. It does not query a breach database.
+
+To check one login against Pwned Passwords, select **Check for breaches**
+and confirm with **Check online**. The Bitwarden SDK sends the first five
+hexadecimal characters of the password’s SHA-1 hash to Have I Been Pwned.
+The service also sees your IP address. The SDK compares the returned hash
+suffixes locally using an anonymous client with no vault credentials.
+
+The sidebar includes bank accounts, passports and driver’s licenses when
+present. Account numbers, PINs and document numbers stay masked. Use the
+copy action to send a protected field directly from the worker to the clipboard.
+
+Open **Generator** for local Bitwarden SDK password, passphrase and username
+generation. Choose character sets and minimum counts, paste a website’s HTML
+`passwordrules`, or customize a passphrase of 3–20 EFF words. Locking clears
+the in-memory history.
+
+While unlocked, Plicowarden listens for Bitwarden SignalR vault changes.
+A notification triggers a background sync. The app waits for the item editor
+to close before replacing the visible vault. Use **Sync now** if your server
+does not provide notifications.
+
+In **Settings → Appearance**, choose System, Light or Dark. Website icons are
+enabled by default. Fetching them sends site hostnames to the configured icon
+service. Turn off **Show website icons** to stop those requests and clear the
+in-memory icon cache. Save the preference to keep it after restarting.
+
+The same panel lets you follow the system language or choose English or
+Simplified Chinese. Some diagnostics still appear in English. Native tray
+labels use the language saved at startup. Enable **Global shortcuts** to
+open search with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
+Use Command in place of Ctrl on macOS. Save your settings to keep them.
+
 ## Share with Bitwarden Send
 
 Sign in and open **Utilities → Send**. Choose **New text** or **New file**,
@@ -137,6 +179,9 @@ the master password and a successful online sync.
 Plicowarden has **not undergone a third-party security audit**.
 
 Currently unsupported:
+
+- Creating, editing and exporting bank accounts, passports and driver’s
+  licenses. The pinned SDK exporter cannot preserve their fields.
 
 - WebAuthn/FIDO2 security-key sign-in and passkey creation or use. The vault
   can display metadata for existing passkeys.

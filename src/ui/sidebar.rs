@@ -2,6 +2,9 @@ use super::*;
 use crate::model::{Item, Page, Warden};
 use plico_tree::prelude::*;
 
+const ROW: f32 = 37.;
+const GAP: f32 = 2.;
+
 #[component]
 fn nav(
     ui: &mut Ui,
@@ -12,10 +15,10 @@ fn nav(
     disabled: bool,
     tint: Color,
 ) -> bool {
-    quiet_nav(label, selected)
-        .height(28.)
-        .min_height(28.)
-        .max_height(28.)
+    quiet_nav(ui.msg(label), selected)
+        .height(ROW)
+        .min_height(ROW)
+        .max_height(ROW)
         .padding_x(8.)
         .padding_y(3.)
         .gap(8.)
@@ -29,20 +32,39 @@ fn nav(
             Easing::EaseOut,
         ))
         .show_children(ui, |ui| {
-            glyph(ui, name, 15., if selected { Color::Accent } else { tint });
+            column()
+                .width(24.)
+                .height(24.)
+                .position(plico::Position::Relative)
+                .radius(6.)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .background(if name == "folder" {
+                    Color::Rgba(0)
+                } else {
+                    tint
+                })
+                .show(ui, |ui| {
+                    if name == "folder" {
+                        glyph(ui, name, 18., tint);
+                    } else {
+                        effects::tint_finish(ui, tint, 6., 0.8);
+                        glyph(ui, name, 16., Color::Literal(0xffffff));
+                    }
+                });
             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                text(label)
+                text(ui.msg(label))
+                    .font_size(16.)
                     .ellipsis(true)
                     .color(if selected { Color::Accent } else { INK })
-                    .weight(if selected { 600 } else { 400 })
+                    .weight(if selected { 600 } else { 500 })
                     .show(ui);
             });
             if let Some(count) = count {
-                let label_size = ui.theme().metrics.label_size;
                 text(format!("{count}"))
-                    .font_size(f32::from(label_size))
+                    .font_size(13.5)
                     .color(if selected { Color::Accent } else { MUTED })
-                    .weight(if selected { 600 } else { 400 })
+                    .weight(if selected { 600 } else { 500 })
                     .show(ui);
             }
         })
@@ -52,11 +74,11 @@ fn nav(
 /// A collapsible sidebar section heading: a chevron and the quiet title.
 #[component]
 fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
-    button_base(label)
+    button_base(ui.msg(label))
         .width_full()
-        .height(28.)
-        .min_height(28.)
-        .max_height(28.)
+        .height(ROW)
+        .min_height(ROW)
+        .max_height(ROW)
         .padding_x(10.)
         .padding_y(3.)
         .gap(6.)
@@ -72,9 +94,9 @@ fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
                 10.,
                 MUTED,
             );
-            let label_size = ui.theme().metrics.label_size;
-            text(label)
-                .font_size(f32::from(label_size))
+
+            text(ui.msg(label))
+                .font_size(13.5)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -86,7 +108,7 @@ fn sidebar_rows_height(rows: usize) -> f32 {
     if rows == 0 {
         0.
     } else {
-        rows as f32 * 28. + (rows as f32 - 1.) * 4.
+        rows as f32 * ROW + (rows as f32 - 1.) * GAP
     }
 }
 
@@ -196,13 +218,13 @@ fn flatten_folders(
 #[component]
 fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> bool {
     quiet_nav(row.path.as_str(), selected)
-        .height(28.)
-        .min_height(28.)
-        .max_height(28.)
+        .height(ROW)
+        .min_height(ROW)
+        .max_height(ROW)
         .padding_left(8. + row.depth as f32 * 14.)
         .padding_right(8.)
         .padding_y(3.)
-        .gap(7.)
+        .gap(8.)
         .radius(RADIUS)
         .border(0., EDGE)
         .justify(Justify::Start)
@@ -216,8 +238,8 @@ fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> b
             // the folder glyph for branches instead of inserting a second lane
             // that indents every real folder relative to "No folder".
             column()
-                .width(16.)
-                .height(16.)
+                .width(24.)
+                .height(24.)
                 .shrink(0.)
                 .align(Align::Center)
                 .justify(Justify::Center)
@@ -230,27 +252,22 @@ fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> b
                             if selected { Color::Accent } else { MUTED },
                         );
                     } else {
-                        glyph(
-                            ui,
-                            "folder",
-                            14.,
-                            if selected { Color::Accent } else { MUTED },
-                        );
+                        glyph(ui, "folder", 18., Color::Accent);
                     }
                 });
             column().grow(1.).width(0.).min_width(0.).show(ui, |ui| {
                 text(&row.name)
+                    .font_size(16.)
                     .color(if selected { Color::Accent } else { INK })
-                    .weight(if selected { 600 } else { 400 })
+                    .weight(if selected { 600 } else { 500 })
                     .ellipsis(true)
                     .show(ui);
             });
             if row.count > 0 {
-                let label_size = ui.theme().metrics.label_size;
                 text(format!("{}", row.count))
-                    .font_size(f32::from(label_size))
+                    .font_size(13.5)
                     .color(if selected { Color::Accent } else { MUTED })
-                    .weight(if selected { 600 } else { 400 })
+                    .weight(if selected { 600 } else { 500 })
                     .show(ui);
             }
         })
@@ -307,7 +324,7 @@ impl Warden {
                     .show(ui, |ui| {
                         if !self.custom_titlebar {
                             glyph(ui, "shield", 22., Color::Accent);
-                            text("My workspace").weight(650).show(ui);
+                            text(ui.msg("My workspace")).weight(650).show(ui);
                         }
                     });
             }
@@ -321,9 +338,33 @@ impl Warden {
                 .grow(1.)
                 .shrink(1.)
                 .padding(10.)
-                .gap(4.)
+                .gap(GAP)
                 .show(ui, |ui| {
-                    let items_height = sidebar_rows_height(7);
+                    let extra = [
+                        (
+                            "card",
+                            "Bank accounts",
+                            "bank-account",
+                            Color::Literal(0x24866c),
+                        ),
+                        ("note", "Passports", "passport", Color::Literal(0x4a71bc)),
+                        (
+                            "person",
+                            "Driver’s licenses",
+                            "drivers-license",
+                            Color::Literal(0x7d62bc),
+                        ),
+                    ]
+                    .into_iter()
+                    .filter(|(_, label, kind, _)| {
+                        self.filter == *label
+                            || self
+                                .items
+                                .iter()
+                                .any(|i| !i.deleted && !i.archived && i.kind == *kind)
+                    })
+                    .collect::<Vec<_>>();
+                    let items_height = sidebar_rows_height(7 + extra.len());
                     if sidebar_section(ui, "Items", self.sidebar_items_open) {
                         self.sidebar_items_open = !self.sidebar_items_open;
                         ui.request_rebuild();
@@ -338,17 +379,20 @@ impl Warden {
                         .shrink(0.)
                         .clip(true)
                         .disabled(!self.sidebar_items_open)
-                        .gap(4.)
+                        .gap(GAP)
                         .show(ui, |ui| {
                             for (icon, label, kind, tint) in [
-                                ("grid", "All Items", "", Color::Accent),
-                                ("star", "Favorites", "*", Color::Literal(0xd97706)),
-                                ("key", "Logins", "login", Color::Literal(0x0284c7)),
-                                ("card", "Cards", "card", Color::Literal(0x059669)),
-                                ("person", "Identities", "identity", Color::Literal(0x6366f1)),
-                                ("note", "Secure Notes", "note", Color::Literal(0xea580c)),
-                                ("terminal", "SSH Keys", "ssh-key", Color::Literal(0x0d9488)),
-                            ] {
+                                ("grid", "All Items", "", Color::Literal(0x3676e8)),
+                                ("star", "Favorites", "*", Color::Literal(0xe99505)),
+                                ("key", "Logins", "login", Color::Literal(0x217de5)),
+                                ("card", "Cards", "card", Color::Literal(0x24a45a)),
+                                ("person", "Identities", "identity", Color::Literal(0x9254d9)),
+                                ("note", "Secure Notes", "note", Color::Literal(0xe47714)),
+                                ("terminal", "SSH Keys", "ssh-key", Color::Literal(0x687b90)),
+                            ]
+                            .into_iter()
+                            .chain(extra)
+                            {
                                 let count = self
                                     .items
                                     .iter()
@@ -380,8 +424,8 @@ impl Warden {
                         });
                     if self.authenticated {
                         for (icon, label, archived, tint) in [
-                            ("note", "Archive", true, MUTED),
-                            ("folder", "Trash", false, Color::Danger),
+                            ("archive", "Archive", true, Color::Literal(0x70717a)),
+                            ("trash", "Trash", false, Color::Literal(0xd53b46)),
                         ] {
                             let count = self
                                 .items
@@ -434,7 +478,7 @@ impl Warden {
                         .shrink(0.)
                         .clip(true)
                         .disabled(!self.sidebar_folders_open)
-                        .gap(4.)
+                        .gap(GAP)
                         .show(ui, |ui| {
                             let unfiled = self
                                 .items
@@ -450,7 +494,7 @@ impl Warden {
                                 Some(unfiled),
                                 self.router.show(Page::Vault) && self.filter == "No folder",
                                 self.busy || self.editor.is_some(),
-                                Color::Literal(0x475569),
+                                Color::Accent,
                             ) {
                                 self.set_filter("No folder");
                             }
@@ -482,11 +526,11 @@ impl Warden {
                             if let Some(path) = choose {
                                 self.set_filter(&format!("path:{path}"));
                             }
-                            if button_base("Manage folders")
+                            if button_base(ui.msg("Manage folders"))
                                 .width_full()
-                                .height(28.)
-                                .min_height(28.)
-                                .max_height(28.)
+                                .height(ROW)
+                                .min_height(ROW)
+                                .max_height(ROW)
                                 .padding_x(10.)
                                 .padding_y(3.)
                                 .gap(8.)
@@ -499,7 +543,10 @@ impl Warden {
                                 .show_children(ui, |ui| {
                                     glyph(ui, "folder", 14., MUTED);
                                     column().grow(1.).show(ui, |ui| {
-                                        text("Manage folders").color(MUTED).show(ui);
+                                        text(ui.msg("Manage folders"))
+                                            .font_size(16.)
+                                            .color(MUTED)
+                                            .show(ui);
                                     });
                                 })
                                 .response
@@ -508,7 +555,7 @@ impl Warden {
                                 self.folders_modal_open = true;
                             }
                         });
-                    let utilities_height = sidebar_rows_height(5);
+                    let utilities_height = sidebar_rows_height(6);
                     if sidebar_section(ui, "Utilities", self.sidebar_utilities_open) {
                         self.sidebar_utilities_open = !self.sidebar_utilities_open;
                         ui.request_rebuild();
@@ -523,7 +570,7 @@ impl Warden {
                         .shrink(0.)
                         .clip(true)
                         .disabled(!self.sidebar_utilities_open)
-                        .gap(4.)
+                        .gap(GAP)
                         .show(ui, |ui| {
                             if nav(
                                 ui,
@@ -543,9 +590,20 @@ impl Warden {
                                 None,
                                 self.router.show(Page::Send),
                                 self.busy || self.editor.is_some() || self.transfer_dialog,
-                                Color::Literal(0x0284c7),
+                                Color::Literal(0x217de5),
                             ) {
                                 self.open_sends();
+                            }
+                            if nav(
+                                ui,
+                                "shield",
+                                "Vault health",
+                                None,
+                                self.router.show(Page::Health),
+                                self.busy || self.editor.is_some(),
+                                Color::Literal(0xdb4759),
+                            ) {
+                                self.open_health();
                             }
                             let totp_count = self
                                 .items
@@ -559,7 +617,7 @@ impl Warden {
                                 Some(totp_count),
                                 self.router.show(Page::Totp),
                                 self.busy || self.editor.is_some(),
-                                Color::Literal(0x0284c7),
+                                Color::Literal(0x217de5),
                             ) {
                                 self.open_totp();
                             }
@@ -570,7 +628,7 @@ impl Warden {
                                 None,
                                 self.router.show(Page::Vault) && self.filter == "Passkeys",
                                 !self.authenticated || self.busy || self.editor.is_some(),
-                                Color::Literal(0x6366f1),
+                                Color::Literal(0x9254d9),
                             ) {
                                 self.set_filter("Passkeys");
                             }
@@ -581,7 +639,7 @@ impl Warden {
                                 None,
                                 self.router.show(Page::Generator),
                                 self.busy || self.editor.is_some(),
-                                Color::Literal(0x7c3aed),
+                                Color::Literal(0x078fa6),
                             ) {
                                 self.open_generator();
                             }
@@ -599,7 +657,7 @@ impl Warden {
                         "hello@example.com"
                     };
                     let initial = account_initial(email).to_string();
-                    if button_base("Switch account")
+                    if button_base(ui.msg("Switch account"))
                         .width_full()
                         .padding(8.)
                         .gap(10.)
@@ -611,7 +669,7 @@ impl Warden {
                         .disabled(self.busy)
                         .show_children(ui, |ui| {
                             avatar(&initial)
-                                .size(32.)
+                                .size(36.)
                                 .colors(Color::Selection, Color::Accent)
                                 .show(ui);
                             column()
@@ -621,7 +679,7 @@ impl Warden {
                                 .gap(2.)
                                 .show(ui, |ui| {
                                     text(email)
-                                        .font_size(12.)
+                                        .font_size(14.)
                                         .weight(600)
                                         .ellipsis(true)
                                         .show(ui);
@@ -634,7 +692,7 @@ impl Warden {
                                     } else {
                                         "Demo vault".to_owned()
                                     };
-                                    text(&status).font_size(11.).color(MUTED).show(ui);
+                                    text(ui.msg(&status)).font_size(12.5).color(MUTED).show(ui);
                                 });
                             glyph(ui, "chevron", 12., MUTED);
                         })

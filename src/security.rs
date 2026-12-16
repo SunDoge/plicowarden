@@ -93,7 +93,7 @@ impl Warden {
     #[component]
     pub fn show_security_settings(&mut self, ui: &mut Ui) {
         surface().padding(18.).gap(12.).show(ui, |ui| {
-            text("Applies to this device.")
+            text(ui.msg("Applies to this device."))
                 .font_size(13.)
                 .color(MUTED)
                 .show(ui);
@@ -117,15 +117,18 @@ impl Warden {
                 .gap(8.)
                 .disabled(self.security_saving)
                 .show(ui, |ui| {
-                    text("Auto-lock after").font_size(14.).weight(600).show(ui);
+                    text(ui.msg("Auto-lock after"))
+                        .font_size(14.)
+                        .weight(600)
+                        .show(ui);
                     picker(ui, "Auto-lock after", &mut lock, &locks);
-                    text("Clear clipboard after")
+                    text(ui.msg("Clear clipboard after"))
                         .font_size(14.)
                         .weight(600)
                         .show(ui);
                     picker(ui, "Clear clipboard after", &mut clipboard, &clipboards);
                     switch(
-                        "Minimize after copying",
+                        ui.msg("Minimize after copying"),
                         &mut self.security.minimize_on_copy,
                     )
                     .show(ui);
@@ -133,13 +136,13 @@ impl Warden {
             self.security.auto_lock_minutes = lock.parse().unwrap_or(5);
             self.security.clipboard_seconds = clipboard.parse().unwrap_or(30);
             column().width_full().show(ui, |ui| {
-                text("Clipboard expiry leaves newer clipboard content untouched.")
+                text(ui.msg("Clipboard expiry leaves newer clipboard content untouched."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
             });
             row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-                if button("Save changes")
+                if button(ui.msg("Save changes"))
                     .icon(crate::icons::get("save"))
                     .primary()
                     .radius(RADIUS)
@@ -152,7 +155,7 @@ impl Warden {
                     self.security_saving = true;
                     self.commands.push(HostCommand::SaveSecurity(self.security));
                 }
-                if button("Reset")
+                if button(ui.msg("Reset"))
                     .icon(crate::icons::get("restore"))
                     .ghost()
                     .radius(RADIUS)
@@ -169,16 +172,19 @@ impl Warden {
         {
             let enabled = self.pins.enabled(id);
             surface().padding(18.).gap(10.).show(ui, |ui| {
-                text("PIN unlock").font_size(14.).weight(600).show(ui);
-                text("Expires on quit or after 5 consecutive incorrect attempts.")
+                text(ui.msg("PIN unlock"))
+                    .font_size(14.)
+                    .weight(600)
+                    .show(ui);
+                text(ui.msg("Expires on quit or after 5 consecutive incorrect attempts."))
                     .font_size(13.)
                     .color(MUTED)
                     .show(ui);
                 row().gap(8.).show(ui, |ui| {
                     if button(if enabled {
-                        "Change PIN…"
+                        ui.msg("Change PIN…")
                     } else {
-                        "Set PIN…"
+                        ui.msg("Set PIN…")
                     })
                     .disabled(self.busy)
                     .show(ui)
@@ -188,7 +194,7 @@ impl Warden {
                         self.pin_setup = Some(PinSetup::start());
                     }
                     if enabled
-                        && button("Disable PIN")
+                        && button(ui.msg("Disable PIN"))
                             .ghost()
                             .disabled(self.busy)
                             .show(ui)
@@ -211,7 +217,7 @@ impl Warden {
                 text(biometric::NAME).font_size(14.).weight(600).show(ui);
                 if enabled {
                     column().width_full().show(ui, |ui| {
-                        text("Enabled for this account on this device.")
+                        text(ui.msg("Enabled for this account on this device."))
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
@@ -228,7 +234,7 @@ impl Warden {
                 } else {
                     #[cfg(target_os = "macos")]
                     column().width_full().show(ui, |ui| {
-                        text("Touch ID requires signing Plicowarden.app yourself.")
+                        text(ui.msg("Touch ID requires signing Plicowarden.app yourself."))
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
@@ -266,21 +272,22 @@ impl Warden {
         let mut cancel = false;
         let mut submit = false;
         let busy = self.busy;
-        let response = modal("Set PIN", true)
+        let response = modal(ui.msg("Set PIN"), true)
             .width(420.)
             .dismiss_on_escape(!busy)
             .dismiss_on_backdrop(false)
             .show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
-                    text("Set PIN").font_size(18.).weight(650).show(ui);
+                    text(ui.msg("Set PIN")).font_size(18.).weight(650).show(ui);
                     let (ready, enter, label) = match form {
                         PinSetup::Verify(password) => {
-                            text("Verify your master password to continue.")
+                            text(ui.msg("Verify your master password to continue."))
                                 .color(MUTED)
                                 .show(ui);
+                            let placeholder = ui.msg("Master password");
                             let enter = buffer_input(ui, "Master password", password, |input| {
                                 input
-                                    .placeholder("Master password")
+                                    .placeholder(placeholder)
                                     .autofocus(true)
                                     .width_full()
                                     .disabled(busy)
@@ -293,18 +300,22 @@ impl Warden {
                             )
                         }
                         PinSetup::Choose { pin, confirm, .. } => {
-                            text("Choose 6–32 digits. Your PIN expires when you quit the app.")
-                                .color(MUTED)
-                                .show(ui);
+                            text(ui.msg(
+                                "Choose 6–32 digits. Your PIN expires when you quit the app.",
+                            ))
+                            .color(MUTED)
+                            .show(ui);
+                            let placeholder = ui.msg("New PIN");
                             buffer_input(ui, "New PIN", pin, |input| {
                                 input
-                                    .placeholder("New PIN")
+                                    .placeholder(placeholder)
                                     .autofocus(true)
                                     .width_full()
                                     .disabled(busy)
                             });
+                            let placeholder = ui.msg("Confirm PIN");
                             let enter = buffer_input(ui, "Confirm PIN", confirm, |input| {
-                                input.placeholder("Confirm PIN").width_full().disabled(busy)
+                                input.placeholder(placeholder).width_full().disabled(busy)
                             })
                             .submitted();
                             let (valid, matches, incomplete) = pin.with_value(|pin| {
@@ -317,11 +328,13 @@ impl Warden {
                                 })
                             });
                             if !confirm.is_empty() && !valid {
-                                text("Use 6–32 digits for your PIN.")
+                                text(ui.msg("Use 6–32 digits for your PIN."))
                                     .color(Color::Danger)
                                     .show(ui);
                             } else if valid && !incomplete && !matches {
-                                text("PINs do not match.").color(Color::Danger).show(ui);
+                                text(ui.msg("PINs do not match."))
+                                    .color(Color::Danger)
+                                    .show(ui);
                             }
                             (
                                 valid && matches,
@@ -338,8 +351,12 @@ impl Warden {
                         .gap(8.)
                         .justify(Justify::End)
                         .show(ui, |ui| {
-                            cancel = button("Cancel").ghost().disabled(busy).show(ui).clicked();
-                            let clicked = button(label)
+                            cancel = button(ui.msg("Cancel"))
+                                .ghost()
+                                .disabled(busy)
+                                .show(ui)
+                                .clicked();
+                            let clicked = button(ui.msg(label))
                                 .primary()
                                 .disabled(busy || !ready)
                                 .show(ui)
@@ -385,9 +402,10 @@ impl Warden {
                 column().width_full().gap(12.).show(ui, |ui| {
                     text(&title).font_size(18.).weight(650).show(ui);
                     #[cfg(target_os = "macos")]
-                    column().width_full().show(ui, |ui| { text("Before enabling Touch ID, sign Plicowarden.app yourself with an Apple signing identity and a matching macOS provisioning profile that authorizes Keychain access.").color(MUTED).show(ui); });
-                    text("Confirm the master password for this account.").color(MUTED).show(ui);
-                    let submitted = buffer_input(ui, "Master password", &self.biometric_password, |input| input.placeholder("Master password").autofocus(true).width_full().disabled(self.busy)).submitted();
+                    column().width_full().show(ui, |ui| { text(ui.msg("Before enabling Touch ID, sign Plicowarden.app yourself with an Apple signing identity and a matching macOS provisioning profile that authorizes Keychain access.")).color(MUTED).show(ui); });
+                    text(ui.msg("Confirm the master password for this account.")).color(MUTED).show(ui);
+                    let placeholder=ui.msg("Master password");
+                    let submitted = buffer_input(ui, "Master password", &self.biometric_password, |input| input.placeholder(placeholder).autofocus(true).width_full().disabled(self.busy)).submitted();
                     if self.awaiting_biometric {
                         text(BIOMETRIC_PROMPT_HINT).font_size(13.).color(MUTED).show(ui);
                     }
@@ -395,11 +413,11 @@ impl Warden {
                         text(&self.error).color(Color::Danger).show(ui);
                     }
                     row().width_full().gap(8.).wrap(true).justify(Justify::End).show(ui, |ui| {
-                        if button("Cancel").ghost().disabled(self.busy).show(ui).clicked() {
+                        if button(ui.msg("Cancel")).ghost().disabled(self.busy).show(ui).clicked() {
                             state = false;
                         }
                         let ready = open && !self.busy && !self.biometric_password.is_empty();
-                        let confirmed = button(if self.busy { "Enabling…" } else { &title }).primary().disabled(!ready).show(ui).clicked();
+                        let confirmed = button(if self.busy { ui.msg("Enabling…") } else { &title }).primary().disabled(!ready).show(ui).clicked();
                         if ready && (confirmed || submitted) {
                             self.request(plicowarden_sdk::Request::ConfigureBiometric {
                                 password: Some(self.biometric_password.take()),

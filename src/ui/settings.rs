@@ -63,7 +63,11 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
                         .align(Align::Center)
                         .show(ui, |ui| {
                             glyph(ui, icon_name, 9., color);
-                            text(label).font_size(10.).weight(600).color(color).show(ui);
+                            text(ui.msg(label))
+                                .font_size(10.)
+                                .weight(600)
+                                .color(color)
+                                .show(ui);
                         });
                     text(relative_time(now, record.at))
                         .font_size(10.)
@@ -75,7 +79,7 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
 
 #[component]
 fn settings_nav(ui: &mut Ui, icon_name: &str, label: &str, selected: bool) -> bool {
-    quiet_nav(label, selected)
+    quiet_nav(ui.msg(label), selected)
         .height(30.)
         .padding_x(10.)
         .padding_y(4.)
@@ -95,7 +99,7 @@ fn settings_nav(ui: &mut Ui, icon_name: &str, label: &str, selected: bool) -> bo
                 if selected { Color::Accent } else { MUTED },
             );
             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                text(label)
+                text(ui.msg(label))
                     .weight(if selected { 600 } else { 400 })
                     .color(if selected { Color::Accent } else { INK })
                     .ellipsis(true)
@@ -121,7 +125,7 @@ impl Warden {
         // Settings is a full sheet of controls; an enter animation over that
         // much content reads as a stutter. It opens and closes in one step,
         // like a system settings window.
-        let response = modal("Settings", self.settings_open)
+        let response = modal(ui.msg("Settings"), self.settings_open)
             .width(width)
             .motion(plico::Motion::None)
             .show(ui, |ui| {
@@ -134,13 +138,13 @@ impl Warden {
                         .align(Align::Center)
                         .gap(12.)
                         .show(ui, |ui| {
-                            text("Settings")
+                            text(ui.msg("Settings"))
                                 .font_size(15.)
                                 .weight(650)
                                 .color(INK)
                                 .show(ui);
                             spacer().show(ui);
-                            if button("Close settings")
+                            if button(ui.msg("Close settings"))
                                 .icon(icons::get("close"))
                                 .ghost()
                                 .show(ui)
@@ -208,15 +212,17 @@ impl Warden {
                                         "about" => "About",
                                         _ => "Appearance",
                                     };
-                                    text(title).font_size(18.).weight(700).show(ui);
+                                    text(ui.msg(title)).font_size(18.).weight(700).show(ui);
                                     match self.settings_tab.as_str() {
                                         "account" => self.show_account_settings(ui),
                                         "security" => self.show_security_settings(ui),
                                         "ssh" => {
-                                            text("Sign with vault SSH keys from OpenSSH and Git.")
-                                                .font_size(13.)
-                                                .color(MUTED)
-                                                .show(ui);
+                                            text(ui.msg(
+                                                "Sign with vault SSH keys from OpenSSH and Git.",
+                                            ))
+                                            .font_size(13.)
+                                            .color(MUTED)
+                                            .show(ui);
                                             self.show_ssh_settings(ui);
                                         }
                                         "stats" => self.show_stats_settings(ui),
@@ -271,9 +277,9 @@ impl Warden {
                                 .ellipsis(true)
                                 .show(ui);
                             text(if self.authenticated {
-                                "Encrypted vault"
+                                ui.msg("Encrypted vault")
                             } else {
-                                "Demo vault"
+                                ui.msg("Demo vault")
                             })
                             .font_size(12.)
                             .color(MUTED)
@@ -285,7 +291,7 @@ impl Warden {
                 });
             divider().show(ui);
             row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-                if button("Sync now")
+                if button(ui.msg("Sync now"))
                     .icon(icons::get("sync"))
                     .ghost()
                     .disabled(!self.authenticated || self.busy)
@@ -294,7 +300,7 @@ impl Warden {
                 {
                     self.request(Request::Sync);
                 }
-                if button("Manage accounts")
+                if button(ui.msg("Manage accounts"))
                     .icon(icons::get("person"))
                     .ghost()
                     .disabled(self.busy)
@@ -306,7 +312,10 @@ impl Warden {
             });
         });
         inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text("Connection").font_size(13.).weight(650).show(ui);
+            text(ui.msg("Connection"))
+                .font_size(13.)
+                .weight(650)
+                .show(ui);
             let server = if self.region == "self-hosted" {
                 self.server.clone()
             } else if self.region == "eu" {
@@ -345,7 +354,7 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(label).font_size(13.).color(MUTED).show(ui);
+                            text(ui.msg(label)).font_size(13.).color(MUTED).show(ui);
                             spacer().show(ui);
                             text(value).font_size(13.).ellipsis(true).show(ui);
                             if label == "Server" && tool(ui, "copy", "Copy server URL", self.busy) {
@@ -354,13 +363,13 @@ impl Warden {
                         });
                 });
             }
-            text("Change the server from the lock screen.")
+            text(ui.msg("Change the server from the lock screen."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
         });
         inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text("Session").font_size(13.).weight(650).show(ui);
+            text(ui.msg("Session")).font_size(13.).weight(650).show(ui);
             text(format!(
                 "Auto-lock after {} minutes while the app is idle.",
                 self.active_security.auto_lock_minutes
@@ -369,7 +378,7 @@ impl Warden {
             .color(MUTED)
             .show(ui);
             row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-                if button("Lock vault")
+                if button(ui.msg("Lock vault"))
                     .icon(icons::get("lock"))
                     .ghost()
                     .disabled(!self.authenticated || self.busy)
@@ -384,6 +393,82 @@ impl Warden {
 
     #[component]
     fn show_appearance_settings(&mut self, ui: &mut Ui) {
+        use crate::appearance::ThemeMode;
+        inset_card().padding(16.).gap(12.).show(ui, |ui| {
+            row().width_full().wrap(true).align(Align::Center).gap(6.).show(ui, |ui| {
+                text(ui.msg("Theme")).weight(600).show(ui);
+                spacer().show(ui);
+                for (mode, label) in [(ThemeMode::System, "System"), (ThemeMode::Light, "Light"), (ThemeMode::Dark, "Dark")] {
+                    ui.keyed(label, |ui| {
+                        let active = self.appearance.theme == mode;
+                        let option = button(ui.msg(label)).height(28.).radius(RADIUS);
+                        let option = if active { option.background(Color::Selection).text_color(Color::Accent).border(1., Color::Accent) } else { option.ghost() };
+                        if option.show(ui).clicked() && !active {
+                            self.appearance.theme = mode;
+                            ui.request_rebuild();
+                        }
+                    });
+                }
+            });
+            hairline_divider(ui);
+            checkbox(ui.msg("Show website icons"), &mut self.appearance.site_icons).show(ui);
+            text(ui.msg("Fetches site icons from your server’s icon service. Turn off to show initials instead."))
+                .font_size(12.).color(MUTED).show(ui);
+        });
+        inset_card().padding(16.).gap(10.).show(ui, |ui| {
+            row()
+                .width_full()
+                .wrap(true)
+                .align(Align::Center)
+                .gap(6.)
+                .show(ui, |ui| {
+                    use crate::i18n::Language;
+                    text(ui.msg("Language")).weight(600).show(ui);
+                    spacer().show(ui);
+                    for (label, mode) in [
+                        ("System language", Language::System),
+                        ("English", Language::English),
+                        ("简体中文", Language::Chinese),
+                    ] {
+                        ui.keyed(label, |ui| {
+                            if choice(ui.msg(label), &mut self.appearance.language, mode).show(ui) {
+                                ui.request_rebuild();
+                            }
+                        });
+                    }
+                });
+            hairline_divider(ui);
+            checkbox(
+                ui.msg("Global shortcuts"),
+                &mut self.appearance.global_shortcuts,
+            )
+            .show(ui);
+            if let Some([search, lock]) = &self.shortcut_triggers {
+                text(if ui.chinese() {
+                    format!("{search}  搜索 · {lock}  锁定")
+                } else {
+                    format!("{search}  Search · {lock}  Lock")
+                })
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+            } else {
+                text(if cfg!(target_os = "macos") {
+                    ui.msg("⌘⇧K  Search · ⌘⇧L  Lock")
+                } else {
+                    ui.msg("Ctrl+Shift+K  Search · Ctrl+Shift+L  Lock")
+                })
+                .font_size(12.)
+                .color(MUTED)
+                .show(ui);
+            }
+            if self.appearance.global_shortcuts && !self.shortcut_status.is_empty() {
+                text(ui.msg(&self.shortcut_status))
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
+            }
+        });
         let current_percent = (self.zoom.factor() * 100.).round().clamp(50., 300.) as i32;
         let mut next_percent = current_percent;
         inset_card().padding(16.).gap(12.).show(ui, |ui| {
@@ -393,7 +478,7 @@ impl Warden {
                     .align(Align::Center)
                     .gap(8.)
                     .show(ui, |ui| {
-                        text("Interface zoom")
+                        text(ui.msg("Interface zoom"))
                             .font_size(13.)
                             .weight(650)
                             .color(INK)
@@ -453,7 +538,7 @@ impl Warden {
                         });
                     }
                 });
-                text("Scales text, panels and controls immediately. Save to keep your choice.")
+                text(ui.msg("Scales text, panels and controls immediately. Save to keep your choice."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
@@ -467,8 +552,8 @@ impl Warden {
             if cfg!(target_os = "linux") {
                 hairline_divider(ui);
                 let before = self.appearance.custom_titlebar;
-                checkbox("Use custom title bar", &mut self.appearance.custom_titlebar).show(ui);
-                text("Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.")
+                checkbox(ui.msg("Use custom title bar"), &mut self.appearance.custom_titlebar).show(ui);
+                text(ui.msg("Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
@@ -486,7 +571,7 @@ impl Warden {
                 .wrap(true)
                 .padding_top(4.)
                 .show(ui, |ui| {
-                    if button("Save appearance")
+                    if button(ui.msg("Save appearance"))
                         .icon(icons::get("save"))
                         .primary()
                         .disabled(self.settings_saving)
@@ -497,7 +582,7 @@ impl Warden {
                         self.commands
                             .push(HostCommand::SaveAppearance(self.appearance.clone()));
                     }
-                    if button("Reset appearance")
+                    if button(ui.msg("Reset appearance"))
                         .icon(icons::get("restore"))
                         .ghost()
                         .show(ui)
@@ -519,7 +604,7 @@ impl Warden {
                     }
                 });
         });
-        text("Panels, rows and controls keep one compact scale across the vault, forms and settings.")
+        text(ui.msg("Panels, rows and controls keep one compact scale across the vault, forms and settings."))
             .font_size(13.)
             .color(MUTED)
             .show(ui);
@@ -566,14 +651,14 @@ impl Warden {
                         .min_width(0.)
                         .gap(2.)
                         .show(ui, |ui| {
-                            text(if enabled { "Agent enabled" } else { "Agent off" })
+                            text(if enabled { ui.msg("Agent enabled") } else { ui.msg("Agent off") })
                                 .font_size(13.)
                                 .weight(600)
                                 .show(ui);
                             text(if enabled {
                                 "Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds."
                             } else {
-                                "Enable the agent to let local tools ask this vault to sign."
+                                ui.msg("Enable the agent to let local tools ask this vault to sign.")
                             })
                             .font_size(12.)
                             .color(MUTED)
@@ -588,7 +673,7 @@ impl Warden {
                     .radius(RADIUS)
                     .background(Color::Control)
                     .show(ui, |ui| {
-                        text("Socket · set SSH_AUTH_SOCK to this path")
+                        text(ui.msg("Socket · set SSH_AUTH_SOCK to this path"))
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
@@ -607,9 +692,9 @@ impl Warden {
                     });
             }
             if button(if enabled {
-                "Disable SSH agent"
+                ui.msg("Disable SSH agent")
             } else {
-                "Enable SSH agent"
+                ui.msg("Enable SSH agent")
             })
             .icon(icons::get(if enabled { "power" } else { "terminal" }))
             .disabled(self.busy || (!self.authenticated && !enabled) || !cfg!(unix))
@@ -618,32 +703,32 @@ impl Warden {
             {
                 self.request(Request::SshAgent(!enabled));
             }
-            text("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting.")
+            text(ui.msg("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
             if !cfg!(unix) {
-                text("SSH agent currently requires a Unix socket; Windows support is pending.")
+                text(ui.msg("SSH agent currently requires a Unix socket; Windows support is pending."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
             } else if !self.authenticated {
-                text("Connect your account to enable SSH agent.")
+                text(ui.msg("Connect your account to enable SSH agent."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
             }
         });
         surface().padding(20.).gap(6.).show(ui, |ui| {
-            text("Nothing has lasting access")
+            text(ui.msg("Nothing has lasting access"))
                 .font_size(14.)
                 .weight(650)
                 .show(ui);
-            text("Every signature is approved once. No app receives standing access, so there are no grants to end here.")
+            text(ui.msg("Every signature is approved once. No app receives standing access, so there are no grants to end here."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
-            text("Finished requests appear under History with the key, the requesting process and the outcome.")
+            text(ui.msg("Finished requests appear under History with the key, the requesting process and the outcome."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
@@ -665,14 +750,14 @@ impl Warden {
                     ("Not allowed", crate::model::SshHistoryFilter::NotAllowed),
                 ] {
                     ui.keyed(label, |ui| {
-                        if choice(label, &mut self.ssh_history_filter, filter).show(ui) {
+                        if choice(ui.msg(label), &mut self.ssh_history_filter, filter).show(ui) {
                             ui.request_rebuild();
                         }
                     });
                 }
                 spacer().show(ui);
                 if !self.ssh_history.is_empty()
-                    && button("Clear history")
+                    && button(ui.msg("Clear history"))
                         .icon(icons::get("trash"))
                         .ghost()
                         .show(ui)
@@ -690,9 +775,9 @@ impl Warden {
         if records.is_empty() {
             surface().padding(28.).gap(8.).show(ui, |ui| {
                 text(if self.ssh_history.is_empty() {
-                    "No SSH requests yet"
+                    ui.msg("No SSH requests yet")
                 } else {
-                    "No matching requests"
+                    ui.msg("No matching requests")
                 })
                 .font_size(15.)
                 .weight(650)
@@ -700,7 +785,7 @@ impl Warden {
                 text(if self.ssh_history.is_empty() {
                     "Each time an app asks to sign with an SSH key, the request and its outcome appear here."
                 } else {
-                    "Try another result filter."
+                    ui.msg("Try another result filter.")
                 })
                 .font_size(13.)
                 .color(MUTED)
@@ -718,7 +803,7 @@ impl Warden {
                 });
             }
         });
-        text("Last 200 signing requests. Key listings and signatures are not recorded.")
+        text(ui.msg("Last 200 signing requests. Key listings and signatures are not recorded."))
             .font_size(12.)
             .color(MUTED)
             .show(ui);
@@ -733,6 +818,7 @@ impl Warden {
         let mut identities = 0usize;
         let mut notes = 0usize;
         let mut ssh_keys = 0usize;
+        let mut records = [0usize; 3];
         let mut totp = 0usize;
         let mut passkeys = 0usize;
         let mut unfiled = 0usize;
@@ -767,6 +853,10 @@ impl Warden {
                 "identity" => identities += 1,
                 "note" => notes += 1,
                 "ssh-key" => ssh_keys += 1,
+                "bank-account" => records[0] += 1,
+                "passport" => records[1] += 1,
+                "drivers-license" => records[2] += 1,
+
                 _ => {}
             }
         }
@@ -780,9 +870,9 @@ impl Warden {
         let ssh_blocked = self.ssh_history.len().saturating_sub(ssh_allowed);
 
         text(if self.authenticated {
-            "Computed locally from your unlocked vault metadata."
+            ui.msg("Computed locally from your unlocked vault metadata.")
         } else {
-            "Showing statistics for the demonstration vault."
+            ui.msg("Showing statistics for the demonstration vault.")
         })
         .font_size(13.)
         .color(MUTED)
@@ -842,7 +932,7 @@ impl Warden {
                                     .gap(6.)
                                     .show(ui, |ui| {
                                         glyph(ui, icon_name, 14., tint);
-                                        text(label)
+                                        text(ui.msg(label))
                                             .font_size(11.)
                                             .weight(600)
                                             .color(MUTED)
@@ -865,7 +955,7 @@ impl Warden {
             });
 
         inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text("Item breakdown")
+            text(ui.msg("Item breakdown"))
                 .font_size(13.)
                 .weight(650)
                 .color(INK)
@@ -877,7 +967,27 @@ impl Warden {
                 ("person", "Identities", identities, Color::Literal(0x6366f1)),
                 ("note", "Secure Notes", notes, Color::Literal(0xea580c)),
                 ("terminal", "SSH Keys", ssh_keys, Color::Literal(0x0d9488)),
-            ] {
+            ]
+            .into_iter()
+            .chain(
+                [
+                    (
+                        "card",
+                        "Bank accounts",
+                        records[0],
+                        Color::Literal(0x24866c),
+                    ),
+                    ("note", "Passports", records[1], Color::Literal(0x4a71bc)),
+                    (
+                        "person",
+                        "Driver’s licenses",
+                        records[2],
+                        Color::Literal(0x7d62bc),
+                    ),
+                ]
+                .into_iter()
+                .filter(|r| r.2 > 0),
+            ) {
                 let pct = if active > 0 {
                     (count as f32 / denom * 100.).round() as usize
                 } else {
@@ -896,7 +1006,11 @@ impl Warden {
                             .gap(8.)
                             .show(ui, |ui| {
                                 glyph(ui, icon_name, 14., tint);
-                                text(label).font_size(12.).weight(550).color(INK).show(ui);
+                                text(ui.msg(label))
+                                    .font_size(12.)
+                                    .weight(550)
+                                    .color(INK)
+                                    .show(ui);
                                 spacer().show(ui);
                                 text(format!("{count} ({pct}%)"))
                                     .font_size(12.)
@@ -927,7 +1041,7 @@ impl Warden {
         });
 
         inset_card().padding(16.).gap(8.).show(ui, |ui| {
-            text("Security & organization")
+            text(ui.msg("Security & organization"))
                 .font_size(13.)
                 .weight(650)
                 .color(INK)
@@ -951,7 +1065,7 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(label).font_size(12.).color(MUTED).show(ui);
+                            text(ui.msg(label)).font_size(12.).color(MUTED).show(ui);
                             spacer().show(ui);
                             text(&value)
                                 .font_size(12.)
@@ -1007,7 +1121,7 @@ impl Warden {
                                     .padding_y(2.)
                                     .radius(4.)
                                     .background(Color::Selection)
-                                    .border(1., Color::Literal(0xc7dbfb))
+                                    .border(1., ui.theme().subtle_border(Color::Accent))
                                     .show(ui, |ui| {
                                         text(format!("v{version}"))
                                             .font_size(11.)
@@ -1026,7 +1140,7 @@ impl Warden {
         });
 
         inset_card().padding(16.).gap(8.).show(ui, |ui| {
-            text("Build & runtime")
+            text(ui.msg("Build & runtime"))
                 .font_size(13.)
                 .weight(650)
                 .color(INK)
@@ -1045,7 +1159,7 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(label).font_size(12.).color(MUTED).show(ui);
+                            text(ui.msg(label)).font_size(12.).color(MUTED).show(ui);
                             spacer().show(ui);
                             text(value)
                                 .font_size(12.)
@@ -1068,12 +1182,12 @@ impl Warden {
             });
         }
         inset_card().padding(16.).gap(6.).show(ui, |ui| {
-            text("Privacy & architecture")
+            text(ui.msg("Privacy & architecture"))
                 .font_size(13.)
                 .weight(650)
                 .color(INK)
                 .show(ui);
-            text("Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts.")
+            text(ui.msg("Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
@@ -1082,11 +1196,15 @@ impl Warden {
 
     #[component]
     pub(super) fn show_flight_recorder_modal(&mut self, ui: &mut Ui) {
-        if modal("Flight Recorder", self.flight_recorder_open)
+        if modal(ui.msg("Flight Recorder"), self.flight_recorder_open)
             .width((ui.viewport_width() - 48.).clamp(240., 440.))
             .show(ui, |ui| {
                 self.show_flight_recorder(ui);
-                if button("Close Flight Recorder").ghost().show(ui).clicked() {
+                if button(ui.msg("Close Flight Recorder"))
+                    .ghost()
+                    .show(ui)
+                    .clicked()
+                {
                     self.flight_recorder_open = false;
                 }
             })
@@ -1098,15 +1216,18 @@ impl Warden {
 
     #[component]
     fn show_flight_recorder(&mut self, ui: &mut Ui) {
-        text("Flight Recorder").font_size(14.).weight(650).show(ui);
-        text("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded.")
+        text(ui.msg("Flight Recorder"))
+            .font_size(14.)
+            .weight(650)
+            .show(ui);
+        text(ui.msg("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded."))
             .font_size(12.)
             .color(MUTED)
             .show(ui);
 
         let action = match self.flight_status {
             Status::Unavailable => return,
-            Status::Idle => button("Start recording")
+            Status::Idle => button(ui.msg("Start recording"))
                 .primary()
                 .show(ui)
                 .clicked()
@@ -1123,7 +1244,7 @@ impl Warden {
                 .weight(600)
                 .show(ui);
                 ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
-                button("Stop recording")
+                button(ui.msg("Stop recording"))
                     .show(ui)
                     .clicked()
                     .then_some(Action::Stop)
@@ -1134,12 +1255,12 @@ impl Warden {
                 } else {
                     "Save recording…"
                 };
-                let export = button(label)
+                let export = button(ui.msg(label))
                     .primary()
                     .disabled(self.flight_exporting)
                     .show(ui)
                     .clicked();
-                let discard = button("Discard recording")
+                let discard = button(ui.msg("Discard recording"))
                     .ghost()
                     .disabled(self.flight_exporting)
                     .show(ui)

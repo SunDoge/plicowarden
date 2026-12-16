@@ -9,25 +9,33 @@ Apache-2.0.
 
 ## Shell
 
-The vault is three floating panes over a pastel wash instead of flush,
-opaque columns:
+The vault uses a navigation rail, an item list and a detail canvas. The
+[GoVault desktop screenshot](https://github.com/txchen/govault/blob/master/docs/screenshots/vault-light.png)
+informed the proportions and grouped credentials.
 
 | Part | Value |
 | --- | --- |
 | Window inset | 8 logical px, with an 8 px gap between panes |
 | Header | 48 px, full width; controls and the centered command-palette trigger float over the wash |
 | Pane top | Every pane starts at the same y below the header |
-| Navigation | 260 px (220 px below 1120 px viewport); 8 px radius |
-| Item list | 320 px (300 px in the compact pair); 8 px radius; sidebar counts exclude trashed and archived items; reverse and type sorting |
+| Navigation | 19% of the viewport, clamped to 208–300 px |
+| Item list | 26% of the viewport, clamped to 276–416 px, or 300 px in the compact pair |
 | Cards | 8 px radius, 24 px item hero |
 | Compact pair | Below 900 px the sidebar becomes a separate pane; list and detail share the window |
 | Single pane | Below 640 px only the list or detail shows, with a Back control |
-| List rows | 56 px, 8 px radius, 38 px brand tile, A–Z headers |
-| Detail | 8 px card radius, 24 px hero padding; cards run to the pane edge |
-| Sidebar rows | 28 px, 8 px radius, 160 ms selection/hover transition |
+| List rows | 68 px hit area, 2 px gap, 44 px icon, 16 px title and 14.5 px subtitle |
+| Detail | Grouped credentials with 28 px outer padding, 14 px in compact mode |
+| Sidebar rows | 37 px, 16 px title, 8 px radius, 160 ms selection/hover transition |
 | Footer | Floating 32 px white toolbar with Sync and Lock at the lower right |
 
-The panes share one top edge and one 8 px radius, so their corners line up.
+Vault rows have a 70 px pitch. Below 780 px of logical viewport height,
+the hit area shrinks to 62 px and icons to 40 px, keeping the same type sizes.
+The static gradient on fallback tiles, sidebar icons and the selected row
+respects high contrast and reduced transparency. Site images retain their
+original colors.
+
+Plico 0.10 `each` uses the current fixed pitch for name sorting. Type sorting uses
+measured rows to accommodate section headers. Both modes key rows by item ID.
 The header spans the whole window and carries the window controls, the pane
 back control, the title and the actions. When an item detail is visible the
 item actions (edit, favorite, duplicate, archive, folder, trash) replace the
@@ -48,7 +56,7 @@ parents keep their state in the application model across rebuilds.
 Folders participate in the sidebar's outer scroll even when the tree is long;
 the Folders manager list is capped at 360 px and scrolls internally. The
 Items, Folders and Utilities headings fold their rows. The container has
-an explicit height (rows are all 28 px with a 4 px gap), so the fold animates
+an explicit height (rows are all 37 px with a 2 px gap), so the fold animates
 through Plico's style transition: the height and content opacity run over
 220 ms, the rows are clipped, and the closed group is disabled so it cannot
 take focus. The chevron changes between the right and down shapes.
@@ -106,7 +114,7 @@ editor. The SSH agent sheet exposes a copy control for the socket path.
 ## List sorting
 
 The list toolbar toggles descending order and switches between title sorting
-and type sorting. Type mode groups rows under Logins, Cards, Identities,
+and type sorting. Title mode uses continuous rows without letter headings. Type mode groups rows under Logins, Cards, Identities,
 Secure notes and SSH keys headings, and the same grouping drives selection
 reveal offsets.
 
@@ -130,7 +138,8 @@ above Email; expanding it opens the region / URL sheet directly below.
 
 Vault, sign-in and settings share an opaque cool-gray canvas and solid panels.
 A shallow shadow separates content groups from the canvas. Selected vault rows
-use a blue fill, and item icons sit on flat neutral tiles. Floating dialogs,
+use a blue fill with white text. Website icons sit on white tiles. Fallback
+initials and glyphs use a solid color that stays consistent for each item. Floating dialogs,
 the compact sidebar and progress overlays use stronger elevation.
 `Reduce Motion` snaps sidebar and row transitions.
 

@@ -5,11 +5,13 @@ use crate::{
 };
 use plico_tree::prelude::*;
 
+const ROW_GAP: f32 = 2.;
+
 /// Compact list-header icon toggle. Keeps the search input unclipped at the
 /// 300 px compact list width and surfaces active sort/bulk state clearly.
 #[component]
 fn list_tool(ui: &mut Ui, name: &str, label: &str, active: bool, disabled: bool) -> bool {
-    button_base(label)
+    button_base(ui.msg(label))
         .width(26.)
         .min_width(26.)
         .max_width(26.)
@@ -34,7 +36,7 @@ fn list_tool(ui: &mut Ui, name: &str, label: &str, active: bool, disabled: bool)
             Color::ControlHover
         })
         .disabled(disabled)
-        .tooltip(label)
+        .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
             glyph(ui, name, 15., if active { INK } else { ICON });
         })
@@ -59,46 +61,37 @@ fn kind_group_label(kind: &str) -> &'static str {
         "identity" => "Identities",
         "note" => "Secure notes",
         "ssh-key" => "SSH keys",
+        "bank-account" => "Bank accounts",
+        "passport" => "Passports",
+        "drivers-license" => "Driver’s licenses",
         _ => "Other",
     }
 }
 
-fn item_group_label(item: &Item, sort_by_type: bool) -> String {
-    if sort_by_type {
-        kind_group_label(&item.kind).to_owned()
-    } else {
-        item.name
-            .chars()
-            .next()
-            .map(|character| character.to_uppercase().next().unwrap_or(character))
-            .filter(|character| character.is_alphanumeric())
-            .unwrap_or('#')
-            .to_string()
-    }
-}
-
-fn item_context_menu(item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
+fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
     let mut items = vec![
-        MenuItem::new("open", "Open"),
-        MenuItem::new("copy-id", "Copy item ID"),
+        MenuItem::new("open", ui.msg("Open")),
+        MenuItem::new("copy-id", ui.msg("Copy item ID")),
     ];
     if !item.deleted && item.kind == "login" {
         items.push(MenuItem::separator());
         if !item.user.is_empty() {
-            items.push(MenuItem::new("copy-username", "Copy username").disabled(!can_act));
+            items.push(MenuItem::new("copy-username", ui.msg("Copy username")).disabled(!can_act));
         }
-        items.push(MenuItem::new("copy-password", "Copy password").disabled(!can_act));
+        items.push(MenuItem::new("copy-password", ui.msg("Copy password")).disabled(!can_act));
         if item.has_totp {
-            items.push(MenuItem::new("copy-totp", "Copy verification code").disabled(!can_act));
+            items.push(
+                MenuItem::new("copy-totp", ui.msg("Copy verification code")).disabled(!can_act),
+            );
         }
     }
     if can_act {
         items.push(MenuItem::separator());
         if item.deleted {
-            items.push(MenuItem::new("restore", "Restore"));
-            items.push(MenuItem::new("purge", "Delete permanently…"));
+            items.push(MenuItem::new("restore", ui.msg("Restore")));
+            items.push(MenuItem::new("purge", ui.msg("Delete permanently…")));
         } else {
-            items.push(MenuItem::new("edit", "Edit"));
+            items.push(MenuItem::new("edit", ui.msg("Edit")));
             items.push(MenuItem::new(
                 if item.favorite {
                     "unfavorite"
@@ -106,13 +99,13 @@ fn item_context_menu(item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
                     "favorite"
                 },
                 if item.favorite {
-                    "Remove from favorites"
+                    ui.msg("Remove from favorites")
                 } else {
-                    "Add to favorites"
+                    ui.msg("Add to favorites")
                 },
             ));
-            items.push(MenuItem::new("move", "Move to folder…"));
-            items.push(MenuItem::new("clone", "Clone"));
+            items.push(MenuItem::new("move", ui.msg("Move to folder…")));
+            items.push(MenuItem::new("clone", ui.msg("Clone")));
             items.push(MenuItem::new(
                 if item.archived {
                     "unarchive"
@@ -120,13 +113,13 @@ fn item_context_menu(item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
                     "archive"
                 },
                 if item.archived {
-                    "Unarchive"
+                    ui.msg("Unarchive")
                 } else {
-                    "Archive"
+                    ui.msg("Archive")
                 },
             ));
             items.push(MenuItem::separator());
-            items.push(MenuItem::new("trash", "Move to trash…"));
+            items.push(MenuItem::new("trash", ui.msg("Move to trash…")));
         }
     }
     items
@@ -135,16 +128,16 @@ fn item_context_menu(item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
 impl Warden {
     #[component]
     pub(super) fn show_empty_vault(&mut self, ui: &mut Ui) {
-        text("Your vault is empty")
+        text(ui.msg("Your vault is empty"))
             .font_size(16.)
             .weight(650)
             .show(ui);
         if self.authenticated {
-            text("Create your first item. It is encrypted before it leaves this device.")
+            text(ui.msg("Create your first item. It is encrypted before it leaves this device."))
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
-            if button("Add item")
+            if button(ui.msg("Add item"))
                 .icon(icons::get("plus"))
                 .primary()
                 .disabled(self.busy)
@@ -188,9 +181,9 @@ impl Warden {
                     .color(INK)
                     .show(ui);
                 text(if has_query {
-                    "Try a different keyword or clear the filter."
+                    ui.msg("Try a different keyword or clear the filter.")
                 } else {
-                    "Nothing saved in this category yet."
+                    ui.msg("Nothing saved in this category yet.")
                 })
                 .font_size(12.)
                 .color(MUTED)
@@ -202,7 +195,7 @@ impl Warden {
                     .padding_top(4.)
                     .show(ui, |ui| {
                         if has_query
-                            && button("Clear search")
+                            && button(ui.msg("Clear search"))
                                 .height(28.)
                                 .radius(RADIUS)
                                 .background(Color::Control)
@@ -214,7 +207,7 @@ impl Warden {
                             ui.request_rebuild();
                         }
                         if has_filter
-                            && button("Show all items")
+                            && button(ui.msg("Show all items"))
                                 .height(28.)
                                 .radius(RADIUS)
                                 .background(Color::Control)
@@ -251,8 +244,8 @@ impl Warden {
                     .padding_bottom(6.)
                     .gap(6.)
                     .show(ui, |ui| {
-                        let response = search_field("Search all vaults", &mut self.query)
-                            .placeholder("Filter items…")
+                        let response = search_field(ui.msg("Search all vaults"), &mut self.query)
+                            .placeholder(ui.msg("Filter items…"))
                             .show(ui);
                         if response.changed() && self.query.is_empty() {
                             self.clear_search();
@@ -275,7 +268,7 @@ impl Warden {
                             .show(ui, |ui| {
                                 if has_filter {
                                     let chip_text_max = (width - 176.).max(56.);
-                                    if button_base("Clear filter")
+                                    if button_base(ui.msg("Clear filter"))
                                         .height(26.)
                                         .padding_x(8.)
                                         .gap(5.)
@@ -286,11 +279,15 @@ impl Warden {
                                         .justify(Justify::Start)
                                         .show_children(ui, |ui| {
                                             column().max_width(chip_text_max).show(ui, |ui| {
-                                                text(&label)
-                                                    .font_size(11.)
-                                                    .weight(600)
-                                                    .ellipsis(true)
-                                                    .show(ui);
+                                                text(if self.filter.starts_with("path:") {
+                                                    label.as_str()
+                                                } else {
+                                                    ui.msg(&label)
+                                                })
+                                                .font_size(12.5)
+                                                .weight(600)
+                                                .ellipsis(true)
+                                                .show(ui);
                                             });
                                             glyph(ui, "close", 9., MUTED);
                                         })
@@ -302,10 +299,22 @@ impl Warden {
                                     }
                                 }
                                 column().shrink(0.).show(ui, |ui| {
-                                    text(format!("{} {noun}", visible.len()))
-                                        .font_size(11.)
-                                        .color(MUTED)
-                                        .show(ui);
+                                    text(if ui.chinese() {
+                                        format!(
+                                            "{} {}",
+                                            visible.len(),
+                                            if has_query {
+                                                "个匹配项"
+                                            } else {
+                                                "个条目"
+                                            }
+                                        )
+                                    } else {
+                                        format!("{} {noun}", visible.len())
+                                    })
+                                    .font_size(12.5)
+                                    .color(MUTED)
+                                    .show(ui);
                                 });
                                 spacer().show(ui);
                                 row()
@@ -320,7 +329,7 @@ impl Warden {
                                         } else {
                                             "Z–A"
                                         };
-                                        if button_base("Reverse sort")
+                                        if button_base(ui.msg("Reverse sort"))
                                             .height(26.)
                                             .padding_x(8.)
                                             .gap(4.)
@@ -345,8 +354,8 @@ impl Warden {
                                                         MUTED
                                                     },
                                                 );
-                                                text(sort_label)
-                                                    .font_size(11.)
+                                                text(ui.msg(sort_label))
+                                                    .font_size(12.5)
                                                     .weight(600)
                                                     .color(if !self.ascending {
                                                         Color::Accent
@@ -359,6 +368,7 @@ impl Warden {
                                             .clicked()
                                         {
                                             self.ascending = !self.ascending;
+                                            self.reveal_list_selection = true;
                                         }
                                         if list_tool(
                                             ui,
@@ -372,6 +382,7 @@ impl Warden {
                                             false,
                                         ) {
                                             self.sort_by_type = !self.sort_by_type;
+                                            self.reveal_list_selection = true;
                                         }
                                         if list_tool(
                                             ui,
@@ -408,103 +419,94 @@ impl Warden {
                             });
                     }
                 } else {
-                    ui.local(
-                        || std::rc::Rc::new(std::cell::Cell::new(0.)),
-                        |height, ui| {
-                            let fallback = (ui.viewport_size()[1] - 128.).max(70.);
-                            let viewport = if height.get() > 0. {
-                                height.get()
-                            } else {
-                                fallback
-                            };
-                            let (node, _) = column()
-                                .width_full()
-                                .height(0.)
-                                .min_height(0.)
-                                .grow(1.)
-                                .clip(true)
-                                .show_id(ui, |ui| {
-                                    self.show_item_rows(ui, visible, viewport);
-                                });
-                            let height = height.clone();
-                            ui.observe_layout(move |rect_of| {
-                                let Some(rect) = rect_of(node) else {
-                                    return false;
-                                };
-                                let next = rect.height().max(0.) as f32;
-                                (height.replace(next) - next).abs() > 0.5
-                            });
-                        },
-                    );
+                    column()
+                        .width_full()
+                        .height(0.)
+                        .min_height(0.)
+                        .grow(1.)
+                        .clip(true)
+                        .show(ui, |ui| self.show_item_rows(ui, visible));
                 }
             });
     }
 
     #[component]
-    fn show_item_rows(&mut self, ui: &mut Ui, visible: &[Item], viewport_height: f32) {
+    fn show_item_rows(&mut self, ui: &mut Ui, visible: &[Item]) {
         let first_mount = ui.local(|| true, |first, _| std::mem::take(first));
         let reveal = (std::mem::take(&mut self.reveal_list_selection) || first_mount)
             .then(|| visible.iter().position(|item| item.id == self.selected))
             .flatten();
         let sort_by_type = self.sort_by_type;
-        let generation = crate::model::business_key(&self.filter);
-        variable_virtual_list_with_options(
-            ui,
-            visible.len(),
-            70.,
-            viewport_height,
-            |index| crate::model::business_key(&visible[index].id),
-            VariableVirtualListOptions {
-                reveal,
-                generation,
-                ..Default::default()
-            },
-            |ui: &mut Ui<'_>, index| {
-                let item = &visible[index];
-                let group_label = item_group_label(item, sort_by_type);
-                let group_start = index == 0
-                    || item_group_label(&visible[index - 1], sort_by_type) != group_label;
-                column()
-                    .width_full()
-                    .shrink(0.)
-                    .padding_x(6.)
-                    .show(ui, |ui| {
-                        if group_start {
-                            row()
-                                .width_full()
-                                .height(26.)
-                                .shrink(0.)
-                                .padding_x(8.)
-                                .align(Align::Center)
-                                .show(ui, |ui| {
-                                    let label_size = ui.theme().metrics.label_size;
-                                    text(&group_label)
-                                        .font_size(f32::from(label_size))
-                                        .weight(600)
-                                        .color(MUTED)
-                                        .show(ui);
-                                });
-                        }
-                        let selected = self.selected == item.id;
-                        let mut clicked = false;
-                        let can_act = self.authenticated && !self.busy && self.editor.is_none();
-                        let menu_items = item_context_menu(item, can_act);
-                        let (_, ctx_command) = context_menu(&item.name).focusable(false).show(
-                            ui,
-                            row()
-                                .width_full()
-                                .height(64.)
-                                .shrink(0.)
-                                .gap(6.)
-                                .align(Align::Start),
-                            &menu_items,
-                            |ui| {
-                                if self.bulk_mode {
-                                    let checked = self.bulk_selected.contains(&item.id);
-                                    if button_base(format!(
-                                        "Toggle bulk selection for {}",
-                                        item.name
-                                    ))
+        let tight = ui.viewport_size()[1] < 780.;
+        let row_height = if tight { 62. } else { 68. };
+        let row_pitch = row_height + ROW_GAP;
+        let rows = each(visible).key(|item| item.id.as_str()).reveal(reveal);
+        let rows = if sort_by_type {
+            rows.estimated_item_height(row_pitch)
+                .generation(crate::model::business_key(&self.filter) ^ u64::from(tight))
+        } else {
+            rows.item_height(row_pitch)
+        };
+        rows.show_indexed(ui, |ui, index, item| {
+            let group_start = sort_by_type && (index == 0 || visible[index - 1].kind != item.kind);
+            column()
+                .width_full()
+                .shrink(0.)
+                .padding_x(6.)
+                .show(ui, |ui| {
+                    if group_start {
+                        row()
+                            .width_full()
+                            .height(26.)
+                            .shrink(0.)
+                            .padding_x(8.)
+                            .align(Align::Center)
+                            .show(ui, |ui| {
+                                let label_size = ui.theme().metrics.label_size;
+                                text(ui.msg(kind_group_label(&item.kind)))
+                                    .font_size(f32::from(label_size))
+                                    .weight(600)
+                                    .color(MUTED)
+                                    .show(ui);
+                            });
+                    }
+                    let selected = self.selected == item.id;
+                    let highlight = if ui.theme().is_dark() {
+                        Color::Literal(0x3065cc)
+                    } else {
+                        Color::Accent
+                    };
+                    let primary = if selected {
+                        Color::Literal(0xffffff)
+                    } else {
+                        INK
+                    };
+                    let secondary = if selected {
+                        Color::Literal(0xf4f7ff)
+                    } else {
+                        MUTED
+                    };
+                    let quick_copy = selected
+                        && self.authenticated
+                        && !self.bulk_mode
+                        && !item.deleted
+                        && item.kind == "login";
+                    let mut clicked = false;
+                    let can_act = self.authenticated && !self.busy && self.editor.is_none();
+                    let menu_items = item_context_menu(ui, item, can_act);
+                    let (_, ctx_command) = context_menu(&item.name).focusable(false).show(
+                        ui,
+                        row()
+                            .width_full()
+                            .height(row_pitch)
+                            .shrink(0.)
+                            .gap(6.)
+                            .align(Align::Center),
+                        &menu_items,
+                        |ui| {
+                            if self.bulk_mode {
+                                let checked = self.bulk_selected.contains(&item.id);
+                                if button_base(format!("Toggle bulk selection for {}", item.name))
                                     .width(22.)
                                     .height(22.)
                                     .radius(RADIUS)
@@ -524,144 +526,139 @@ impl Warden {
                                     })
                                     .response
                                     .clicked()
-                                    {
-                                        if checked {
-                                            self.bulk_selected.remove(&item.id);
-                                        } else if self.bulk_selected.len() < 500 {
-                                            self.bulk_selected.insert(item.id.clone());
-                                        }
+                                {
+                                    if checked {
+                                        self.bulk_selected.remove(&item.id);
+                                    } else if self.bulk_selected.len() < 500 {
+                                        self.bulk_selected.insert(item.id.clone());
                                     }
                                 }
-                                clicked = button(format!("Select {}", item.name))
-                                    .focus_ring_offset(-2.)
-                                    .width(0.)
-                                    .grow(1.)
-                                    .min_width(0.)
-                                    .height(56.)
-                                    .padding(9.)
-                                    .gap(12.)
-                                    .align(Align::Center)
-                                    .justify(Justify::Start)
-                                    .radius(RADIUS)
-                                    .corner_smoothing(1.)
-                                    .border(
-                                        1.,
-                                        if selected {
-                                            Color::Literal(0xc7dbfb)
-                                        } else {
-                                            Color::Rgba(0)
-                                        },
-                                    )
-                                    .background(ui.theme().with_alpha(
-                                        Color::Selection,
-                                        if selected { 1. } else { 0. },
-                                    ))
-                                    .hover_background(if selected {
-                                        Color::Selection
-                                    } else {
-                                        Color::ControlHover
-                                    })
-                                    .disabled(self.busy || self.editor.is_some())
-                                    .show_children(ui, |ui| {
-                                        brand(ui, item, 36.);
-                                        column().width(0.).grow(1.).min_width(0.).gap(2.).show(
-                                            ui,
-                                            |ui| {
-                                                let label_size = ui.theme().metrics.label_size;
-                                                text(&item.name)
-                                                    .weight(if selected { 600 } else { 500 })
-                                                    .color(INK)
-                                                    .ellipsis(true)
-                                                    .show(ui);
-                                                text(&item.user)
-                                                    .font_size(f32::from(label_size))
-                                                    .color(MUTED)
-                                                    .ellipsis(true)
-                                                    .show(ui);
-                                            },
-                                        );
-                                        if item.favorite || item.has_totp || item.has_passkey {
-                                            row()
-                                                .shrink(0.)
-                                                .gap(4.)
-                                                .align(Align::Center)
-                                                .padding_x(2.)
-                                                .show(ui, |ui| {
-                                                    if item.favorite {
-                                                        glyph(
-                                                            ui,
-                                                            "star",
-                                                            12.,
-                                                            Color::Literal(0xc39831),
-                                                        );
-                                                    }
-                                                    if item.has_totp {
-                                                        glyph(ui, "clock", 12., MUTED);
-                                                    }
-                                                    if item.has_passkey {
-                                                        glyph(ui, "key", 12., MUTED);
-                                                    }
-                                                });
-                                        }
-                                    })
-                                    .response
-                                    .clicked();
-                                if selected
-                                    && self.authenticated
-                                    && !self.bulk_mode
-                                    && !item.deleted
-                                    && item.kind == "login"
-                                {
-                                    row()
-                                        .height(56.)
-                                        .align(Align::Center)
-                                        .gap(0.)
-                                        .show(ui, |ui| {
-                                            for (field, icon_name, label, available) in [
-                                                (
-                                                    "username",
-                                                    "person",
-                                                    "Copy selected username",
-                                                    !item.user.is_empty(),
-                                                ),
-                                                ("password", "key", "Copy selected password", true),
-                                                (
-                                                    "totp",
-                                                    "clock",
-                                                    "Copy selected verification code",
-                                                    item.has_totp,
-                                                ),
-                                            ] {
-                                                if available
-                                                    && ui.keyed(field, |ui| {
-                                                        tool(
-                                                            ui,
-                                                            icon_name,
-                                                            label,
-                                                            self.busy || self.editor.is_some(),
-                                                        )
-                                                    })
-                                                {
-                                                    self.copy_selected_login_field(field);
-                                                }
-                                            }
-                                        });
-                                }
-                            },
-                        );
-                        if clicked {
-                            self.select(&item.id);
-                            if ui.viewport_width() < 640. {
-                                self.compact_detail = true;
-                                ui.request_rebuild();
                             }
+                            clicked = button(format!("Select {}", item.name))
+                                .focus_ring_offset(-2.)
+                                .width(0.)
+                                .grow(1.)
+                                .min_width(0.)
+                                .height(row_height)
+                                .padding_x(10.)
+                                .padding_y(6.)
+                                .gap(12.)
+                                .align(Align::Center)
+                                .justify(Justify::Start)
+                                .radius(RADIUS)
+                                .corner_smoothing(1.)
+                                .border(0., EDGE)
+                                .background(if selected { highlight } else { Color::Rgba(0) })
+                                .hover_background(if selected {
+                                    highlight
+                                } else {
+                                    Color::ControlHover
+                                })
+                                .disabled(self.busy || self.editor.is_some())
+                                .show_children(ui, |ui| {
+                                    if selected {
+                                        effects::tint_finish(ui, highlight, RADIUS, 0.42);
+                                    }
+                                    brand(ui, item, if tight { 40. } else { 44. });
+                                    column().width(0.).grow(1.).min_width(0.).gap(3.).show(
+                                        ui,
+                                        |ui| {
+                                            text(&item.name)
+                                                .font_size(16.)
+                                                .weight(600)
+                                                .color(primary)
+                                                .ellipsis(true)
+                                                .show(ui);
+                                            if !item.user.is_empty() {
+                                                text(&item.user)
+                                                    .font_size(14.5)
+                                                    .color(secondary)
+                                                    .ellipsis(true)
+                                                    .show(ui);
+                                            }
+                                        },
+                                    );
+                                    if !quick_copy
+                                        && (item.favorite || item.has_totp || item.has_passkey)
+                                    {
+                                        row()
+                                            .shrink(0.)
+                                            .gap(4.)
+                                            .align(Align::Center)
+                                            .padding_x(2.)
+                                            .show(ui, |ui| {
+                                                if item.favorite {
+                                                    glyph(
+                                                        ui,
+                                                        "star",
+                                                        14.,
+                                                        if selected {
+                                                            primary
+                                                        } else {
+                                                            Color::Literal(0xeda514)
+                                                        },
+                                                    );
+                                                }
+                                                if item.has_totp {
+                                                    glyph(ui, "clock", 14., secondary);
+                                                }
+                                                if item.has_passkey {
+                                                    glyph(ui, "key", 14., secondary);
+                                                }
+                                            });
+                                    }
+                                })
+                                .response
+                                .clicked();
+                            if quick_copy {
+                                row().height(row_height).align(Align::Center).gap(0.).show(
+                                    ui,
+                                    |ui| {
+                                        for (field, icon_name, label, available) in [
+                                            (
+                                                "username",
+                                                "person",
+                                                "Copy selected username",
+                                                !item.user.is_empty(),
+                                            ),
+                                            ("password", "key", "Copy selected password", true),
+                                            (
+                                                "totp",
+                                                "clock",
+                                                "Copy selected verification code",
+                                                item.has_totp,
+                                            ),
+                                        ] {
+                                            if available
+                                                && ui.keyed(field, |ui| {
+                                                    tool(
+                                                        ui,
+                                                        icon_name,
+                                                        label,
+                                                        self.busy || self.editor.is_some(),
+                                                    )
+                                                })
+                                            {
+                                                self.copy_selected_login_field(field);
+                                            }
+                                        }
+                                    },
+                                );
+                            }
+                        },
+                    );
+                    if clicked {
+                        self.select(&item.id);
+                        if ui.viewport_width() < 640. {
+                            self.compact_detail = true;
+                            ui.request_rebuild();
                         }
-                        if let Some(command) = ctx_command {
-                            self.apply_list_command(ui, item.id.clone(), command);
-                        }
-                    });
-            },
-        );
+                    }
+                    if let Some(command) = ctx_command {
+                        self.apply_list_command(ui, item.id.clone(), command);
+                    }
+                });
+        });
     }
 
     fn apply_list_command(&mut self, ui: &mut Ui, id: String, command: &str) {

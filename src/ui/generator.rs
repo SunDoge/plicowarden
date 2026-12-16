@@ -5,7 +5,7 @@ use plico_tree::prelude::*;
 impl Warden {
     #[component]
     pub(super) fn show_generator(&mut self, ui: &mut Ui) {
-        if self.generated.is_empty() {
+        if self.generated.is_empty() && self.generator_error.is_none() {
             self.generate();
         }
         let (generate_label, copy_label, value_label) = match self.generator_mode {
@@ -62,12 +62,12 @@ impl Warden {
                                     .min_width(0.)
                                     .gap(2.)
                                     .show(ui, |ui| {
-                                        text("Generator")
+                                        text(ui.msg("Generator"))
                                             .font_size(20.)
                                             .weight(700)
                                             .color(INK)
                                             .show(ui);
-                                        text("Generated on this device using the operating system’s cryptographic random source.")
+                                        text(ui.msg("Generated on this device using the operating system’s cryptographic random source."))
                                             .font_size(12.)
                                             .color(MUTED)
                                             .show(ui);
@@ -87,9 +87,10 @@ impl Warden {
                                     ("Username", crate::generator::Mode::Username),
                                 ] {
                                     ui.keyed(label, |ui| {
-                                        if choice(label, &mut self.generator_mode, mode).show(ui) {
+                                        if choice(ui.msg(label), &mut self.generator_mode, mode).show(ui) {
                                             ui.request_rebuild();
                                             self.generated.clear();
+                                            self.generator_error = None;
                                         }
                                     });
                                 }
@@ -118,13 +119,15 @@ impl Warden {
                         if !self.generated.is_empty() {
                             effects::entropy_forge_backdrop(ui, bits, self.generated.as_str());
                         }
-                        text(value_label)
+                        text(ui.msg(value_label))
                             .font_size(11.)
                             .weight(600)
                             .color(MUTED)
                             .show(ui);
-                        if self.generated.is_empty() {
-                            text("Generate a value to see it here.")
+                        if let Some(error) = &self.generator_error {
+                            text(ui.msg(&error.to_string())).color(Color::Danger).show(ui);
+                        } else if self.generated.is_empty() {
+                            text(ui.msg("Generate a value to see it here."))
                                 .font_size(16.)
                                 .color(MUTED)
                                 .show(ui);
@@ -137,8 +140,10 @@ impl Warden {
                                 .font_family("monospace")
                                 .color(INK)
                                 .show(ui);
-                            let (strength_label, _) = effects::strength_meta(bits);
-                            effects::strength_meter(ui, bits, strength_label);
+                            if self.generator_mode != crate::generator::Mode::Username {
+                                let (strength_label, _) = effects::strength_meta(bits);
+                                effects::strength_meter(ui, bits, strength_label);
+                            }
                         }
                     row()
                         .width_full()
@@ -147,7 +152,7 @@ impl Warden {
                         .wrap(true)
                         .padding_top(2.)
                         .show(ui, |ui| {
-                            if button(generate_label)
+                            if button(ui.msg(generate_label))
                                 .icon(icons::get("sync"))
                                 .height(34.)
                                 .primary()
@@ -162,9 +167,9 @@ impl Warden {
                                 self.copied_feedback.as_ref(),
                                 "generator",
                             );
-                            if button(if copied { "Copied" } else { copy_label })
+                            if button(if copied { ui.msg("Copied") } else { ui.msg(copy_label) })
                                 .icon(icons::get(if copied { "check" } else { "copy" }))
-                                .aria_label(copy_label)
+                                .aria_label(ui.msg(copy_label))
                                 .height(34.)
                                 .radius(RADIUS)
                                 .background(if copied {
@@ -199,91 +204,20 @@ impl Warden {
                             .width(0.)
                             .grow(1.)
                             .min_width(260.)
+                            .min_height(match self.generator_mode {
+                                crate::generator::Mode::Password if !self.generator_options.use_rules => 246. + 74. * (u8::from(self.symbols)+u8::from(self.generator_options.numbers)) as f32,
+                                crate::generator::Mode::Passphrase => 322.,
+                                _ => 180.,
+                            })
                             .padding(16.)
                             .gap(12.)
                             .show(ui, |ui| {
-                                text("Options")
+                                text(ui.msg("Options"))
                                     .font_size(12.)
                                     .weight(650)
                                     .color(INK)
                                     .show(ui);
-                                match self.generator_mode {
-                                    crate::generator::Mode::Password => {
-                                        row()
-                                            .width_full()
-                                            .align(Align::Center)
-                                            .justify(Justify::SpaceBetween)
-                                            .show(ui, |ui| {
-                                                text("Password length")
-                                                    .font_size(12.)
-                                                    .color(MUTED)
-                                                    .show(ui);
-                                                row()
-                                                    .padding_x(7.)
-                                                    .padding_y(2.)
-                                                    .radius(4.)
-                                                    .background(Color::Panel)
-                                                    .border(1., EDGE)
-                                                    .show(ui, |ui| {
-                                                        text(format!(
-                                                            "{} chars",
-                                                            self.length.round() as usize
-                                                        ))
-                                                        .font_size(11.)
-                                                        .weight(600)
-                                                        .color(Color::Accent)
-                                                        .show(ui);
-                                                    });
-                                            });
-                                        slider("Password length", &mut self.length, 8.0..=128.0)
-                                            .step(1.)
-                                            .width_full()
-                                            .show(ui);
-                                        switch("Include symbols", &mut self.symbols).show(ui);
-                                    }
-                                    crate::generator::Mode::Passphrase => {
-                                        row()
-                                            .width_full()
-                                            .align(Align::Center)
-                                            .justify(Justify::SpaceBetween)
-                                            .show(ui, |ui| {
-                                                text("Word count")
-                                                    .font_size(12.)
-                                                    .color(MUTED)
-                                                    .show(ui);
-                                                row()
-                                                    .padding_x(7.)
-                                                    .padding_y(2.)
-                                                    .radius(4.)
-                                                    .background(Color::Panel)
-                                                    .border(1., EDGE)
-                                                    .show(ui, |ui| {
-                                                        text(format!(
-                                                            "{} words",
-                                                            self.word_count.round() as usize
-                                                        ))
-                                                        .font_size(11.)
-                                                        .weight(600)
-                                                        .color(Color::Accent)
-                                                        .show(ui);
-                                                    });
-                                            });
-                                        slider("Word count", &mut self.word_count, 6.0..=12.0)
-                                            .step(1.)
-                                            .width_full()
-                                            .show(ui);
-                                        text("Independently selected EFF diceware words")
-                                            .font_size(12.)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    }
-                                    crate::generator::Mode::Username => {
-                                        text("Random username · availability is not checked · not a password")
-                                            .font_size(12.)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    }
-                                }
+                                self.generator_controls(ui);
                             });
                         if !self.history.is_empty() {
                             scroll()
@@ -296,7 +230,7 @@ impl Warden {
                                 .padding(16.)
                                 .gap(8.)
                                 .show(ui, |ui| {
-                                    text("History")
+                                    text(ui.msg("History"))
                                         .font_size(12.)
                                         .weight(650)
                                         .color(INK)
@@ -339,10 +273,179 @@ impl Warden {
                                 });
                         }
                     });
-                text("Recent generated values stay in memory until you lock or close the app.")
+                text(ui.msg("Recent generated values stay in memory until you lock or close the app."))
                     .font_size(11.)
                     .color(MUTED)
                     .show(ui);
             });
+    }
+    fn generator_controls(&mut self, ui: &mut Ui) {
+        let before = (
+            self.generator_options.clone(),
+            self.symbols,
+            self.length,
+            self.word_count,
+        );
+        let options = &mut self.generator_options;
+        match self.generator_mode {
+            crate::generator::Mode::Password => {
+                row().height(26.).shrink(0.).show(ui, |ui| {
+                    checkbox(ui.msg("Use website password rules"), &mut options.use_rules).show(ui);
+                });
+                if options.use_rules {
+                    text_input(ui.msg("Password rules"), &mut options.rules)
+                        .placeholder("minlength: 16; required: digit;")
+                        .width_full()
+                        .show(ui);
+                    text(
+                        ui.msg("Paste an HTML passwordrules value to override the manual options."),
+                    )
+                    .color(MUTED)
+                    .show(ui);
+                } else {
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .justify(Justify::SpaceBetween)
+                        .show(ui, |ui| {
+                            text(ui.msg("Password length"))
+                                .font_size(12.)
+                                .color(MUTED)
+                                .show(ui);
+                            row()
+                                .padding_x(7.)
+                                .padding_y(2.)
+                                .radius(4.)
+                                .background(Color::Panel)
+                                .border(1., EDGE)
+                                .show(ui, |ui| {
+                                    text(format!(
+                                        "{} {}",
+                                        self.length.round() as usize,
+                                        if ui.chinese() { "个字符" } else { "chars" }
+                                    ))
+                                    .font_size(11.)
+                                    .weight(600)
+                                    .color(Color::Accent)
+                                    .show(ui);
+                                });
+                        });
+                    slider("Password length", &mut self.length, 8.0..=128.0)
+                        .step(1.)
+                        .width_full()
+                        .show(ui);
+                    row()
+                        .width_full()
+                        .wrap(true)
+                        .gap(12.)
+                        .shrink(0.)
+                        .show(ui, |ui| {
+                            row().height(26.).shrink(0.).show(ui, |ui| {
+                                checkbox(ui.msg("Lowercase"), &mut options.lowercase).show(ui);
+                            });
+                            row().height(26.).shrink(0.).show(ui, |ui| {
+                                checkbox(ui.msg("Uppercase"), &mut options.uppercase).show(ui);
+                            });
+                            row().height(26.).shrink(0.).show(ui, |ui| {
+                                checkbox(ui.msg("Numbers"), &mut options.numbers).show(ui);
+                            });
+                            row().height(26.).shrink(0.).show(ui, |ui| {
+                                checkbox(ui.msg("Include symbols"), &mut self.symbols).show(ui);
+                            });
+                        });
+                    row().height(26.).shrink(0.).show(ui, |ui| {
+                        checkbox(
+                            ui.msg("Avoid ambiguous characters"),
+                            &mut options.avoid_ambiguous,
+                        )
+                        .show(ui);
+                    });
+                    for (enabled, label, value) in [
+                        (options.numbers, "Minimum numbers", &mut options.min_number),
+                        (self.symbols, "Minimum symbols", &mut options.min_special),
+                    ] {
+                        if enabled {
+                            ui.keyed(label, |ui| {
+                                text(format!("{} · {}", ui.msg(label), *value as u8))
+                                    .color(MUTED)
+                                    .show(ui);
+                                slider(label, value, 1.0..=9.0)
+                                    .step(1.)
+                                    .width_full()
+                                    .show(ui);
+                            });
+                        }
+                    }
+                }
+            }
+            crate::generator::Mode::Passphrase => {
+                row()
+                    .width_full()
+                    .align(Align::Center)
+                    .justify(Justify::SpaceBetween)
+                    .show(ui, |ui| {
+                        text(ui.msg("Word count"))
+                            .font_size(12.)
+                            .color(MUTED)
+                            .show(ui);
+                        row()
+                            .padding_x(7.)
+                            .padding_y(2.)
+                            .radius(4.)
+                            .background(Color::Panel)
+                            .border(1., EDGE)
+                            .show(ui, |ui| {
+                                text(format!(
+                                    "{} {}",
+                                    self.word_count.round() as usize,
+                                    if ui.chinese() { "个单词" } else { "words" }
+                                ))
+                                .font_size(11.)
+                                .weight(600)
+                                .color(Color::Accent)
+                                .show(ui);
+                            });
+                    });
+                slider("Word count", &mut self.word_count, 3.0..=20.0)
+                    .step(1.)
+                    .width_full()
+                    .show(ui);
+                text(ui.msg("Word separator")).color(MUTED).show(ui);
+                text_input(ui.msg("Word separator"), &mut options.separator)
+                    .width_full()
+                    .show(ui);
+                row().height(26.).shrink(0.).show(ui, |ui| {
+                    checkbox(ui.msg("Capitalize words"), &mut options.capitalize).show(ui);
+                });
+                row().height(26.).shrink(0.).show(ui, |ui| {
+                    checkbox(ui.msg("Include a number"), &mut options.include_number).show(ui);
+                });
+                text(ui.msg("Independently selected EFF diceware words"))
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
+            }
+            crate::generator::Mode::Username => {
+                row().height(26.).shrink(0.).show(ui, |ui| {
+                    checkbox(ui.msg("Capitalize words"), &mut options.username_capitalize).show(ui);
+                });
+                row().height(26.).shrink(0.).show(ui, |ui| {
+                    checkbox(ui.msg("Include a number"), &mut options.username_number).show(ui);
+                });
+                text(ui.msg("Random username · availability is not checked · not a password"))
+                    .font_size(12.)
+                    .color(MUTED)
+                    .show(ui);
+            }
+        }
+        if before.0 != *options
+            || before.1 != self.symbols
+            || before.2 != self.length
+            || before.3 != self.word_count
+        {
+            self.generated.clear();
+            self.generator_error = None;
+            ui.request_rebuild();
+        }
     }
 }

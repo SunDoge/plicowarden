@@ -481,9 +481,9 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         .into_iter()
         .find(|n| n.label.as_deref() == Some("Select GitHub"))
         .unwrap();
-    // 8 px window inset + 260 px sidebar + 8 px gap + 6 px list padding.
+    // 8 px window inset + 274 px sidebar + 8 px gap + 6 px list padding.
     assert!(
-        selected.bounds[0] >= 279. && selected.bounds[0] <= 285.,
+        selected.bounds[0] >= 294. && selected.bounds[0] <= 298.,
         "selection bounds {:?}",
         selected.bounds
     );
@@ -579,13 +579,23 @@ fn arrow_keys_move_the_list_selection() {
 fn generator_mode_controls_produce_values_through_real_buttons() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
+    ui.update_view(|app| app.generator_options.separator = "/".into())
+        .unwrap();
     click(&mut ui, "Passphrase");
     click(&mut ui, "Generate passphrase");
-    assert_eq!(ui.view().generated.split('-').count(), 6);
+    assert_eq!(ui.view().generated.split('/').count(), 6);
     click(&mut ui, "Username");
-    assert_eq!(ui.view().generated.split('-').count(), 3);
+    assert!(
+        ui.view().generated.rsplit_once('-').is_some_and(
+            |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
+        )
+    );
     click(&mut ui, "Generate username");
-    assert_eq!(ui.view().generated.split('-').count(), 3);
+    assert!(
+        ui.view().generated.rsplit_once('-').is_some_and(
+            |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
+        )
+    );
     click(&mut ui, "Copy generated value");
     assert!(
         matches!(ui.view().commands.last(), Some(plicowarden::model::HostCommand::Account { request, .. }) if matches!(request.as_ref(), plicowarden_sdk::Request::CopyText(_)))
@@ -1036,8 +1046,8 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 }
 
 #[test]
-fn navigation_columns_follow_triwarden_widths_at_desktop_and_compact_sizes() {
-    for (width, height, sidebar, list) in [(1440, 1000, 260., 320.), (1000, 720, 220., 300.)] {
+fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
+    for (width, height, sidebar, list) in [(1440, 1000, 274., 374.), (1000, 720, 208., 276.)] {
         let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
@@ -1332,6 +1342,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
 
 fn cached_detail(id: &str, name: &str) -> plicowarden_sdk::service::ItemDetails {
     plicowarden_sdk::service::ItemDetails {
+        record_fields: vec![],
         attachments: vec![],
         id: id.into(),
         name: name.into(),
@@ -2077,4 +2088,103 @@ fn send_list_filters_and_requires_confirmation_before_deleting() {
     click(&mut ui, "Delete Send");
     click(&mut ui, "Delete permanently");
     assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::Delete(target)) if *target==id))));
+}
+
+#[test]
+fn health_findings_open_the_selected_login() {
+    let mut ui = Tester::new(
+        PreviewConfig {
+            screen: "health".into(),
+            ..Default::default()
+        }
+        .app(),
+        1200,
+        820,
+    )
+    .unwrap();
+    click(&mut ui, "Weak passwords");
+    click(&mut ui, "Review Notion");
+    assert!(ui.view().router.show(plicowarden::model::Page::Vault));
+    assert_eq!(ui.view().selected, "notion");
+}
+
+#[test]
+fn appearance_overrides_the_system_and_can_disable_icons() {
+    use plicowarden::appearance::ThemeMode;
+    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    click(&mut ui, "Settings");
+    click(&mut ui, "Dark");
+    assert!(ui.view().appearance.theme.is_dark(false));
+    click(&mut ui, "Light");
+    assert!(!ui.view().appearance.theme.is_dark(true));
+    click(&mut ui, "System");
+    assert_eq!(ui.view().appearance.theme, ThemeMode::System);
+    ui.execute(Command::Click {
+        role: "checkbox".into(),
+        label: "Show website icons".into(),
+        occurrence: None,
+    })
+    .unwrap();
+    assert!(!ui.view().appearance.site_icons);
+}
+
+#[test]
+fn language_switch_preserves_filter_keys() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "Settings");
+    click(&mut ui, "简体中文");
+    click(&mut ui, "关闭设置");
+    click(&mut ui, "收藏夹");
+    assert_eq!(ui.view().filter, "Favorites");
+    click(&mut ui, "设置");
+    click(&mut ui, "English");
+    click(&mut ui, "Close settings");
+    assert_eq!(ui.view().filter, "Favorites");
+}
+
+#[test]
+fn breach_lookup_requires_explicit_confirmation() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.selected = "github".into();
+    let mut detail = cached_detail("github", "GitHub");
+    detail.has_password = true;
+    app.details = Some(detail);
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let requested = |app: &Warden| {
+        app.commands.iter().any(|command|matches!(command,plicowarden::model::HostCommand::Account { request,.. } if matches!(request.as_ref(),plicowarden_sdk::Request::CheckExposure(id) if id=="github")))
+    };
+    click(&mut ui, "Check for breaches");
+    assert!(!requested(ui.view()));
+    click(&mut ui, "Cancel");
+    assert!(!requested(ui.view()));
+    click(&mut ui, "Check for breaches");
+    click(&mut ui, "Check online");
+    assert!(requested(ui.view()));
+}
+
+#[test]
+fn passport_number_copy_sends_only_an_item_and_field_reference() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.selected = "github".into();
+    app.items
+        .iter_mut()
+        .find(|item| item.id == "github")
+        .unwrap()
+        .kind = "passport".into();
+    let mut detail = cached_detail("github", "Passport");
+    detail.kind = "passport";
+    detail.username = None;
+    detail.editable = false;
+    detail.record_fields = vec![plicowarden_sdk::service::RecordField {
+        label: "Passport number",
+        value: None,
+    }];
+    app.details = Some(detail);
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    click(&mut ui, "Copy Passport number");
+    assert!(
+        matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account { request,.. }) if matches!(request.as_ref(),plicowarden_sdk::Request::CopyField{id,field} if id=="github" && field=="Passport number"))
+    );
 }

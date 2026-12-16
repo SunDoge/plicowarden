@@ -324,3 +324,36 @@ fn normal_linux_windows_use_native_buttons_while_preview_controls_remain_explici
     );
     assert!(plicowarden::PreviewConfig::default().app().custom_titlebar);
 }
+
+#[test]
+fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
+    let mut source = source(1.);
+    let mut text = TextContext::new();
+    source.prepare_layout(&mut text, 1224, 850).unwrap();
+    let nav = bounds(&source, "All Items");
+    assert!((nav[3] - nav[1] - 37.).abs() < 1.);
+    let check_pair = |source: &ZoomSource, a, b| {
+        let first = bounds(source, a);
+        let next = bounds(source, b);
+        assert!((first[3] - first[1] - 68.).abs() < 1.);
+        assert!((next[1] - first[3] - 2.).abs() < 1.);
+    };
+    check_pair(&source, "Select Figma", "Select GitHub");
+    click(&mut source, &mut text, "Sort by type");
+    check_pair(&source, "Select Airbnb", "Select AliExpress");
+    click(&mut source, &mut text, "Sort by name");
+    check_pair(&source, "Select Figma", "Select GitHub");
+}
+
+#[test]
+fn vault_rows_adapt_on_resize_and_keep_the_two_pixel_gap() {
+    let mut source = source(1.);
+    let mut text = TextContext::new();
+    for (w, h, expected) in [(950, 720, 62.), (1440, 1000, 68.), (820, 640, 62.)] {
+        source.prepare_layout(&mut text, w, h).unwrap();
+        let previous = bounds(&source, "Select Figma");
+        let selected = bounds(&source, "Select GitHub");
+        assert!((selected[3] - selected[1] - expected).abs() < 1.);
+        assert!((selected[1] - previous[3] - 2.).abs() < 1.);
+    }
+}

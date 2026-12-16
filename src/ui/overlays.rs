@@ -70,17 +70,25 @@ fn notification_row(
                     row().gap(6.).padding_top(3.).show(ui, |ui| {
                         if notification.kind == NotificationKind::LoginRequest
                             && let Some(id) = notification.approval_id
-                            && button("Review").ghost().height(24.).show(ui).clicked()
+                            && button(ui.msg("Review"))
+                                .ghost()
+                                .height(24.)
+                                .show(ui)
+                                .clicked()
                         {
                             *review = Some(id);
                         }
                         if notification.kind == NotificationKind::SessionExpired
-                            && button("Sign in").ghost().height(24.).show(ui).clicked()
+                            && button(ui.msg("Sign in"))
+                                .ghost()
+                                .height(24.)
+                                .show(ui)
+                                .clicked()
                         {
                             *sign_in = true;
                         }
                         if notification.kind == NotificationKind::Error
-                            && button("Copy")
+                            && button(ui.msg("Copy"))
                                 .icon(crate::icons::get("copy"))
                                 .ghost()
                                 .height(24.)
@@ -105,6 +113,8 @@ impl Warden {
             ("plus", "New item"),
             ("clock", "One-time Codes"),
             ("sliders", "Generator"),
+            ("shield", "Vault health"),
+            ("mail", "Send"),
             ("settings", "Settings"),
             ("grid", "Vault statistics"),
             ("globe", "About Plicowarden"),
@@ -121,7 +131,11 @@ impl Warden {
             ("person", "Accounts"),
         ]
         .into_iter()
-        .filter(|(_, label)| query.is_empty() || label.to_lowercase().contains(&query))
+        .filter(|(_, label)| {
+            query.is_empty()
+                || label.to_lowercase().contains(&query)
+                || ui.msg(label).contains(&query)
+        })
         .map(|(icon, label)| PaletteEntry::Command { icon, label })
         .collect();
         entries.extend(
@@ -142,18 +156,19 @@ impl Warden {
         self.palette_index = self.palette_index.min(len.saturating_sub(1));
         let mut activate = false;
         let mut cancel = false;
-        let response = modal("Search", *state)
+        let response = modal(ui.msg("Search"), *state)
             .width(560.)
             .motion(plico::Motion::None)
             .show(ui, |ui| {
                 let mut scroll_to = None;
                 column().width_full().gap(10.).show(ui, |ui| {
-                    let response = text_input("Search vault or commands", &mut self.palette_query)
-                        .navigation(true)
-                        .autofocus(true)
-                        .width_full()
-                        .placeholder("Search items or commands")
-                        .show(ui);
+                    let response =
+                        text_input(ui.msg("Search vault or commands"), &mut self.palette_query)
+                            .navigation(true)
+                            .autofocus(true)
+                            .width_full()
+                            .placeholder(ui.msg("Search items or commands"))
+                            .show(ui);
                     if response.changed() {
                         self.palette_index = 0;
                     }
@@ -210,7 +225,7 @@ impl Warden {
                                     .padding_bottom(2.)
                                     .width_full()
                                     .show(ui, |ui| {
-                                        text("COMMANDS")
+                                        text(ui.msg("COMMANDS"))
                                             .font_size(10.)
                                             .weight(650)
                                             .color(MUTED)
@@ -226,7 +241,7 @@ impl Warden {
                                 ui.keyed(
                                     crate::model::business_key(&format!("command {command_at}")),
                                     |ui| {
-                                        if button_base(*label)
+                                        if button_base(ui.msg(label))
                                             .width_full()
                                             .height(32.)
                                             .padding_x(8.)
@@ -253,7 +268,7 @@ impl Warden {
                                                 column().width(0.).grow(1.).min_width(0.).show(
                                                     ui,
                                                     |ui| {
-                                                        text(*label)
+                                                        text(ui.msg(label))
                                                             .font_size(13.)
                                                             .color(if selected {
                                                                 Color::Accent
@@ -288,7 +303,7 @@ impl Warden {
                                     .padding_bottom(2.)
                                     .width_full()
                                     .show(ui, |ui| {
-                                        text("ITEMS")
+                                        text(ui.msg("ITEMS"))
                                             .font_size(10.)
                                             .weight(650)
                                             .color(MUTED)
@@ -353,7 +368,10 @@ impl Warden {
                             }
                             if entries.is_empty() {
                                 column().padding(12.).width_full().show(ui, |ui| {
-                                    text("No matches").font_size(13.).color(MUTED).show(ui);
+                                    text(ui.msg("No matches"))
+                                        .font_size(13.)
+                                        .color(MUTED)
+                                        .show(ui);
                                 });
                             }
                         });
@@ -371,6 +389,10 @@ impl Warden {
                     }
                     "One-time Codes" => self.open_totp(),
                     "Generator" => self.open_generator(),
+                    "Vault health" if !self.busy && self.editor.is_none() => self.open_health(),
+                    "Send" if !self.busy && self.editor.is_none() && !self.transfer_dialog => {
+                        self.open_sends()
+                    }
                     "Settings" => self.settings_open = true,
                     "Vault statistics" => {
                         self.settings_tab = "stats".into();
@@ -417,7 +439,7 @@ impl Warden {
         let mut close = false;
         let mut copy = None;
         let scrim = ui.theme().with_alpha(Color::Literal(0x000000), 0.12);
-        if button("Dismiss notifications")
+        if button(ui.msg("Dismiss notifications"))
             .absolute(0., 0.)
             .width(viewport_width)
             .height(viewport_height)
@@ -463,10 +485,17 @@ impl Warden {
                     .align(Align::Center)
                     .gap(8.)
                     .show(ui, |ui| {
-                        text("Notifications").font_size(15.).weight(700).show(ui);
+                        text(ui.msg("Notifications"))
+                            .font_size(15.)
+                            .weight(700)
+                            .show(ui);
                         spacer().show(ui);
                         if !self.notifications.is_empty()
-                            && button("Clear read").ghost().height(26.).show(ui).clicked()
+                            && button(ui.msg("Clear read"))
+                                .ghost()
+                                .height(26.)
+                                .show(ui)
+                                .clicked()
                         {
                             self.clear_read_notifications();
                         }
@@ -486,8 +515,11 @@ impl Warden {
                         .padding(24.)
                         .show(ui, |ui| {
                             glyph(ui, "bell", 22., MUTED);
-                            text("No notifications").font_size(14.).weight(600).show(ui);
-                            text("Errors and device signing requests appear here.")
+                            text(ui.msg("No notifications"))
+                                .font_size(14.)
+                                .weight(600)
+                                .show(ui);
+                            text(ui.msg("Errors and device signing requests appear here."))
                                 .font_size(12.)
                                 .color(MUTED)
                                 .show(ui);

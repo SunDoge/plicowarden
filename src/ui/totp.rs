@@ -75,11 +75,15 @@ fn totp_code_row(
                 13.,
                 if copied { Color::Success } else { MUTED },
             );
-            text(if copied { "Copied" } else { "Copy" })
-                .font_size(12.)
-                .weight(600)
-                .color(if copied { Color::Success } else { INK })
-                .show(ui);
+            text(if copied {
+                ui.msg("Copied")
+            } else {
+                ui.msg("Copy")
+            })
+            .font_size(12.)
+            .weight(600)
+            .color(if copied { Color::Success } else { INK })
+            .show(ui);
         })
         .response
         .clicked()
@@ -154,7 +158,7 @@ impl Warden {
                                     .gap(2.)
                                     .show(ui, |ui| {
                                         row().align(Align::Center).gap(8.).show(ui, |ui| {
-                                            text("One-time Codes")
+                                            text(ui.msg("One-time Codes"))
                                                 .font_size(20.)
                                                 .weight(700)
                                                 .color(INK)
@@ -178,7 +182,7 @@ impl Warden {
                                                 });
                                         });
                                         text(if self.authenticated {
-                                            "Live verification codes generated locally on this device."
+                                            ui.msg("Live verification codes generated locally on this device.")
                                         } else {
                                             "Demonstration verification codes · sign in to view your vault codes."
                                         })
@@ -188,8 +192,8 @@ impl Warden {
                                     });
                             });
                         column().width(240.).shrink(0.).show(ui, |ui| {
-                            search_field("Filter one-time codes", &mut self.totp_query)
-                                .placeholder("Filter codes…")
+                            search_field(ui.msg("Filter one-time codes"), &mut self.totp_query)
+                                .placeholder(ui.msg("Filter codes…"))
                                 .show(ui);
                         });
                     });
@@ -223,9 +227,9 @@ impl Warden {
                                     glyph(ui, "clock", 18., MUTED);
                                 });
                             text(if query.is_empty() {
-                                "No one-time codes yet"
+                                ui.msg("No one-time codes yet")
                             } else {
-                                "No matching codes"
+                                ui.msg("No matching codes")
                             })
                             .font_size(14.)
                             .weight(600)
@@ -234,13 +238,13 @@ impl Warden {
                             text(if query.is_empty() {
                                 "Add an authenticator key to any login item to see live codes here."
                             } else {
-                                "Try a different keyword or clear the search filter."
+                                ui.msg("Try a different keyword or clear the search filter.")
                             })
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
                             if !query.is_empty()
-                                && button("Clear filter")
+                                && button(ui.msg("Clear filter"))
                                     .height(28.)
                                     .radius(RADIUS)
                                     .background(Color::Control)
@@ -345,7 +349,7 @@ impl Warden {
                                                                 .justify(Justify::Center)
                                                                 .shrink(0.)
                                                                 .show_children(ui, |ui| {
-                                                                    text("Open")
+                                                                    text(ui.msg("Open"))
                                                                         .font_size(11.)
                                                                         .weight(600)
                                                                         .color(MUTED)
@@ -437,7 +441,7 @@ impl Warden {
                                                                                 ui, "sync", 13.,
                                                                                 MUTED,
                                                                             );
-                                                                            text("Load")
+                                                                            text(ui.msg("Load"))
                                                                                 .font_size(12.)
                                                                                 .weight(600)
                                                                                 .color(INK)

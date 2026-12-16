@@ -45,6 +45,39 @@ fn shader_color(theme: plico::Theme, color: Color) -> [f32; 4] {
         .map(|channel| f32::from(channel) / 255.)
 }
 
+// One static material for the vault's colored tiles and selected row.
+// A narrow upper rim catches light while the lower edge shades the base tint.
+static TINT_FINISH: ShaderAsset = ShaderAsset::new(
+    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
+        let tint = plico.values[0];
+        let y = clamp(0.84 * uv.y + 0.16 * uv.x, 0.0, 1.0);
+        let rim = 1.0 - smoothstep(0.0, 1.5, uv.y * plico.resolution_time_scale.y);
+        let light = 0.24 * (1.0 - smoothstep(0.0, 0.68, y)) + 0.18 * rim;
+        let shade = 0.21 * smoothstep(0.28, 1.0, y);
+        let rgb = mix(tint.rgb, vec3<f32>(1.0), light * tint.a);
+        return vec4<f32>(rgb * (1.0 - shade * tint.a), 1.0);
+    }"#,
+);
+
+#[component]
+pub(crate) fn tint_finish(ui: &mut Ui, tint: Color, radius: f32, strength: f32) {
+    let prefs = ui.display_preferences();
+    if prefs.high_contrast || prefs.reduce_transparency {
+        return;
+    }
+    let [r, g, b, _] = shader_color(*ui.theme(), tint);
+    let _ = shader(&TINT_FINISH)
+        .absolute(0., 0.)
+        .width_full()
+        .height_full()
+        .radius(radius)
+        .clip(true)
+        .corner_smoothing(1.)
+        .values(&[r, g, b, strength])
+        .animated(false)
+        .show(ui);
+}
+
 /// Deep midnight aurora & rotating cryptographic orbital field for the login/lock
 /// brand hero pane: domain-warped plasma aurora, sub-pixel constellation grid,
 /// and dual rotating precision orbital rings with specular arc highlights.
@@ -368,35 +401,6 @@ static TOTP_RING: ShaderAsset = ShaderAsset::new(
     }"#,
 );
 
-/// Soft brand-tinted top ambient aura for the detail canvas header.
-/// Smoothly blends toward the active item's accent hue without lowering text contrast.
-static DETAIL_BRAND_AURA: ShaderAsset = ShaderAsset::new(
-    r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
-        let tint = clamp(plico.values[0].xyz, vec3<f32>(0.0), vec3<f32>(1.0));
-        let sweep = plico.values[0].w;
-
-        // Primary radial wash anchored behind the brand icon on the upper-left,
-        // paired with a secondary soft lobe on the upper-right.
-        let p_left = (uv - vec2<f32>(0.16, -0.15)) * vec2<f32>(1.35, 2.2);
-        let p_right = (uv - vec2<f32>(0.82, -0.25)) * vec2<f32>(1.1, 2.0);
-        let lobe1 = exp(-dot(p_left, p_left) * 2.1);
-        let lobe2 = exp(-dot(p_right, p_right) * 1.9) * 0.55;
-
-        // Smooth vertical fade to zero well before the bottom edge.
-        let v_fade = pow(clamp(1.0 - uv.y, 0.0, 1.0), 1.65);
-
-        // Subtle top specular hairline and diagonal sheen during item switches.
-        let top_edge = exp(-uv.y * 28.0) * 0.22;
-        let sheen_pos = mix(-0.35, 1.35, sweep);
-        let diag = (uv.x - uv.y * 0.28) - sheen_pos;
-        let sheen = exp(-diag * diag * 42.0) * sin(clamp(sweep, 0.0, 1.0) * 3.14159265) * 0.14;
-
-        let alpha = clamp((lobe1 * 0.13 + lobe2 * 0.08 + top_edge * 0.10 + sheen) * v_fade, 0.0, 0.20);
-        let col = mix(tint, vec3<f32>(1.0), top_edge * 0.35 + sheen * 1.2);
-        return vec4<f32>(col * alpha, alpha);
-    }"#,
-);
-
 /// Quantum entropy forge backdrop for the generator result card:
 /// subtle strength-tinted ambient wash plus a one-shot luminous sweep on each generation.
 static ENTROPY_FORGE: ShaderAsset = ShaderAsset::new(
@@ -580,7 +584,7 @@ pub(crate) fn payment_card_visual(
                             .weight(700)
                             .color(Color::Literal(0xe2ecff))
                             .show(ui);
-                            text("VIRTUAL VAULT")
+                            text(ui.msg("VIRTUAL VAULT"))
                                 .font_size(10.)
                                 .weight(600)
                                 .color(Color::Literal(0x94b2df))
@@ -607,7 +611,7 @@ pub(crate) fn payment_card_visual(
                                     .min_width(0.)
                                     .gap(2.)
                                     .show(ui, |ui| {
-                                        text("CARDHOLDER")
+                                        text(ui.msg("CARDHOLDER"))
                                             .font_size(9.)
                                             .weight(600)
                                             .color(Color::Literal(0x94b2df))
@@ -626,7 +630,7 @@ pub(crate) fn payment_card_visual(
                                     .gap(2.)
                                     .shrink(0.)
                                     .show(ui, |ui| {
-                                        text("EXPIRES")
+                                        text(ui.msg("EXPIRES"))
                                             .font_size(9.)
                                             .weight(600)
                                             .color(Color::Literal(0x94b2df))
@@ -717,7 +721,7 @@ pub(crate) fn strength_meter(ui: &mut Ui, bits: f32, subtitle: &str) {
             .align(Align::Center)
             .justify(Justify::SpaceBetween)
             .show(ui, |ui| {
-                text(subtitle)
+                text(ui.msg(subtitle))
                     .font_size(12.)
                     .weight(600)
                     .color(tone)
@@ -817,7 +821,7 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    button_base(label)
+    button_base(ui.msg(label))
         .width(32.)
         .height(32.)
         .padding(0.)
@@ -849,65 +853,6 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
         })
         .response
         .clicked()
-}
-
-fn literal_rgb(hex: u32) -> [f32; 3] {
-    [
-        f32::from(((hex >> 16) & 0xff) as u8) / 255.,
-        f32::from(((hex >> 8) & 0xff) as u8) / 255.,
-        f32::from((hex & 0xff) as u8) / 255.,
-    ]
-}
-
-struct AuraSweepState {
-    last_color: u32,
-    started_at: Option<std::time::Duration>,
-}
-
-/// Smoothly spring-interpolated brand aura behind the detail card header.
-#[component]
-pub(crate) fn detail_brand_aura(ui: &mut Ui, color: u32) {
-    let [tr, tg, tb] = literal_rgb(color);
-    let (r, _) = sample_spring(ui, tr, 14., 0.92);
-    let (g, _) = sample_spring(ui, tg, 14., 0.92);
-    let (b, _) = sample_spring(ui, tb, 14., 0.92);
-    let now = ui.now();
-    let reduced_motion = ui.display_preferences().reduce_motion;
-    let sweep = ui.local(
-        || AuraSweepState {
-            last_color: color,
-            started_at: None,
-        },
-        |state, ui| {
-            if state.last_color != color {
-                state.last_color = color;
-                state.started_at = (!reduced_motion).then_some(now);
-            }
-            if reduced_motion {
-                state.started_at = None;
-                return 0.;
-            }
-            let Some(started) = state.started_at else {
-                return 0.;
-            };
-            let raw = now.saturating_sub(started).as_secs_f32() / 0.52;
-            if raw >= 1. {
-                state.started_at = None;
-                0.
-            } else {
-                ui.request_animation_frame();
-                Easing::EaseOut.sample(f64::from(raw)) as f32
-            }
-        },
-    );
-    let _ = shader(&DETAIL_BRAND_AURA)
-        .absolute(0., 0.)
-        .width_full()
-        .height(108.)
-        .radius(RADIUS)
-        .values(&[r, g, b, sweep])
-        .animated(false)
-        .show(ui);
 }
 
 struct ForgePulseState {

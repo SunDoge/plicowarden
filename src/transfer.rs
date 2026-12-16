@@ -217,7 +217,7 @@ impl Warden {
             self.show_plaintext_export_confirmation(ui);
             return;
         }
-        if modal("Import / Export", self.transfer_modal_open)
+        if modal(ui.msg("Import / Export"), self.transfer_modal_open)
             .width(600.)
             .show(ui, |ui| {
                 self.show_transfer_body(ui);
@@ -233,28 +233,29 @@ impl Warden {
     #[component]
     fn show_plaintext_export_confirmation(&mut self, ui: &mut Ui) {
         let mut cancel = false;
-        let dismissed = modal("Confirm plaintext export", true)
+        let dismissed = modal(ui.msg("Confirm plaintext export"), true)
             .width(420.)
             .dismiss_on_backdrop(false)
             .dismiss_on_escape(!self.busy)
             .show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
-                    text("Confirm plaintext export").font_size(18.).weight(650).show(ui);
-                    text("Enter your master password to save an unencrypted copy of your personal vault.")
+                    text(ui.msg("Confirm plaintext export")).font_size(18.).weight(650).show(ui);
+                    text(ui.msg("Enter your master password to save an unencrypted copy of your personal vault."))
                         .color(MUTED).show(ui);
+                    let placeholder=ui.msg("Master password");
                     let submitted = buffer_input(
                         ui,
                         "Master password",
                         &self.transfer.master_password,
-                        |input| input.placeholder("Master password").autofocus(true).width_full().disabled(self.busy),
+                        |input| input.placeholder(placeholder).autofocus(true).width_full().disabled(self.busy),
                     ).submitted();
                     if !self.error.is_empty() {
                         text(&self.error).color(Color::Danger).show(ui);
                     }
                     row().gap(8.).width_full().justify(Justify::End).show(ui, |ui| {
-                        cancel = button("Cancel").ghost().disabled(self.busy).show(ui).clicked();
+                        cancel = button(ui.msg("Cancel")).ghost().disabled(self.busy).show(ui).clicked();
                         let ready = !self.busy && !self.transfer.master_password.is_empty();
-                        let clicked = button(if self.busy { "Confirming…" } else { "Confirm" })
+                        let clicked = button(if self.busy { ui.msg("Confirming…") } else { ui.msg("Confirm") })
                             .primary().disabled(!ready).show(ui).clicked();
                         if ready && (clicked || submitted) {
                             let password = self.transfer.master_password.take();
@@ -277,7 +278,7 @@ impl Warden {
         let disabled = !self.authenticated || self.busy || self.transfer_dialog;
         column().width_full().gap(12.).show(ui, |ui| {
             row().width_full().align(Align::Center).gap(12.).show(ui, |ui| {
-                column().grow(1.).show(ui, |ui| { text("Import / Export").font_size(22.).weight(700).show(ui); });
+                column().grow(1.).show(ui, |ui| { text(ui.msg("Import / Export")).font_size(22.).weight(700).show(ui); });
                 if tool(ui, "close", "Close import / export", false) {
                     self.transfer_modal_open = false;
                 }
@@ -287,11 +288,11 @@ impl Warden {
                 choice("Import", &mut self.transfer.import, true).show(ui);
             });
             if !self.authenticated {
-                column().width_full().show(ui, |ui| { text("Connect your account before importing or exporting your vault.").color(MUTED).show(ui); });
+                column().width_full().show(ui, |ui| { text(ui.msg("Connect your account before importing or exporting your vault.")).color(MUTED).show(ui); });
             }
             if !self.transfer.import {
-                text("Export personal vault").font_size(18.).weight(650).show(ui);
-                column().width_full().show(ui, |ui| { text("JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded.").font_size(13.).color(MUTED).show(ui); });
+                text(ui.msg("Export personal vault")).font_size(18.).weight(650).show(ui);
+                column().width_full().show(ui, |ui| { text(ui.msg("JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded.")).font_size(13.).color(MUTED).show(ui); });
                 let options = [
                     ("encrypted".into(), "Password-protected JSON".into()),
                     ("json".into(), "JSON (unencrypted)".into()),
@@ -300,23 +301,23 @@ impl Warden {
                     picker(ui, "Export format", &mut self.transfer.format, &options);
                 });
                 if self.transfer.format == "encrypted" {
-                    text("Export password").font_size(13.).weight(600).show(ui);
+                    text(ui.msg("Export password")).font_size(13.).weight(600).show(ui);
                     buffer_input(ui, "Export password", &self.transfer.export_password, |input| input.width_full().disabled(disabled));
-                    text("Confirm export password").font_size(13.).weight(600).show(ui);
+                    text(ui.msg("Confirm export password")).font_size(13.).weight(600).show(ui);
                     buffer_input(ui, "Confirm export password", &self.transfer.confirmation, |input| input.width_full().disabled(disabled));
-                    column().width_full().show(ui, |ui| { text("Use at least 8 characters. You will need this password to restore the export.").font_size(12.).color(MUTED).show(ui); });
+                    column().width_full().show(ui, |ui| { text(ui.msg("Use at least 8 characters. You will need this password to restore the export.")).font_size(12.).color(MUTED).show(ui); });
                 } else {
-                    column().width_full().show(ui, |ui| { text("This file will contain your passwords in plain text.").color(Color::Warning).show(ui); });
-                    checkbox("Export without encryption", &mut self.transfer.plaintext_ack).disabled(disabled).show(ui);
+                    column().width_full().show(ui, |ui| { text(ui.msg("This file will contain your passwords in plain text.")).color(Color::Warning).show(ui); });
+                    checkbox(ui.msg("Export without encryption"), &mut self.transfer.plaintext_ack).disabled(disabled).show(ui);
                 }
-                column().width_full().show(ui, |ui| { text("Choose a new filename; existing files will not be overwritten.").font_size(12.).color(MUTED).show(ui); });
-                if button("Export vault to file").icon(crate::icons::get("save")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.export_ready()).show(ui).clicked()
+                column().width_full().show(ui, |ui| { text(ui.msg("Choose a new filename; existing files will not be overwritten.")).font_size(12.).color(MUTED).show(ui); });
+                if button(ui.msg("Export vault to file")).icon(crate::icons::get("save")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.export_ready()).show(ui).clicked()
                 {
                     self.begin_export();
                 }
             } else {
-                text("Import into personal vault").font_size(18.).weight(650).show(ui);
-                column().width_full().show(ui, |ui| { text("Choose a file up to 10 MiB. Importing the same file twice creates duplicates.").font_size(13.).color(MUTED).show(ui); });
+                text(ui.msg("Import into personal vault")).font_size(18.).weight(650).show(ui);
+                column().width_full().show(ui, |ui| { text(ui.msg("Choose a file up to 10 MiB. Importing the same file twice creates duplicates.")).font_size(13.).color(MUTED).show(ui); });
                 let options = [
                     ("backup".into(), "Bitwarden password-protected JSON".into()),
                     ("kdbx".into(), "KeePass database".into()),
@@ -333,17 +334,17 @@ impl Warden {
                 text(password_label).font_size(13.).weight(600).show(ui);
                 buffer_input(ui, password_label, &self.transfer.import_password, |input| input.width_full().disabled(disabled));
                 if !backup {
-                    text("Key file path (optional)").font_size(13.).weight(600).show(ui);
-                    text_input("Key file path", &mut self.transfer.key_file).width_full().disabled(disabled).show(ui);
+                    text(ui.msg("Key file path (optional)")).font_size(13.).weight(600).show(ui);
+                    text_input(ui.msg("Key file path"), &mut self.transfer.key_file).width_full().disabled(disabled).show(ui);
                 }
-                checkbox("Import into my personal vault", &mut self.transfer.import_ack).disabled(disabled).show(ui);
-                if button("Choose file and import").icon(crate::icons::get("plus")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.import_ack || (backup && self.transfer.import_password.is_empty())).show(ui).clicked()
+                checkbox(ui.msg("Import into my personal vault"), &mut self.transfer.import_ack).disabled(disabled).show(ui);
+                if button(ui.msg("Choose file and import")).icon(crate::icons::get("plus")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.transfer.import_ack || (backup && self.transfer.import_password.is_empty())).show(ui).clicked()
                 {
                     self.begin_import();
                 }
             }
             if self.transfer_dialog {
-                column().width_full().show(ui, |ui| { text("Choose a file in the system dialog.").color(MUTED).show(ui); });
+                column().width_full().show(ui, |ui| { text(ui.msg("Choose a file in the system dialog.")).color(MUTED).show(ui); });
             }
         });
     }

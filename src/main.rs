@@ -65,8 +65,10 @@ fn main() -> Result<(), Error> {
     let data_dir = directories::ProjectDirs::from("", "", "Plicowarden");
     let flight_recorder = logging::init(data_dir.as_ref().map(|d| d.data_local_dir()), auth_trace);
     tracing::info!(target: "plicowarden::app_log", version = env!("CARGO_PKG_VERSION"), "Application started");
-    let (desktop, tray) = plicowarden::desktop::integration();
-    let host = Host::new(Warden::default(), true)
+    let host = Host::new(Warden::default(), true);
+    let (desktop, tray) = plicowarden::desktop::integration(host.app.appearance.language);
+    let shortcuts = desktop.shortcuts(host.app.appearance.global_shortcuts);
+    let host = host
         .with_desktop(desktop)
         .with_flight_recorder(flight_recorder);
     let mut window_options = plicowarden::display::window_options(host.app.custom_titlebar);
@@ -81,7 +83,8 @@ fn main() -> Result<(), Error> {
             d.data_local_dir().join("persisted-state.plico"),
         )
     });
-    let mut extensions: Vec<Box<dyn plico_desktop::ShellExtension>> = vec![Box::new(tray)];
+    let mut extensions: Vec<Box<dyn plico_desktop::ShellExtension>> =
+        vec![Box::new(tray), shortcuts];
     if let Some(extension) = persisted {
         extensions.push(Box::new(extension));
     }

@@ -24,6 +24,25 @@ export default suite([
       click(button("New text")), expect(textbox("Send password")).exists(), capture("editor"),
     ],
   })),
+  ...matrix(viewports, viewport => recipe(`health-${viewport.name}`, {
+    state: demoVault({ screen: "health" }), viewport,
+    steps: [
+      expect(button("Review GitHub")).exists(), capture("overview"),
+      click(button("Weak passwords")), expect(button("Review Notion")).exists(), capture("weak"),
+    ],
+  })),
+  recipe("chinese", {
+    state: demoVault({ screen: "chinese" }), viewport: viewports[0],
+    steps: [
+      expect(button("所有条目")).exists(), capture("vault"),
+      click(button("生成器")), advance(250), expect(button("生成密码")).exists(), capture("generator"),
+      click(button("设置")), expect(button("关闭设置")).exists(), capture("settings"),
+    ],
+  }),
+  recipe("dark-vault", {
+    state: demoVault({ screen: "dark" }), viewport: viewports[0],
+    steps: [expect(button("Select GitHub")).exists(), capture("vault"), click(button("Settings")), capture("appearance")],
+  }),
   recipe("favorites-motion", {
     state: demoVault(), viewport: viewports[0],
     steps: [

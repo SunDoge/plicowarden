@@ -31,7 +31,22 @@ impl FrameSource for DesktopSource {
         if is_activity(&event) {
             self.0.view.note_activity();
         }
-        self.0.handle_event(event)
+        let mut changed = false;
+        if let UiEvent::WindowMetrics(metrics) = &event
+            && let Some(scheme) = metrics.color_scheme
+        {
+            let app = &mut self.0.view.app;
+            let dark = scheme == plico_renderer::ColorScheme::Dark;
+            changed = app.system_dark != dark
+                && app.appearance.theme == crate::appearance::ThemeMode::System;
+            app.system_dark = dark;
+        }
+        let mut response = self.0.handle_event(event);
+        if changed {
+            self.0.request_rebuild();
+            response.request_redraw = true;
+        }
+        response
     }
 
     fn handle_semantic_action(&mut self, action: SemanticAction) -> bool {
@@ -92,5 +107,32 @@ fn is_activity(event: &UiEvent) -> bool {
         UiEvent::Wheel(wheel) => wheel.delta_x != 0. || wheel.delta_y != 0.,
         UiEvent::Gesture(_) => true,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Warden, appearance::ThemeMode};
+    use plico_tree::TreeView;
+    #[test]
+    fn system_appearance_tracks_window_metrics_but_manual_mode_wins() {
+        let mut source = DesktopSource::new(Host::new(Warden::default(), false));
+        let mut metrics = plico_renderer::WindowMetrics {
+            color_scheme: Some(plico_renderer::ColorScheme::Dark),
+            ..Default::default()
+        };
+        assert!(
+            source
+                .handle_event(UiEvent::WindowMetrics(metrics))
+                .request_redraw
+        );
+        assert!(source.0.view.theme().is_dark());
+        source.0.view.app.appearance.theme = ThemeMode::Dark;
+        metrics.color_scheme = Some(plico_renderer::ColorScheme::Light);
+        source.handle_event(UiEvent::WindowMetrics(metrics));
+        assert!(source.0.view.theme().is_dark());
+        source.0.view.app.appearance.theme = ThemeMode::System;
+        assert!(!source.0.view.theme().is_dark());
     }
 }

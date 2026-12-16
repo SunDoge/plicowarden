@@ -1,9 +1,17 @@
 # Platform integration
 
+## Global shortcuts
+
+Enable global shortcuts under Settings → Appearance. Plico registers them on
+the desktop event loop and releases them on disable or quit. Search brings
+the window forward and respects locks and pending dialogs. Lock runs the
+same action as the tray menu. Registration failures disable both bindings
+and appear under Appearance. Wayland may ask for permission and assign
+different keys. Settings displays the registered triggers when available.
+
 ## Window and interface scale
 
-Native macOS windows start at 1224×850 logical points and 85% interface scale;
-other platforms default to 1440×1000 and 100%. Settings → Appearance changes
+Windows start at 950×720 logical units and 100% interface scale on all platforms. Settings → Appearance changes
 the whole interface, including pointer, accessibility and IME geometry. Use
 Cmd +/−/0 on macOS and Ctrl +/−/0 elsewhere.
 

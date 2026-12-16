@@ -11,7 +11,7 @@ authorized live sandbox check is recorded in `experiments/live-vault-validation.
 | Capability | Current behavior | Verification limit |
 | --- | --- | --- |
 | Vault navigation | Navigation, list and details default to three columns down to 900 logical px; below that the sidebar becomes a pane and below 640 px the list and detail switch one at a time | UI and viewport tests |
-| Command palette | Header trigger (search icon on narrow windows) opens six global commands and up to eight matching vault items; choosing an item selects it and closes the palette | Recipe and focus tests |
+| Command palette | Header trigger (search icon on narrow windows) opens global commands including Vault health and Send and up to eight matching vault items; choosing an item selects it and closes the palette | Recipe and focus tests |
 | Search and filters | Active-account in-memory SQLite FTS5 for names/usernames/URIs/notes/text fields, plus type/favorites/folder/archive/trash/TOTP/passkey filters | Multi-term/CJK/literal matching and stale response tests; live cached-note search checked; advanced Lunr syntax pending |
 | Login | Saved-account local master-password unlock, account switching/add/remove, Email → password, a persistent target-server identity through password/2FA/progress/error states, US/EU/self-hosted endpoints, supported 2FA, cancel, retry, animated busy indicator and worker-driven authentication/sync/unlock stages | Synthetic replies/configuration and desktop/compact login captures; authorized Edgewarden account login via SDK and UI host, authenticator challenge/invalid-code/valid-code paths checked |
 | Device sign-in and approval | Starts a request from the password step, displays the fingerprint phrase and polls until approval, denial or expiry. The approving vault receives authenticated SignalR wakeups while unlocked, with reconnect/catch-up and 30-second polling fallback; shows account, server, device, IP/location/time and a selectable fingerprint phrase; approval wraps the user key through the official SDK and deny/close never releases it | Two SDK workers against a local protocol fixture matched fingerprints, approved and decrypted the vault after authenticator verification, and rejected a separate request. A compact UI test covers cancellation. Official desktop/mobile interoperability remains unverified. |
@@ -20,19 +20,23 @@ authorized live sandbox check is recorded in `experiments/live-vault-validation.
 | Folders | Create/rename/delete, single/bulk move, folder/no-folder filtering | Authorized live create/rename/delete and single-item move in/out; bulk/filter tests remain synthetic |
 | Secrets | Explicit reveal/copy, password history, TOTP generation/expiry, quick copy of username/password/TOTP from the selected login, and operation-specific master password confirmation for protected items | Synthetic SDK and UI tests |
 | Vault passkeys | SDK `has_fido2` presence, sidebar filtering, list indicator and decrypted RP/account/creation metadata in item details; credential IDs and private key material stay behind the service boundary | Synthetic UI metadata test; prior live storage roundtrip; registration, assertion and autofill remain out of scope |
-| Site icons | SDK icon URLs retained; host downloads images asynchronously from the configured icon service, with first-letter fallback | Public Edgewarden icon endpoint checked; bounded worker/cache and dimension guards; no vault tokens attached |
+| Additional records | Filter and inspect existing bank accounts, passports and driver’s licenses. Copy masked numbers through the worker. | Synthetic record permission and copy tests |
+| Breach lookup | Per-login confirmation before a Pwned Passwords range query | Local mock checks the prefix, absence of authorization and matching count |
+| Vault health | Local SDK strength score below 3, exact password reuse, same username and website, HTTP URIs and expiring cards. Reports contain item IDs, categories and counts. Protected entries are skipped. | Encrypted synthetic vault, date boundaries, result navigation and desktop/compact render recipes |
+| Vault notifications | Unlocked sessions coalesce SignalR vault changes and catch up on reconnect. Background snapshots wait for item editing to finish and invalidate old details. | Local WebSocket, MessagePack and model tests. Live cross-device delivery pending. |
+| Site icons | Optional in Appearance. SDK icon URLs retained; host downloads images asynchronously from the configured icon service, with first-letter fallback | Public Edgewarden icon endpoint checked; bounded worker/cache and dimension guards; no vault tokens attached |
 | Export | Personal non-trashed items/folders, official JSON or password-protected JSON; item count checked before writing; no overwrite; Unix file mode 0600 | Bitwarden CLI restored a Plicowarden encrypted export using a disposable local Edgewarden account |
 | Import | KDBX with optional key file and Bitwarden password-protected JSON; restores to the personal vault and refreshes after upload | Synthetic cross-account encryption test and local restoration of Bitwarden CLI encrypted JSON |
 | Attachments | Download; upload and delete on editable personal items; worker-side encryption and decryption, with a 64 MiB file limit | Local Edgewarden upload, byte-for-byte download and deletion; direct and Azure upload request tests; deployed server verification pending |
 | Bitwarden Send | Text and file creation, list, editing, disable, delete, password, access count and limit, expiration, auto-deletion and link copying | Local Edgewarden verified password-protected recipient access, decryption, file round-trip and deletion. Cloud accounts and Azure uploads remain untested. |
-| Generator | Password, passphrase, username, copy and in-memory history | OS randomness and native-input tests |
+| Generator | SDK password rules, character sets and minimums, passphrase options, word usernames, copy and in-memory history | SDK and native-input tests |
 | SSH agent | Unix signing approval, per-signature timeout/lock revocation, and an in-memory access history (last 200 outcomes with key name, fingerprint and peer PID) under Settings › SSH agent › History | Local synthetic agent tests; no real vault integration |
 | Tray / notifications | Native menu (open/lock/quit), close-to-tray with fallback, saved close/notification preferences, privacy-safe SSH and device sign-in approval notifications; authenticated SignalR wakeups with reconnect/catch-up and 30-second polling fallback | SignalR MessagePack framing, environment URL, isolated Linux X11/D-Bus smoke and host lock tests; live notification delivery, native macOS/Windows and packaged notification identity pending |
 | Window chrome | App-drawn controls and OS drag/minimize/close/maximize commands; content zoom independent | Command/geometry tests; macOS runtime pending |
 | Security settings | Device-local auto-lock (1–60 minutes), clipboard expiry (10–120 seconds), minimize after successful copy; meaningful input refreshes a live session | Synthetic expiry, persistence/error and copy command tests; no real clipboard expiry or macOS runtime test |
 | App PIN unlock | Per-account PIN for cached vaults until the app quits | Offline unlock, disable, restart and five-attempt cutoff covered by automated tests |
 | Biometric unlock | Touch ID on macOS and Windows Hello on Windows; enrollment requires master password confirmation for the cached account | Windows 11 VM verified enrollment, cancellation, master-password fallback, offline PIN unlock and disable; fingerprint, face and signed macOS runtime checks pending |
-| Appearance | Triwarden-inspired floating shell: 8px window inset, 260px navigation / 320px list columns (220/260 compact), solid white panels over a pastel wash, compact controls, a settings sheet with its own section sidebar, floating sync/lock footer, branded split login (centered card on narrow windows) and persistent interface zoom | Render recipes; native macOS appearance pending |
+| Appearance | Triwarden-inspired floating shell: 8px window inset, 260px navigation / 320px list columns (220/260 compact), system, light and dark themes, compact controls, a settings sheet with its own section sidebar, floating sync/lock footer, branded split login (centered card on narrow windows) and persistent interface zoom | Render recipes; native macOS appearance pending |
 
 Bulk writes are not transactions: ownership/reprompt guards run before any write,
 then independent server operations can succeed or fail. The result retains failed
@@ -50,7 +54,7 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 | --- | --- |
 | Account/session | Simultaneously unlocked accounts, PIN enrollment across restarts, timeout action choice, richer session/logout semantics |
 | Authentication | SSO, initiating passkey login on this device, WebAuthn/Duo native flows, recovery, registration and password hint/change |
-| Vault types | Bank account, passport and driver's license UI/mutations; richer URI matching |
+| Vault types | Bank account, passport and driver's license creation, editing and export. Richer URI matching |
 | Vault actions | Remaining official context actions; persistent sort/view preferences |
 | Organizations | Vault/collection scope, shared folder membership and permissions, assignment, ownership transfer and org-specific policies |
 | Attachments | Account storage/quota feedback, attachment backup and restoration |
@@ -58,8 +62,8 @@ this app does not claim byte-for-byte parity or full transient-memory erasure.
 | Export formats | CSV, organization exports, authenticated export re-prompt and tested restoration compatibility |
 | Send | Email OTP and item Send editing, password removal, in-app recipient view |
 | Autofill | Browser/native messaging, system credential provider/passkeys and desktop autotype |
-| OS integration | Launch-at-login, deep links and app shortcuts |
-| Settings | Remaining security/account/app preferences, language/theme, favicon/privacy preferences |
+| OS integration | Launch-at-login, deep links and customizable global shortcuts |
+| Settings | Remaining security/account/app preferences, localization of remaining diagnostics and additional privacy preferences |
 | Packaging | Signed/notarized macOS bundle, Windows/Linux packaging, updater and application menus |
 | Verification | Broader real-account sandbox coverage (imports/exports, attachments, organizations), native macOS visual/input/window tests, accessibility/platform review |
 
@@ -100,7 +104,7 @@ returning to the account step clear it. The buffer is not persisted.
 Site icon downloads use a separate host-owned worker (four concurrent requests,
 a bounded queue, up to 512 cached success/failure entries per session). Encoded
 images are capped at 128 KiB and 256×256 pixels. Failures retain the initial
-fallback and do not fail account operations; locking drops the loader/cache.
+fallback and do not fail account operations; locking or disabling website icons drops the loader/cache.
 
 Account caching, SQLite privacy boundaries, offline behavior and active-account search
 are detailed in `accounts-and-cache.md`. Switching accounts locks the previous one.

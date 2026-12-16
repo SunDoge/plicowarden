@@ -1,0 +1,184 @@
+//! Local-only generation. This client has no account, token or vault state.
+use bitwarden_generators::{
+    GeneratorClient, GeneratorClientsExt, PassphraseGeneratorRequest, PasswordGeneratorRequest,
+    UsernameGeneratorRequest,
+};
+use futures_util::FutureExt;
+use snafu::Snafu;
+use std::sync::LazyLock;
+use zeroize::Zeroizing;
+
+static GENERATOR: LazyLock<GeneratorClient> =
+    LazyLock::new(|| bitwarden_core::Client::new(None).generator());
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Password,
+    Passphrase,
+    Username,
+}
+#[derive(Debug, Snafu)]
+pub enum Error {
+    #[snafu(display("Choose at least one character set."))]
+    Empty,
+    #[snafu(display("Increase the password length or reduce the minimum counts."))]
+    Length,
+    #[snafu(display("Enter valid website password rules."))]
+    Rules,
+    #[snafu(display("Enter a separator of 1–8 characters."))]
+    Separator,
+    #[snafu(display("Could not generate a value."))]
+    Generation,
+}
+#[derive(Clone, PartialEq)]
+pub struct Options {
+    pub lowercase: bool,
+    pub uppercase: bool,
+    pub numbers: bool,
+    pub avoid_ambiguous: bool,
+    pub min_number: f64,
+    pub min_special: f64,
+    pub use_rules: bool,
+    pub rules: String,
+    pub separator: String,
+    pub capitalize: bool,
+    pub include_number: bool,
+    pub username_capitalize: bool,
+    pub username_number: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            lowercase: true,
+            uppercase: true,
+            numbers: true,
+            avoid_ambiguous: true,
+            min_number: 1.,
+            min_special: 1.,
+            use_rules: false,
+            rules: String::new(),
+            separator: "-".into(),
+            capitalize: false,
+            include_number: false,
+            username_capitalize: false,
+            username_number: true,
+        }
+    }
+}
+impl Options {
+    pub fn password(&self, length: usize, symbols: bool) -> Result<Zeroizing<String>, Error> {
+        let input = if self.use_rules {
+            if self.rules.trim().is_empty() || self.rules.len() > 2048 {
+                return Err(Error::Rules);
+            }
+            GENERATOR
+                .password_rules(self.rules.clone())
+                .map_err(|_| Error::Rules)?
+        } else {
+            PasswordGeneratorRequest {
+                lowercase: self.lowercase,
+                uppercase: self.uppercase,
+                numbers: self.numbers,
+                special: symbols,
+                length: length.clamp(8, 128) as u8,
+                avoid_ambiguous: self.avoid_ambiguous,
+                min_lowercase: Some(1),
+                min_uppercase: Some(1),
+                min_number: Some(self.min_number as u8),
+                min_special: Some(self.min_special as u8),
+                ..Default::default()
+            }
+        };
+        GENERATOR
+            .password(input)
+            .map(Zeroizing::new)
+            .map_err(|e| match e {
+                bitwarden_generators::PasswordError::NoCharacterSetEnabled => Error::Empty,
+                bitwarden_generators::PasswordError::InvalidLength => Error::Length,
+            })
+    }
+    pub fn passphrase(&self, count: usize) -> Result<Zeroizing<String>, Error> {
+        if !(1..=8).contains(&self.separator.chars().count())
+            || self.separator.chars().any(char::is_control)
+        {
+            return Err(Error::Separator);
+        }
+        GENERATOR
+            .passphrase(PassphraseGeneratorRequest {
+                num_words: count.clamp(3, 20) as u8,
+                word_separator: self.separator.clone(),
+                capitalize: self.capitalize,
+                include_number: self.include_number,
+            })
+            .map(Zeroizing::new)
+            .map_err(|_| Error::Generation)
+    }
+    pub fn username(&self) -> Result<Zeroizing<String>, Error> {
+        // SDK Word completes synchronously. Never dispatch a forwarding service here.
+        let word = |include_number| {
+            GENERATOR
+                .username(UsernameGeneratorRequest::Word {
+                    capitalize: self.username_capitalize,
+                    include_number,
+                })
+                .now_or_never()
+                .and_then(Result::ok)
+                .ok_or(Error::Generation)
+        };
+        let mut second = word(self.username_number)?;
+        if self.username_number {
+            second.insert(second.len() - 4, '-');
+        }
+        Ok(Zeroizing::new(format!("{}-{second}", word(false)?)))
+    }
+}
+pub fn generate(length: usize, symbols: bool) -> Result<Zeroizing<String>, Error> {
+    Options::default().password(length, symbols)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sdk_options_and_rules_are_enforced() {
+        let mut options = Options {
+            lowercase: false,
+            uppercase: false,
+            min_number: 5.,
+            min_special: 3.,
+            ..Default::default()
+        };
+        let pw = options.password(16, true).unwrap();
+        assert!(pw.bytes().all(|b| !b.is_ascii_alphabetic()));
+        assert!(pw.bytes().filter(u8::is_ascii_digit).count() >= 5);
+        assert!(pw.bytes().filter(u8::is_ascii_punctuation).count() >= 3);
+        options.numbers = false;
+        assert!(options.password(12, false).is_err());
+        options.use_rules = true;
+        assert!(options.password(12, false).is_err());
+        options.rules = "minlength: 22; maxlength: 22; required: digit;".into();
+        assert_eq!(options.password(8, false).unwrap().len(), 22);
+    }
+    #[test]
+    fn sdk_phrases_use_long_dictionary_and_custom_separator() {
+        let options = Options {
+            separator: "/".into(),
+            capitalize: true,
+            include_number: true,
+            ..Default::default()
+        };
+        for count in [3, 6, 20] {
+            let phrase = options.passphrase(count).unwrap();
+            assert_eq!(phrase.split('/').count(), count);
+            assert!(phrase.bytes().any(|ch| ch.is_ascii_digit()));
+            for word in phrase.split('/') {
+                assert!(word.as_bytes()[0].is_ascii_uppercase());
+                let original = word
+                    .trim_end_matches(|c: char| c.is_ascii_digit())
+                    .to_lowercase();
+                assert!(bitwarden_crypto::EFF_LONG_WORD_LIST.contains(&original.as_str()));
+            }
+        }
+    }
+}

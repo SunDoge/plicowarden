@@ -22,6 +22,15 @@ pub struct Item {
     pub has_totp: bool,
     pub has_passkey: bool,
 }
+// Keep the fallback tile stable across syncs and renames, without retaining a hostname.
+fn item_color(id: &str) -> u32 {
+    const COLORS: [u32; 10] = [
+        0x2671c9, 0x188269, 0xb65a1a, 0x8450ba, 0x56617b, 0xc53a61, 0x4c61c3, 0x157c94, 0x94651c,
+        0x55555c,
+    ];
+    COLORS[business_key(id) as usize % COLORS.len()]
+}
+
 pub fn demo_items() -> Vec<Item> {
     [
         (
@@ -30,7 +39,7 @@ pub fn demo_items() -> Vec<Item> {
             "hello@example.com",
             "airbnb.com",
             "A",
-            0xe85a6b,
+            0xd63960,
             true,
             "login",
         ),
@@ -40,7 +49,7 @@ pub fn demo_items() -> Vec<Item> {
             "Home",
             "",
             "A",
-            0x82858c,
+            0xce6a0e,
             false,
             "note",
         ),
@@ -50,7 +59,7 @@ pub fn demo_items() -> Vec<Item> {
             "Personal identity",
             "",
             "A",
-            0x89858e,
+            0x8057bf,
             false,
             "identity",
         ),
@@ -60,7 +69,7 @@ pub fn demo_items() -> Vec<Item> {
             "hello@example.com",
             "aliexpress.com",
             "Ali",
-            0xf86734,
+            0xd84a20,
             false,
             "login",
         ),
@@ -70,7 +79,7 @@ pub fn demo_items() -> Vec<Item> {
             "hello@example.com",
             "amazon.com",
             "a",
-            0xe89d35,
+            0xb76410,
             true,
             "login",
         ),
@@ -100,7 +109,7 @@ pub fn demo_items() -> Vec<Item> {
             "hello@example.com",
             "figma.com",
             "F",
-            0x9f64df,
+            0x9250c5,
             false,
             "login",
         ),
@@ -110,7 +119,7 @@ pub fn demo_items() -> Vec<Item> {
             "demo",
             "github.com",
             "G",
-            0x24262c,
+            0x393a42,
             true,
             "login",
         ),
@@ -130,7 +139,7 @@ pub fn demo_items() -> Vec<Item> {
             "hello@example.com",
             "notion.so",
             "N",
-            0x26262b,
+            0x47484d,
             false,
             "login",
         ),
@@ -348,6 +357,8 @@ pub enum Page {
     #[default]
     #[route(id = "vault", label = "Vault")]
     Vault,
+    #[route(id = "health", label = "Vault health")]
+    Health,
     #[route(id = "send", label = "Send")]
     Send,
     #[route(id = "generator", label = "Generator")]
@@ -368,6 +379,7 @@ pub struct Warden {
     pub ascending: bool,
     pub sort_by_type: bool,
     pub transfer: crate::transfer::TransferForm,
+    pub(crate) health: crate::ui::health::HealthPage,
     pub(crate) sends: crate::ui::sends::SendPage,
     pub transfer_dialog: bool,
     pub transfer_modal_open: bool,
@@ -399,6 +411,11 @@ pub struct Warden {
     pub security_saving: bool,
     pub router: plico::Router<Page>,
     pub appearance: Appearance,
+    pub(crate) shortcut_status: String,
+    pub(crate) shortcut_triggers: Option<[String; 2]>,
+    pub(crate) generator_error: Option<generator::Error>,
+    pub generator_options: generator::Options,
+    pub(crate) system_dark: bool,
     pub zoom: plico_desktop::ZoomController,
     pub notice: String,
     pub error: String,
@@ -417,6 +434,7 @@ pub struct Warden {
     /// separate from the global operation ticket so a row switch never tears
     /// down the detail pane or makes the whole vault busy.
     pub detail_ticket: Option<u64>,
+    pub(crate) refresh_detail_on_return: bool,
     /// Loading feedback is delayed so a local-cache hit does not paint a
     /// one-frame spinner that reads as a flash.
     pub detail_loading_started_at: Option<std::time::Duration>,
@@ -503,6 +521,8 @@ pub struct Warden {
     pub symbols: bool,
     pub generator_mode: generator::Mode,
     pub word_count: f64,
+    pub(crate) exposure: Option<(String, u32)>,
+    pub(crate) confirm_exposure: Option<String>,
     pub reveal_history: bool,
     pub reveal_card_number: bool,
     pub shown_card_number: Option<Zeroizing<String>>,
@@ -535,6 +555,7 @@ impl Default for Warden {
             ascending: true,
             sort_by_type: false,
             transfer: Default::default(),
+            health: Default::default(),
             sends: Default::default(),
             transfer_dialog: false,
             transfer_modal_open: false,
@@ -565,6 +586,7 @@ impl Default for Warden {
             security_saving: false,
             router: plico::Router::new(Page::Vault),
             appearance: Appearance::default(),
+            system_dark: false,
             zoom: Appearance::default().zoom_controller(),
             notice: String::new(),
             error: String::new(),
@@ -580,6 +602,7 @@ impl Default for Warden {
             folders: Vec::new(),
             details: None,
             detail_ticket: None,
+            refresh_detail_on_return: false,
             detail_loading_started_at: None,
             detail_transition_started_at: None,
             detail_cache: HashMap::new(),
@@ -644,7 +667,13 @@ impl Default for Warden {
             generated: Zeroizing::new(String::new()),
             history: VecDeque::new(),
             generator_mode: generator::Mode::Password,
+            shortcut_status: String::new(),
+            shortcut_triggers: None,
+            generator_error: None,
+            generator_options: Default::default(),
             word_count: 6.,
+            exposure: None,
+            confirm_exposure: None,
             reveal_history: false,
             reveal_card_number: false,
             shown_card_number: None,
@@ -675,7 +704,10 @@ fn kind_rank(kind: &str) -> u8 {
         "identity" => 2,
         "note" => 3,
         "ssh-key" => 4,
-        _ => 5,
+        "bank-account" => 5,
+        "passport" => 6,
+        "drivers-license" => 7,
+        _ => 8,
     }
 }
 fn now_seconds() -> i64 {
@@ -736,6 +768,9 @@ impl Warden {
                         "Cards" => i.kind == "card",
                         "Identities" => i.kind == "identity",
                         "Secure Notes" => i.kind == "note",
+                        "Bank accounts" => i.kind == "bank-account",
+                        "Passports" => i.kind == "passport",
+                        "Driver’s licenses" => i.kind == "drivers-license",
                         "SSH Keys" => i.kind == "ssh-key",
                         "One-time Codes" => i.has_totp,
                         "Passkeys" => i.has_passkey,
@@ -846,6 +881,7 @@ impl Warden {
         }
         self.ticket = self.ticket.wrapping_add(1);
         if matches!(&request, Request::Details(_)) {
+            self.refresh_detail_on_return = false;
             self.detail_ticket = Some(self.ticket);
             self.detail_loading_started_at = Some(self.frame_time.now);
             self.commands.push(HostCommand::Account {
@@ -893,6 +929,7 @@ impl Warden {
     pub fn apply_deferred_snapshot(&mut self) {
         if self.authenticated
             && self.pending.is_none()
+            && !self.item_confirmation.dialog
             && self.editor.is_none()
             && !self.busy
             && let Some(snapshot) = self.deferred_snapshot.take()
@@ -920,7 +957,9 @@ impl Warden {
     }
     pub fn select(&mut self, id: &str) {
         self.reveal_list_selection = true;
-        if self.selected == id {
+        if self.selected == id
+            && (!self.authenticated || self.details.is_some() || self.detail_ticket.is_some())
+        {
             return;
         }
         self.selected = id.into();
@@ -939,6 +978,8 @@ impl Warden {
         }
         self.shown_password = None;
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.reveal_card_number = false;
         self.shown_card_number = None;
@@ -987,6 +1028,8 @@ impl Warden {
         self.bulk_selected.clear();
         self.filter = filter.into();
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.reveal_card_number = false;
         self.shown_card_number = None;
@@ -1058,6 +1101,8 @@ impl Warden {
         self.bulk_mode = false;
         self.editor = None;
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.reveal_card_number = false;
         self.shown_card_number = None;
@@ -1076,6 +1121,8 @@ impl Warden {
         self.bulk_selected.clear();
         self.filter = "All Items".into();
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.reveal_card_number = false;
         self.shown_card_number = None;
@@ -1102,6 +1149,7 @@ impl Warden {
         self.move_folder.clear();
         self.transfer_modal_open = false;
         self.sends = Default::default();
+        self.health = Default::default();
         self.transfer.clear_secrets();
         self.transfer_dialog = false;
         self.bulk_selected.clear();
@@ -1111,6 +1159,7 @@ impl Warden {
         self.commands.push(HostCommand::Disconnect);
         self.pending = None;
         self.device_login_phrase = None;
+        self.refresh_detail_on_return = false;
         self.detail_ticket = None;
         self.detail_loading_started_at = None;
         self.detail_transition_started_at = None;
@@ -1161,6 +1210,11 @@ impl Warden {
         self.factors.clear();
         self.account_email.clear();
         self.folder_names.clear();
+        self.palette_modal_open = false;
+        self.palette_query.clear();
+        self.generator_error = None;
+        self.generator_options.rules.clear();
+        self.generator_options.use_rules = false;
         self.history.clear();
         self.generated.zeroize();
         self.query.clear();
@@ -1169,6 +1223,8 @@ impl Warden {
         self.search_matches = None;
         self.selected.clear();
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.history_ticket = None;
         self.previous_passwords.clear();
@@ -1364,6 +1420,7 @@ impl Warden {
         });
     }
     pub fn snapshot(&mut self, snapshot: VaultSnapshot) {
+        self.health = Default::default();
         self.login_progress
             .finish(snapshot.offline, snapshot.decrypt_failures);
         self.login_progress.visible = false;
@@ -1408,13 +1465,13 @@ impl Warden {
                     .next()
                     .map(|c| c.to_uppercase().to_string())
                     .unwrap_or_else(|| "?".into()),
+                color: item_color(&i.id),
                 id: i.id,
                 name: i.name,
                 user: i.subtitle,
                 site: String::new(),
                 icon_url: i.icon_url,
                 icon: None,
-                color: 0x65618e,
                 favorite: i.favorite,
                 kind: i.kind.into(),
                 folder: i.folder_id,
@@ -1429,15 +1486,16 @@ impl Warden {
         self.unlock_pin.clear();
         self.otp.clear();
         self.factors.clear();
-        // A fresh sync may rename or remove items: keep cached details only
-        // for items that still exist (and invalidate the live slot when its
-        // item is gone, so the pane does not show a deleted item).
-        self.detail_cache
-            .retain(|id, _| self.items.iter().any(|i| &i.id == id));
-        let selected = self.selected.clone();
-        self.details = self.detail_cache.get(&selected).cloned();
+        // A surviving ID can still have different credentials or permissions.
+        self.refresh_detail_on_return = !self.router.show(Page::Vault);
+        self.detail_cache.clear();
+        self.details = None;
+        self.detail_ticket = None;
+        self.item_confirmation = Default::default();
         self.shown_password = None;
         self.reveal = false;
+        self.exposure = None;
+        self.confirm_exposure = None;
         self.reveal_history = false;
         self.reveal_card_number = false;
         self.shown_card_number = None;
@@ -1466,6 +1524,7 @@ impl Warden {
         } else if !self.selected.is_empty()
             && self.editor.is_none()
             && !self.router.show(Page::Send)
+            && !self.router.show(Page::Health)
             && !self.router.show(Page::Generator)
         {
             self.request(Request::Details(self.selected.clone()));
@@ -1606,7 +1665,10 @@ impl Warden {
                     && self.account_email == snapshot.email
                     && self.active_account_id == snapshot.account_id
                 {
-                    if self.pending.is_none() && self.editor.is_none() {
+                    if self.pending.is_none()
+                        && self.editor.is_none()
+                        && !self.item_confirmation.dialog
+                    {
                         self.snapshot(snapshot);
                         self.offline = false;
                         self.notice = "Vault is up to date.".into();
@@ -2020,6 +2082,12 @@ impl Warden {
                             .push(HostCommand::Window(plico_renderer::WindowCommand::Minimize));
                     }
                 }
+                Reply::Exposure { id, count } => {
+                    if self.selected == id {
+                        self.exposure = Some((id, count));
+                    }
+                }
+                Reply::VaultHealth(report) => self.health.update(report),
                 Reply::Send(outcome) => self.apply_send(outcome),
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
                 Reply::PinAuthorized(permit) => {
@@ -2084,12 +2152,15 @@ impl Warden {
         }
     }
     pub fn generate(&mut self) {
+        self.generator_error = None;
         let result = match self.generator_mode {
-            generator::Mode::Password => {
-                generator::generate(self.length.round() as usize, self.symbols)
-            }
-            generator::Mode::Passphrase => generator::passphrase(self.word_count.round() as usize),
-            generator::Mode::Username => generator::username(),
+            generator::Mode::Password => self
+                .generator_options
+                .password(self.length.round() as usize, self.symbols),
+            generator::Mode::Passphrase => self
+                .generator_options
+                .passphrase(self.word_count.round() as usize),
+            generator::Mode::Username => self.generator_options.username(),
         };
         match result {
             Ok(value) => {
@@ -2097,7 +2168,10 @@ impl Warden {
                 self.history.push_front(self.generated.clone());
                 self.history.truncate(5);
             }
-            Err(error) => self.error = error.to_string(),
+            Err(error) => {
+                self.generated.clear();
+                self.generator_error = Some(error);
+            }
         }
     }
     pub fn close_ssh_approval(&mut self, id: u64) {

@@ -105,11 +105,17 @@ impl Host {
         host
     }
     fn poll_site_icons(&mut self) -> bool {
-        if !self.app.authenticated {
+        if !self.app.authenticated || !self.app.appearance.site_icons {
+            if self.icon_loader.is_none() && self.icon_cache.is_empty() {
+                return false;
+            }
+            for item in &mut self.app.items {
+                item.icon = None;
+            }
             self.icon_loader = None;
             self.icon_cache.clear();
             self.icon_pending.clear();
-            return false;
+            return true;
         }
         let mut changed = false;
         while let Some((url, bytes)) = self
@@ -218,6 +224,18 @@ impl Host {
     }
 
     fn flush(&mut self) {
+        if let Some(desktop) = &self.desktop {
+            let enabled = self.app.appearance.global_shortcuts;
+            if desktop
+                .shortcuts_enabled
+                .swap(enabled, std::sync::atomic::Ordering::Relaxed)
+                != enabled
+            {
+                self.app.shortcut_status.clear();
+                self.app.shortcut_triggers = None;
+                (self.wake)();
+            }
+        }
         for command in std::mem::take(&mut self.app.commands) {
             match command {
                 HostCommand::FlightRecorder(action) => self.flight_action(action),
@@ -402,6 +420,14 @@ impl TreeView for Host {
         {
             match event {
                 crate::desktop::AppEvent::Lock => self.app.lock(),
+                crate::desktop::AppEvent::Search => self.app.global_search(),
+                crate::desktop::AppEvent::ShortcutTriggers(triggers) => {
+                    self.app.shortcut_triggers = Some(triggers);
+                }
+                crate::desktop::AppEvent::ShortcutStatus(status) => {
+                    self.app.shortcut_triggers = None;
+                    self.app.shortcut_status = status
+                }
                 crate::desktop::AppEvent::Notice(message) => self.app.notice = message,
             }
             self.flush();
@@ -510,6 +536,21 @@ impl Drop for Host {
 #[cfg(test)]
 mod transfer_tests {
     use super::*;
+    #[test]
+    fn disabling_icons_clears_cached_images_without_starting_a_worker() {
+        let mut app = Warden::default();
+        app.authenticated = true;
+        app.appearance.site_icons = false;
+        let url = "https://icons.example.invalid/test".to_owned();
+        app.items[0].icon_url = Some(url.clone());
+        let mut host = Host::new(app, false);
+        host.icon_cache.insert(url.clone(), None);
+        host.icon_pending.insert(url);
+        assert!(host.poll_site_icons());
+        assert!(host.icon_cache.is_empty() && host.icon_pending.is_empty());
+        assert!(!host.poll_site_icons());
+        assert!(host.icon_loader.is_none());
+    }
     #[test]
     fn stale_file_dialog_results_cannot_reuse_a_disconnected_session() {
         let mut app = Warden::default();

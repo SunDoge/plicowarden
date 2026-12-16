@@ -2,7 +2,7 @@
 //! No credentials, SDK connection or user preferences are loaded by this host.
 use plicowarden::{Warden, host::Host};
 fn main() -> Result<(), plico_desktop::DesktopError> {
-    let (desktop, tray) = plicowarden::desktop::integration();
+    let (desktop, tray) = plicowarden::desktop::integration(Default::default());
     desktop.notify_ssh();
     let host = Host::new(Warden::default(), false).with_desktop(desktop);
     plico_desktop::run_windows(

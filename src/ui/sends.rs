@@ -65,6 +65,9 @@ impl Drop for Editor {
 }
 
 impl SendPage {
+    pub(crate) fn editing(&self) -> bool {
+        self.editor.is_some() || self.confirm_delete
+    }
     pub(crate) fn cancel(&mut self) -> bool {
         let active = self.editor.is_some() || self.confirm_delete;
         self.close_editor();
@@ -128,11 +131,11 @@ impl Warden {
     pub(super) fn show_sends(&mut self, ui: &mut Ui) {
         if !self.authenticated {
             surface().padding(24.).gap(12.).show(ui, |ui| {
-                text("Send").font_size(20.).weight(650).show(ui);
-                text("Sign in to share encrypted text and files with a link.")
+                text(ui.msg("Send")).font_size(20.).weight(650).show(ui);
+                text(ui.msg("Sign in to share encrypted text and files with a link."))
                     .color(MUTED)
                     .show(ui);
-                if button("Sign in").primary().show(ui).clicked() {
+                if button(ui.msg("Sign in")).primary().show(ui).clicked() {
                     self.open_login();
                 }
             });
@@ -149,7 +152,7 @@ impl Warden {
             .gap(8.)
             .wrap(true)
             .show(ui, |ui| {
-                text("Send").font_size(20.).weight(650).show(ui);
+                text(ui.msg("Send")).font_size(20.).weight(650).show(ui);
                 column().grow(1.).show(ui, |_| {});
                 if tool(ui, "sync", "Refresh Sends", busy) {
                     self.notice.clear();
@@ -157,7 +160,7 @@ impl Warden {
                 }
                 for (label, file) in [("New text", false), ("New file", true)] {
                     ui.keyed(label, |ui| {
-                        if button(label)
+                        if button(ui.msg(label))
                             .icon(icons::get("plus"))
                             .disabled(busy)
                             .show(ui)
@@ -176,15 +179,15 @@ impl Warden {
         if self.sends.rows.is_empty() {
             surface().padding(24.).gap(8.).show(ui, |ui| {
                 text(if self.busy {
-                    "Loading Sends…"
+                    ui.msg("Loading Sends…")
                 } else if self.error.is_empty() {
-                    "No Sends yet"
+                    ui.msg("No Sends yet")
                 } else {
-                    "Sends unavailable"
+                    ui.msg("Sends unavailable")
                 })
                 .weight(600)
                 .show(ui);
-                text("Share encrypted text or a file. You control when the link expires.")
+                text(ui.msg("Share encrypted text or a file. You control when the link expires."))
                     .color(MUTED)
                     .show(ui);
             });
@@ -205,9 +208,9 @@ impl Warden {
                     column().width(272.).shrink(0.)
                 };
                 list.gap(8.).show(ui, |ui| {
-                    if text_input("Search Sends", &mut page.filter)
+                    if text_input(ui.msg("Search Sends"), &mut page.filter)
                         .search(true)
-                        .placeholder("Search Sends")
+                        .placeholder(ui.msg("Search Sends"))
                         .width_full()
                         .show(ui)
                         .changed()
@@ -251,7 +254,7 @@ impl Warden {
                     if let Some(item) = page.rows.iter().find(|r| Some(r.id) == page.selected) {
                         action = send_detail(ui, item, &mut page.confirm_delete, busy);
                     } else {
-                        text("No matching Sends").color(MUTED).show(ui);
+                        text(ui.msg("No matching Sends")).color(MUTED).show(ui);
                     }
                 });
             });
@@ -275,33 +278,33 @@ impl Warden {
             .disabled(busy)
             .show(ui, |ui| {
                 text(if editing {
-                    "Edit Send"
+                    ui.msg("Edit Send")
                 } else if form.file {
-                    "New file Send"
+                    ui.msg("New file Send")
                 } else {
-                    "New text Send"
+                    ui.msg("New text Send")
                 })
                 .font_size(18.)
                 .weight(650)
                 .show(ui);
-                text_input("Send name", &mut form.draft.name)
-                    .placeholder("Name")
+                text_input(ui.msg("Send name"), &mut form.draft.name)
+                    .placeholder(ui.msg("Name"))
                     .autofocus(true)
                     .width_full()
                     .show(ui);
                 if let Some(name) = &form.draft.file_name {
                     text(name).ellipsis(true).show(ui);
                 } else if form.file {
-                    text("Choose a file when you create the Send. Maximum size 64 MiB.")
+                    text(ui.msg("Choose a file when you create the Send. Maximum size 64 MiB."))
                         .color(MUTED)
                         .show(ui);
                 } else {
-                    text_area("Send text", &mut form.draft.text)
-                        .placeholder("Text to share")
+                    text_area(ui.msg("Send text"), &mut form.draft.text)
+                        .placeholder(ui.msg("Text to share"))
                         .width_full()
                         .height(100.)
                         .show(ui);
-                    switch("Hide text by default", &mut form.draft.hidden).show(ui);
+                    switch(ui.msg("Hide text by default"), &mut form.draft.hidden).show(ui);
                 }
                 buffer_input(ui, "Send password", &form.password, |i| {
                     i.width_full().placeholder(if editing {
@@ -310,31 +313,31 @@ impl Warden {
                         "Optional password"
                     })
                 });
-                text_input("Maximum views", &mut form.count)
-                    .placeholder("Maximum views (blank for unlimited)")
+                text_input(ui.msg("Maximum views"), &mut form.count)
+                    .placeholder(ui.msg("Maximum views (blank for unlimited)"))
                     .width_full()
                     .show(ui);
                 row().width_full().gap(12.).wrap(true).show(ui, |ui| {
                     send_time(ui, "Delete after", &mut form.deletion, editing, false);
                     send_time(ui, "Expire after", &mut form.expiry, editing, true);
                 });
-                switch("Hide my email address", &mut form.draft.hide_email).show(ui);
-                switch("Disable this Send", &mut form.draft.disabled).show(ui);
+                switch(ui.msg("Hide my email address"), &mut form.draft.hide_email).show(ui);
+                switch(ui.msg("Disable this Send"), &mut form.draft.disabled).show(ui);
                 row()
                     .width_full()
                     .justify(Justify::End)
                     .wrap(true)
                     .gap(8.)
                     .show(ui, |ui| {
-                        cancel = button("Cancel").ghost().show(ui).clicked();
+                        cancel = button(ui.msg("Cancel")).ghost().show(ui).clicked();
                         let ready = !form.draft.name.trim().is_empty()
                             && (form.file || !form.draft.text.is_empty());
                         save = button(if editing {
-                            "Save changes"
+                            ui.msg("Save changes")
                         } else if form.file {
-                            "Choose file and create…"
+                            ui.msg("Choose file and create…")
                         } else {
-                            "Create Send"
+                            ui.msg("Create Send")
                         })
                         .primary()
                         .disabled(!ready)
@@ -360,7 +363,7 @@ impl Warden {
 #[component]
 fn send_time(ui: &mut Ui, label: &str, value: &mut String, editing: bool, expiry: bool) {
     column().gap(6.).show(ui, |ui| {
-        text(label).font_size(13.).weight(600).show(ui);
+        text(ui.msg(label)).font_size(13.).weight(600).show(ui);
         let mut options = Vec::new();
         if editing {
             options.push(("keep".into(), "Keep current date".into()));
@@ -449,14 +452,19 @@ fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> O
         ))
         .show(ui);
         if *confirm {
-            text("Delete this Send permanently? Anyone with the link will lose access.")
+            text(ui.msg("Delete this Send permanently? Anyone with the link will lose access."))
                 .color(Color::Danger)
                 .show(ui);
             row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                if button("Cancel").ghost().disabled(busy).show(ui).clicked() {
+                if button(ui.msg("Cancel"))
+                    .ghost()
+                    .disabled(busy)
+                    .show(ui)
+                    .clicked()
+                {
                     *confirm = false;
                 }
-                if button("Delete permanently")
+                if button(ui.msg("Delete permanently"))
                     .text_color(Color::Danger)
                     .disabled(busy)
                     .show(ui)
@@ -467,7 +475,7 @@ fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> O
             });
         } else {
             row().width_full().wrap(true).gap(8.).show(ui, |ui| {
-                if button("Copy link")
+                if button(ui.msg("Copy link"))
                     .primary()
                     .icon(icons::get("copy"))
                     .disabled(busy)
@@ -476,10 +484,15 @@ fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> O
                 {
                     action = Some(Action::CopyLink(item.id));
                 }
-                if item.editable && button("Edit Send").disabled(busy).show(ui).clicked() {
+                if item.editable
+                    && button(ui.msg("Edit Send"))
+                        .disabled(busy)
+                        .show(ui)
+                        .clicked()
+                {
                     action = Some(Action::Edit(item.id));
                 }
-                if button("Delete Send")
+                if button(ui.msg("Delete Send"))
                     .ghost()
                     .disabled(busy)
                     .show(ui)

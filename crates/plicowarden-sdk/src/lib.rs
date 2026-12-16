@@ -2,6 +2,7 @@
 pub mod biometric;
 pub mod cache;
 mod clipboard;
+pub mod generator;
 pub mod icons;
 mod notifications;
 mod pin;
@@ -27,6 +28,8 @@ use zeroize::Zeroizing;
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 /// Deliberately not Debug/Serialize: requests can contain credentials.
 pub enum Request {
+    VaultHealth,
+    CheckExposure(String),
     Send(service::sends::Action),
     ConfigureSecurity(security::SecuritySettings),
     Login {
@@ -132,6 +135,11 @@ pub enum Request {
     },
 }
 pub enum Reply {
+    VaultHealth(service::health::Report),
+    Exposure {
+        id: String,
+        count: u32,
+    },
     Send(service::sends::Outcome),
     SecurityConfigured(security::SecuritySettings),
     Login(LoginOutcome),
@@ -306,11 +314,15 @@ impl Client {
                 let mut code_expiry: Option<i64> = None;
                 let mut background: Option<BackgroundTask> = None;
                 let mut notifications: Option<notifications::Task> = None;
+                let mut connected_once = false;
+                let mut vault_dirty = false;
                 loop {
                     observe_activity(&mut service, &worker_activity, &access, &mut agent, &mut broker, &mut code_expiry, &notify);
                     if service.is_locked() {
                         cancel_background(&mut background).await;
                         notifications = None;
+                        connected_once = false;
+                        vault_dirty = false;
                     }
                     let work = tokio::select! { biased;
                         _ = closed.changed() => break,
@@ -329,7 +341,11 @@ impl Client {
                             if let Some(expiry)=code_expiry.filter(|expiry|*expiry<=now) {
                                 code_expiry=None;notify(Event {ticket:0,result:Ok(Reply::TotpExpired(expiry))});
                             }
-                            continue;
+                            // Coalesce bursts. A change during a download schedules another pass.
+                            if vault_dirty && background.is_none() && !service.is_locked() {
+                                vault_dirty = false;
+                                Work {ticket:0, request:Request::BackgroundSync}
+                            } else {continue;}
                         },
                         signal = async {
                             notifications
@@ -342,6 +358,15 @@ impl Client {
                             if signal.is_none() {
                                 notifications=None;
                             } else if !service.is_locked() {
+                                if signal == Some(notifications::Signal::VaultChanged) {
+                                    vault_dirty = true;
+                                    continue;
+                                }
+                                if signal == Some(notifications::Signal::Connected) {
+                                    // Login already syncs. Catch up after a websocket outage.
+                                    vault_dirty |= connected_once;
+                                    connected_once = true;
+                                }
                                 let requests = tokio::select! { biased;
                                     _ = closed.changed() => break,
                                     requests = service.pending_auth_requests() => requests,
@@ -417,6 +442,8 @@ impl Client {
                         stop_agent(&access, &mut agent, &mut broker, &notify);
                     }
                     if replacing_session {
+                        connected_once = false;
+                        vault_dirty = false;
                         notifications=None;
                     }
                     observe_activity(&mut service, &worker_activity, &access, &mut agent, &mut broker, &mut code_expiry, &notify);
@@ -444,7 +471,7 @@ impl Client {
                         Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::Search(_) |
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
-                        Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) |
+                        Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) | Request::VaultHealth | Request::CheckExposure(_) |
                         Request::ConfigureBiometric { .. } | Request::AuthorizePin(_) | Request::ConfigurePin(_) |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
                         // Give explicit synchronization and writes priority over a stale download.
@@ -589,6 +616,7 @@ impl Request {
     fn reprompt_items(&self) -> Option<Vec<&str>> {
         match self {
             Self::Details(id)
+            | Self::CheckExposure(id)
             | Self::Reveal(id)
             | Self::RevealCardNumber(id)
             | Self::PasswordHistory(id)
@@ -727,6 +755,11 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             Reply::Copied
         }
         Request::Send(action) => service.send_action(action).await?,
+        Request::CheckExposure(id) => Reply::Exposure {
+            count: service.check_exposure(&id).await?,
+            id,
+        },
+        Request::VaultHealth => Reply::VaultHealth(service.vault_health().await?),
         Request::CopyText(text) => {
             service.copy_text(text).await?;
             Reply::Copied

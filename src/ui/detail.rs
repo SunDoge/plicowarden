@@ -6,6 +6,29 @@ use crate::{
 use plico_tree::prelude::*;
 use plicowarden_sdk::{Request, service::ItemDetails};
 
+#[track_caller]
+fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
+    let card = inset_card()
+        .background(Color::Panel)
+        .radius(12.)
+        .padding_x(16.)
+        .padding_y(14.);
+    if ui.theme().is_dark() || ui.display_preferences().high_contrast {
+        return card;
+    }
+    card.elevation(Elevation {
+        contact: Some(BoxShadow {
+            offset_x: 0.,
+            offset_y: 2.,
+            blur: 5.,
+            spread: -1.,
+            color: Color::Literal(0x172039),
+            opacity: 0.08,
+        }),
+        ambient: None,
+    })
+}
+
 fn kind_label(kind: &str) -> &str {
     match kind {
         "ssh-key" => "SSH key",
@@ -13,6 +36,9 @@ fn kind_label(kind: &str) -> &str {
         "identity" => "Identity",
         "card" => "Card",
         "login" => "Login",
+        "passport" => "Passport",
+        "bank-account" => "Bank account",
+        "drivers-license" => "Driver’s license",
         other => other,
     }
 }
@@ -67,9 +93,9 @@ fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
         .show(ui, |ui| {
             glyph(ui, icon_name, 16., MUTED);
             column().grow(1.).show(ui, |ui| {
-                text(label).font_size(13.).color(INK).show(ui);
+                text(ui.msg(label)).font_size(15.).color(INK).show(ui);
             });
-            text(value).font_size(13.).color(MUTED).show(ui);
+            text(value).font_size(15.).color(MUTED).show(ui);
         });
 }
 
@@ -154,54 +180,60 @@ impl Warden {
     #[component]
     pub(crate) fn show_detail(&mut self, ui: &mut Ui, item: &Item, compact: bool) {
         if self.authenticated {
-            self.show_live_detail(ui, item);
+            self.show_live_detail(ui, item, compact);
             return;
         }
-        surface()
+        column()
+            .width_full()
+            .shrink(0.)
             .position(plico::Position::Relative)
             .clip(true)
-            .padding_x(24.)
+            .padding_x(if compact { 14. } else { 28. })
             .padding_y(20.)
             .gap(16.)
             .show(ui, |ui| {
-                effects::detail_brand_aura(ui, item.color);
                 row()
                     .width_full()
                     .align(Align::Center)
                     .gap(16.)
                     .show(ui, |ui| {
-                        brand(ui, item, 48.);
+                        brand(ui, item, if compact { 54. } else { 72. });
                         column()
                             .width(0.)
                             .grow(1.)
                             .min_width(0.)
                             .gap(3.)
                             .show(ui, |ui| {
-                                text(&item.name).font_size(22.).weight(700).show(ui);
+                                text(&item.name).font_size(26.).weight(650).show(ui);
                                 text(if item.site.is_empty() {
-                                    "Personal vault"
+                                    ui.msg("Personal vault")
                                 } else {
                                     &item.site
                                 })
-                                .font_size(13.)
+                                .font_size(15.)
                                 .color(MUTED)
                                 .show(ui);
                             });
                         if item.favorite {
+                            let amber = if ui.theme().is_dark() {
+                                Color::Literal(0xffcb74)
+                            } else {
+                                Color::Literal(0xb45309)
+                            };
                             row()
                                 .padding_x(8.)
                                 .padding_y(4.)
                                 .radius(RADIUS)
-                                .background(Color::Literal(0xfef3c7))
-                                .border(1., Color::Literal(0xfde68a))
+                                .background(ui.theme().subtle(amber))
+                                .border(1., ui.theme().subtle_border(amber))
                                 .align(Align::Center)
                                 .gap(5.)
                                 .show(ui, |ui| {
-                                    glyph(ui, "star", 13., Color::Literal(0xb45309));
-                                    text("Favorite")
-                                        .font_size(11.)
+                                    glyph(ui, "star", 13., amber);
+                                    text(ui.msg("Favorite"))
+                                        .font_size(13.5)
                                         .weight(600)
-                                        .color(Color::Literal(0x92400e))
+                                        .color(amber)
                                         .show(ui);
                                 });
                         }
@@ -216,122 +248,99 @@ impl Warden {
                         "08/29",
                     );
                 }
-                inset_card()
-                    .padding_x(14.)
-                    .padding_y(10.)
-                    .gap(4.)
-                    .show(ui, |ui| {
-                        text("Username")
-                            .font_size(11.)
+                credentials_card(ui).gap(5.).show(ui, |ui| {
+                    text(ui.msg("Username"))
+                        .font_size(13.5)
+                        .weight(600)
+                        .color(MUTED)
+                        .show(ui);
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .justify(Justify::SpaceBetween)
+                        .show(ui, |ui| {
+                            text(&item.user).font_size(16.).weight(500).show(ui);
+                            let copied_user = effects::is_copied(
+                                ui,
+                                self.copied_feedback.as_ref(),
+                                "demo-username",
+                            );
+                            if effects::copy_tool(ui, "Copy username", copied_user, false) {
+                                self.mark_copied("demo-username");
+                                self.preview_notice();
+                            }
+                        });
+                    hairline_divider(ui);
+                    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
+                        row()
+                            .width_full()
+                            .align(Align::Center)
+                            .justify(Justify::SpaceBetween)
+                            .show(ui, |ui| {
+                                text(ui.msg("Password"))
+                                    .font_size(13.5)
+                                    .weight(600)
+                                    .color(MUTED)
+                                    .show(ui);
+                                if tool(
+                                    ui,
+                                    if self.reveal { "eye-off" } else { "eye" },
+                                    if self.reveal {
+                                        "Hide password"
+                                    } else {
+                                        "Show password"
+                                    },
+                                    false,
+                                ) {
+                                    self.reveal = !self.reveal;
+                                }
+                            });
+                        let displayed_password = if self.reveal {
+                            effects::cipher_scramble(ui, "sample-only-7X!", true)
+                        } else {
+                            effects::cipher_scramble(ui, "", false);
+                            "••••••••••••••••".to_owned()
+                        };
+                        text(&displayed_password)
+                            .font_size(17.)
+                            .weight(600)
+                            .font_family("monospace")
+                            .show(ui);
+                        effects::strength_meter(ui, 98., "Strong · unique");
+                    });
+                    hairline_divider(ui);
+                    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
+                        text(ui.msg("One-time code"))
+                            .font_size(13.5)
                             .weight(600)
                             .color(MUTED)
                             .show(ui);
                         row()
                             .width_full()
                             .align(Align::Center)
-                            .justify(Justify::SpaceBetween)
+                            .gap(10.)
                             .show(ui, |ui| {
-                                text(&item.user).font_size(14.).weight(500).show(ui);
-                                let copied_user = effects::is_copied(
-                                    ui,
-                                    self.copied_feedback.as_ref(),
-                                    "demo-username",
-                                );
-                                if effects::copy_tool(ui, "Copy username", copied_user, false) {
-                                    self.mark_copied("demo-username");
-                                    self.preview_notice();
-                                }
+                                column().grow(1.).show(ui, |ui| {
+                                    text("522 · 719")
+                                        .font_size(24.)
+                                        .color(Color::Accent)
+                                        .weight(700)
+                                        .font_family("monospace")
+                                        .show(ui);
+                                });
+                                let countdown = demo_totp_remaining(ui, 30);
+                                totp_countdown(ui, countdown);
                             });
+                        text(ui.msg("Demonstration code"))
+                            .font_size(13.5)
+                            .color(MUTED)
+                            .show(ui);
                     });
-                row()
-                    .width_full()
-                    .gap(12.)
-                    .align(Align::Stretch)
-                    .wrap(compact)
-                    .shrink(0.)
-                    .show(ui, |ui| {
-                        inset_card()
-                            .width(0.)
-                            .grow(1.5)
-                            .min_width(if compact { 220. } else { 0. })
-                            .padding_x(14.)
-                            .padding_y(12.)
-                            .gap(8.)
-                            .show(ui, |ui| {
-                                row()
-                                    .width_full()
-                                    .align(Align::Center)
-                                    .justify(Justify::SpaceBetween)
-                                    .show(ui, |ui| {
-                                        text("Password")
-                                            .font_size(11.)
-                                            .weight(600)
-                                            .color(MUTED)
-                                            .show(ui);
-                                        if tool(
-                                            ui,
-                                            if self.reveal { "eye-off" } else { "eye" },
-                                            if self.reveal {
-                                                "Hide password"
-                                            } else {
-                                                "Show password"
-                                            },
-                                            false,
-                                        ) {
-                                            self.reveal = !self.reveal;
-                                        }
-                                    });
-                                let displayed_password = if self.reveal {
-                                    effects::cipher_scramble(ui, "sample-only-7X!", true)
-                                } else {
-                                    effects::cipher_scramble(ui, "", false);
-                                    "••••••••••••••••".to_owned()
-                                };
-                                text(&displayed_password)
-                                    .font_size(15.)
-                                    .weight(600)
-                                    .font_family("monospace")
-                                    .show(ui);
-                                effects::strength_meter(ui, 98., "Strong · unique");
-                            });
-                        inset_card()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(if compact { 220. } else { 0. })
-                            .padding_x(14.)
-                            .padding_y(12.)
-                            .gap(8.)
-                            .show(ui, |ui| {
-                                text("One-time code")
-                                    .font_size(11.)
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
-                                row()
-                                    .width_full()
-                                    .align(Align::Center)
-                                    .gap(10.)
-                                    .show(ui, |ui| {
-                                        column().grow(1.).show(ui, |ui| {
-                                            text("522 · 719")
-                                                .font_size(20.)
-                                                .weight(700)
-                                                .font_family("monospace")
-                                                .show(ui);
-                                        });
-                                        let countdown = demo_totp_remaining(ui, 30);
-                                        totp_countdown(ui, countdown);
-                                    });
-                                text("Demonstration code")
-                                    .font_size(11.)
-                                    .color(MUTED)
-                                    .show(ui);
-                            });
-                    });
+                });
                 hairline_divider(ui);
                 column().width_full().gap(8.).show(ui, |ui| {
-                    text("Website")
-                        .font_size(11.)
+                    text(ui.msg("Website"))
+                        .font_size(13.5)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -342,22 +351,23 @@ impl Warden {
                         .show(ui, |ui| {
                             glyph(ui, "external", 16., Color::Accent);
                             let site = if item.site.is_empty() {
-                                "No website".into()
+                                ui.msg("No website").into()
                             } else {
                                 format!("https://{}", item.site)
                             };
                             column().width_full().grow(1.).show(ui, |ui| {
-                                text(&site).font_size(13.).color(INK).show(ui);
+                                text(&site).font_size(15.).color(INK).show(ui);
                             });
                         });
                 });
                 hairline_divider(ui);
                 inset_card()
+                    .background(Color::Panel)
                     .padding_x(14.)
                     .padding_y(8.)
                     .gap(2.)
                     .show(ui, |ui| {
-                        meta(ui, "person", "Vault", "My vault");
+                        meta(ui, "person", "Vault", ui.msg("My vault"));
                         row()
                             .width_full()
                             .align(Align::Center)
@@ -366,37 +376,40 @@ impl Warden {
                             .show(ui, |ui| {
                                 glyph(ui, "key", 16., Color::Literal(0x6366f1));
                                 column().grow(1.).show(ui, |ui| {
-                                    text("Passkey").font_size(13.).color(INK).show(ui);
+                                    text(ui.msg("Passkey")).font_size(15.).color(INK).show(ui);
                                 });
                                 if item.has_passkey {
                                     row()
                                         .padding_x(7.)
                                         .padding_y(2.)
                                         .radius(4.)
-                                        .background(Color::Literal(0xeef2ff))
-                                        .border(1., Color::Literal(0xc7d2fe))
+                                        .background(ui.theme().subtle(Color::Accent))
+                                        .border(1., ui.theme().subtle_border(Color::Accent))
                                         .show(ui, |ui| {
-                                            text("1 passkey")
-                                                .font_size(11.)
+                                            text(ui.msg("1 passkey"))
+                                                .font_size(13.5)
                                                 .weight(600)
-                                                .color(Color::Literal(0x4338ca))
+                                                .color(Color::Accent)
                                                 .show(ui);
                                         });
                                 } else {
-                                    text("Not configured").font_size(13.).color(MUTED).show(ui);
+                                    text(ui.msg("Not configured"))
+                                        .font_size(15.)
+                                        .color(MUTED)
+                                        .show(ui);
                                 }
                             });
-                        meta(ui, "shield", "Watchtower", "Not checked");
+                        self.health.show_findings(ui, &item.id);
                     });
                 hairline_divider(ui);
                 column().width_full().gap(6.).show(ui, |ui| {
-                    text("Notes")
-                        .font_size(11.)
+                    text(ui.msg("Notes"))
+                        .font_size(13.5)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
-                    text("Recovery codes are in the “Account recovery” note.")
-                        .font_size(13.)
+                    text(ui.msg("Recovery codes are in the “Account recovery” note."))
+                        .font_size(15.)
                         .show(ui);
                 });
                 hairline_divider(ui);
@@ -406,12 +419,15 @@ impl Warden {
                         .justify(Justify::SpaceBetween)
                         .align(Align::Center)
                         .show(ui, |ui| {
-                            text("Attachments")
-                                .font_size(11.)
+                            text(ui.msg("Attachments"))
+                                .font_size(13.5)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
-                            text("2 files").font_size(11.).color(MUTED).show(ui);
+                            text(ui.msg("2 files"))
+                                .font_size(13.5)
+                                .color(MUTED)
+                                .show(ui);
                         });
                     for (name, size) in [
                         ("recovery-codes.txt", "912 bytes"),
@@ -430,8 +446,8 @@ impl Warden {
                                 .show(ui, |ui| {
                                     glyph(ui, "note", 18., MUTED);
                                     column().grow(1.).gap(2.).show(ui, |ui| {
-                                        text(name).font_size(13.).weight(500).show(ui);
-                                        text(size).font_size(11.).color(MUTED).show(ui);
+                                        text(name).font_size(15.).weight(500).show(ui);
+                                        text(size).font_size(13.5).color(MUTED).show(ui);
                                     });
                                     if tool(ui, "eye", &format!("Preview {name}"), false) {
                                         self.preview_notice();
@@ -443,8 +459,8 @@ impl Warden {
                 self.show_item_id_section(ui, &item.id);
             });
         column().padding_x(4.).show(ui, |ui| {
-            text("Sample data · no connection to Bitwarden or Vaultwarden")
-                .font_size(11.)
+            text(ui.msg("Sample data · no connection to Bitwarden or Vaultwarden"))
+                .font_size(13.5)
                 .color(MUTED)
                 .show(ui);
         });
@@ -460,9 +476,12 @@ impl Warden {
     pub(crate) fn show_item_actions(&mut self, ui: &mut Ui, item: &Item, editable: bool) {
         if item.deleted {
             column().max_width(90.).show(ui, |ui| {
-                text("In Trash").color(MUTED).ellipsis(true).show(ui);
+                text(ui.msg("In Trash"))
+                    .color(MUTED)
+                    .ellipsis(true)
+                    .show(ui);
             });
-            if button("Restore item")
+            if button(ui.msg("Restore item"))
                 .icon(icons::get("restore"))
                 .primary()
                 .disabled(self.busy)
@@ -476,7 +495,7 @@ impl Warden {
             }
             return;
         }
-        if button_base("Edit item")
+        if button_base(ui.msg("Edit item"))
             .height(32.)
             .padding_x(12.)
             .gap(6.)
@@ -490,7 +509,11 @@ impl Warden {
             .disabled(self.busy || !editable)
             .show_children(ui, |ui| {
                 glyph(ui, "edit", 14., INK);
-                text("Edit").font_size(12.).weight(600).color(INK).show(ui);
+                text(ui.msg("Edit"))
+                    .font_size(13.5)
+                    .weight(600)
+                    .color(INK)
+                    .show(ui);
             })
             .response
             .clicked()
@@ -532,7 +555,7 @@ impl Warden {
                     ("trash", "Move to trash", false, "trash"),
                 ] {
                     if ui.keyed(action, |ui| {
-                        button_base(label)
+                        button_base(ui.msg(label))
                             .width(26.)
                             .height(26.)
                             .padding(0.)
@@ -543,7 +566,7 @@ impl Warden {
                             .background(Color::Rgba(0))
                             .hover_background(Color::ControlHover)
                             .disabled(self.busy || !editable)
-                            .tooltip(label)
+                            .tooltip(ui.msg(label))
                             .show_children(ui, |ui| {
                                 glyph(
                                     ui,
@@ -587,17 +610,18 @@ impl Warden {
     }
 
     #[component]
-    fn show_live_detail(&mut self, ui: &mut Ui, item: &Item) {
+    fn show_live_detail(&mut self, ui: &mut Ui, item: &Item, compact: bool) {
         let details = self.details.take();
         let editable = details.as_ref().is_some_and(|d| d.editable);
-        surface()
+        column()
+            .width_full()
+            .shrink(0.)
             .position(plico::Position::Relative)
             .clip(true)
-            .padding_x(24.)
+            .padding_x(if compact { 14. } else { 28. })
             .padding_y(20.)
             .gap(16.)
             .show(ui, |ui| {
-                effects::detail_brand_aura(ui, item.color);
                 row()
                     .width_full()
                     .align(Align::Center)
@@ -611,21 +635,19 @@ impl Warden {
                             .align(Align::Center)
                             .gap(16.)
                             .show(ui, |ui| {
-                                brand(ui, item, 48.);
+                                brand(ui, item, if compact { 54. } else { 72. });
                                 column()
                                     .width(0.)
                                     .grow(1.)
                                     .min_width(0.)
                                     .gap(3.)
                                     .show(ui, |ui| {
-                                        text(&item.name).font_size(22.).weight(700).show(ui);
-                                        text(
-                                            details
-                                                .as_ref()
-                                                .and_then(|d| d.uris.first())
-                                                .map_or(kind_label(&item.kind), String::as_str),
-                                        )
-                                        .font_size(13.)
+                                        text(&item.name).font_size(26.).weight(650).show(ui);
+                                        text(details.as_ref().and_then(|d| d.uris.first()).map_or(
+                                            ui.msg(kind_label(&item.kind)),
+                                            String::as_str,
+                                        ))
+                                        .font_size(15.)
                                         .color(MUTED)
                                         .show(ui);
                                     });
@@ -662,7 +684,10 @@ impl Warden {
                                         Color::Accent,
                                         EDGE,
                                     );
-                                    text("Opening…").font_size(12.).color(MUTED).show(ui);
+                                    text(ui.msg("Opening…"))
+                                        .font_size(13.5)
+                                        .color(MUTED)
+                                        .show(ui);
                                 });
                         } else {
                             row()
@@ -681,21 +706,25 @@ impl Warden {
                     && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
                 {
                     hairline_divider(ui);
-                    inset_card().padding(16.).gap(8.).show(ui, |ui| {
-                        text("This item is protected by your master password.")
-                            .color(MUTED)
-                            .show(ui);
-                        if button("Confirm master password")
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.require_item_confirmation(
-                                Box::new(Request::Details(item.id.clone())),
-                                None,
-                            );
-                        }
-                    });
+                    inset_card()
+                        .background(Color::Panel)
+                        .padding(16.)
+                        .gap(8.)
+                        .show(ui, |ui| {
+                            text(ui.msg("This item is protected by your master password."))
+                                .color(MUTED)
+                                .show(ui);
+                            if button(ui.msg("Confirm master password"))
+                                .disabled(self.busy)
+                                .show(ui)
+                                .clicked()
+                            {
+                                self.require_item_confirmation(
+                                    Box::new(Request::Details(item.id.clone())),
+                                    None,
+                                );
+                            }
+                        });
                 }
                 if details.is_none() && self.detail_ticket.is_some() {
                     hairline_divider(ui);
@@ -707,19 +736,27 @@ impl Warden {
                     );
                     let shade = 0.55 + 0.45 * pulse;
                     inset_card()
+                        .background(Color::Panel)
                         .padding_x(14.)
                         .padding_y(12.)
                         .gap(8.)
                         .show(ui, |ui| {
-                            text("Loading details").font_size(12.).color(MUTED).show(ui);
+                            text(ui.msg("Loading details"))
+                                .font_size(13.5)
+                                .color(MUTED)
+                                .show(ui);
                             skeleton_bone(ui, shade);
                         });
                     inset_card()
+                        .background(Color::Panel)
                         .padding_x(14.)
                         .padding_y(12.)
                         .gap(8.)
                         .show(ui, |ui| {
-                            text("Loading fields").font_size(12.).color(MUTED).show(ui);
+                            text(ui.msg("Loading fields"))
+                                .font_size(13.5)
+                                .color(MUTED)
+                                .show(ui);
                             skeleton_bone(ui, shade);
                             skeleton_bone(ui, shade);
                         });
@@ -730,6 +767,7 @@ impl Warden {
                         self.show_live_card_section(ui, item, detail);
                     }
                     self.show_live_credentials_section(ui, item, detail);
+                    self.health.show_findings(ui, &item.id);
                     self.show_live_passkeys_section(ui, detail);
                     self.show_live_metadata_section(ui, item, detail);
                     if !detail.fields.is_empty() {
@@ -745,10 +783,10 @@ impl Warden {
         self.details = details;
         column().padding_x(4.).width_full().show(ui, |ui| {
             text(format!(
-                "Auto-lock: {} minutes · no offline vault stored on this device",
+                "Auto-lock after {} minutes of inactivity",
                 self.active_security.auto_lock_minutes
             ))
-            .font_size(11.)
+            .font_size(13.5)
             .color(MUTED)
             .show(ui);
         });
@@ -791,6 +829,7 @@ impl Warden {
                     &expiry,
                 );
                 inset_card()
+                    .background(Color::Panel)
                     .width(0.)
                     .grow(1.)
                     .min_width(240.)
@@ -811,8 +850,8 @@ impl Warden {
                                     column().width(0.).grow(1.).min_width(0.).gap(2.).show(
                                         ui,
                                         |ui| {
-                                            text("Card number")
-                                                .font_size(11.)
+                                            text(ui.msg("Card number"))
+                                                .font_size(13.5)
                                                 .weight(600)
                                                 .color(MUTED)
                                                 .show(ui);
@@ -823,7 +862,7 @@ impl Warden {
                                             } else {
                                                 masked.as_str()
                                             })
-                                            .font_size(14.)
+                                            .font_size(16.)
                                             .weight(600)
                                             .font_family("monospace")
                                             .ellipsis(true)
@@ -886,190 +925,214 @@ impl Warden {
                         if !expiry.is_empty() {
                             meta(ui, "clock", "Expires", &expiry);
                         }
-                        if detail.has_card_code {
-                            meta(ui, "lock", "Security code", "Available");
-                        }
                     });
             });
     }
 
     #[component]
     fn show_live_credentials_section(&mut self, ui: &mut Ui, item: &Item, detail: &ItemDetails) {
-        if let Some(username) = detail.username.as_deref().filter(|s| !s.is_empty()) {
-            inset_card()
-                .padding_x(14.)
-                .padding_y(10.)
-                .gap(6.)
-                .show(ui, |ui| {
-                    text("Username")
-                        .font_size(11.)
-                        .weight(600)
-                        .color(MUTED)
-                        .show(ui);
-                    text(username).font_size(14.).weight(500).show(ui);
-                    if button("Copy username")
-                        .icon(icons::get("copy"))
-                        .ghost()
-                        .disabled(self.busy)
-                        .show(ui)
-                        .clicked()
-                    {
-                        self.request(Request::CopyField {
-                            id: item.id.clone(),
-                            field: "username".into(),
-                        });
-                    }
-                });
-        }
-        if !detail.has_password && !detail.has_totp {
+        let username = detail.username.as_deref().filter(|s| !s.is_empty());
+        if username.is_none() && !detail.has_password && !detail.has_totp {
             return;
         }
-        row()
-            .width_full()
-            .gap(12.)
-            .wrap(true)
-            .align(Align::Stretch)
-            .shrink(0.)
-            .show(ui, |ui| {
-                if detail.has_password {
-                    inset_card()
-                        .width(0.)
-                        .grow(1.)
-                        .min_width(230.)
-                        .padding_x(14.)
-                        .padding_y(12.)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            row()
-                                .width_full()
-                                .justify(Justify::SpaceBetween)
-                                .align(Align::Center)
-                                .show(ui, |ui| {
-                                    text("Password")
-                                        .font_size(11.)
-                                        .weight(600)
-                                        .color(MUTED)
-                                        .show(ui);
-                                    if button(if self.reveal {
-                                        "Hide password"
-                                    } else {
-                                        "Show password"
-                                    })
-                                    .icon(icons::get(if self.reveal { "eye-off" } else { "eye" }))
-                                    .ghost()
-                                    .disabled(self.busy)
-                                    .show(ui)
-                                    .clicked()
-                                    {
-                                        if self.reveal {
-                                            self.reveal = false;
-                                            self.shown_password = None;
-                                        } else {
-                                            self.request(Request::Reveal(item.id.clone()));
-                                        }
-                                    }
-                                });
-                            let displayed_password = if self.reveal {
-                                let secret =
-                                    self.shown_password.as_deref().map_or("", String::as_str);
-                                effects::cipher_scramble(ui, secret, true)
-                            } else {
-                                effects::cipher_scramble(ui, "", false);
-                                "••••••••••••".to_owned()
-                            };
-                            text(&displayed_password)
-                                .font_size(15.)
-                                .weight(600)
-                                .font_family("monospace")
-                                .show(ui);
-                            if self.reveal
-                                && let Some(secret) = self.shown_password.as_deref()
-                                && !secret.is_empty()
-                            {
-                                let bits = effects::password_entropy_bits(secret);
-                                let (label, _) = effects::strength_meta(bits);
-                                effects::strength_meter(ui, bits, label);
-                            }
-                            if button("Copy password")
-                                .icon(icons::get("copy"))
-                                .ghost()
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
-                            {
-                                self.request(Request::CopyField {
-                                    id: item.id.clone(),
-                                    field: "password".into(),
-                                });
-                            }
-                        });
+        credentials_card(ui).gap(10.).show(ui, |ui| {
+            if let Some(username) = username {
+                row()
+                    .width_full()
+                    .align(Align::Center)
+                    .gap(10.)
+                    .show(ui, |ui| {
+                        column()
+                            .width(0.)
+                            .grow(1.)
+                            .min_width(0.)
+                            .gap(4.)
+                            .show(ui, |ui| {
+                                text(ui.msg("Username"))
+                                    .font_size(13.5)
+                                    .weight(600)
+                                    .color(MUTED)
+                                    .show(ui);
+                                text(username).font_size(16.).weight(500).show(ui);
+                            });
+                        if tool(ui, "copy", "Copy username", self.busy) {
+                            self.request(Request::CopyField {
+                                id: item.id.clone(),
+                                field: "username".into(),
+                            });
+                        }
+                    });
+                if detail.has_password || detail.has_totp {
+                    hairline_divider(ui);
                 }
-                if detail.has_totp {
-                    inset_card()
-                        .width(0.)
-                        .grow(1.)
-                        .min_width(230.)
-                        .padding_x(14.)
-                        .padding_y(12.)
-                        .gap(8.)
+            }
+            if detail.has_password {
+                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
+                    row()
+                        .width_full()
+                        .justify(Justify::SpaceBetween)
+                        .align(Align::Center)
                         .show(ui, |ui| {
-                            text("One-time code")
-                                .font_size(11.)
+                            text(ui.msg("Password"))
+                                .font_size(13.5)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
-                            row()
-                                .width_full()
-                                .align(Align::Center)
-                                .gap(10.)
-                                .show(ui, |ui| {
-                                    column().grow(1.).show(ui, |ui| {
-                                        text(
-                                            self.code
-                                                .as_ref()
-                                                .map_or("— — — — — —", |c| {
-                                                    c.code.as_str()
-                                                }),
-                                        )
-                                        .font_size(20.)
-                                        .weight(700)
-                                        .font_family("monospace")
-                                        .show(ui);
-                                    });
-                                    if let (Some(code), Some(received_at)) =
-                                        (&self.code, self.code_received_at)
-                                    {
-                                        let countdown = live_totp_remaining(ui, code, received_at);
-                                        totp_countdown(ui, countdown);
+                            row().gap(4.).show(ui, |ui| {
+                                if tool(
+                                    ui,
+                                    if self.reveal { "eye-off" } else { "eye" },
+                                    if self.reveal {
+                                        "Hide password"
+                                    } else {
+                                        "Show password"
+                                    },
+                                    self.busy,
+                                ) {
+                                    if self.reveal {
+                                        self.reveal = false;
+                                        self.shown_password = None;
+                                    } else {
+                                        self.request(Request::Reveal(item.id.clone()));
                                     }
-                                });
-                            row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                                if button("Generate current code")
-                                    .icon(icons::get("clock"))
-                                    .ghost()
-                                    .disabled(self.busy)
-                                    .show(ui)
-                                    .clicked()
-                                {
-                                    self.request(Request::Totp(item.id.clone()));
                                 }
-                                let current = self.code.as_ref().map(|code| code.code.clone());
-                                if button("Copy code")
-                                    .icon(icons::get("copy"))
-                                    .ghost()
-                                    .disabled(self.busy || current.is_none())
-                                    .show(ui)
-                                    .clicked()
-                                    && let Some(code) = current
-                                {
-                                    self.copy_text(zeroize::Zeroizing::new(code));
+                                if tool(ui, "copy", "Copy password", self.busy) {
+                                    self.request(Request::CopyField {
+                                        id: item.id.clone(),
+                                        field: "password".into(),
+                                    });
                                 }
                             });
                         });
+                    let displayed_password = if self.reveal {
+                        let secret = self.shown_password.as_deref().map_or("", String::as_str);
+                        effects::cipher_scramble(ui, secret, true)
+                    } else {
+                        effects::cipher_scramble(ui, "", false);
+                        "••••••••••••".to_owned()
+                    };
+                    text(&displayed_password)
+                        .font_size(17.)
+                        .weight(600)
+                        .font_family("monospace")
+                        .show(ui);
+                    if self.reveal
+                        && let Some(secret) = self.shown_password.as_deref()
+                        && !secret.is_empty()
+                    {
+                        let bits = effects::password_entropy_bits(secret);
+                        let (label, _) = effects::strength_meta(bits);
+                        effects::strength_meter(ui, bits, label);
+                    }
+                    if !item.deleted && !item.archived && item.id == self.selected {
+                        self.show_exposure(ui, &item.id);
+                    }
+                });
+            }
+            if detail.has_totp {
+                if detail.has_password {
+                    hairline_divider(ui);
                 }
-            });
+                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
+                    text(ui.msg("One-time code"))
+                        .font_size(13.5)
+                        .weight(600)
+                        .color(MUTED)
+                        .show(ui);
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .gap(10.)
+                        .show(ui, |ui| {
+                            column().grow(1.).show(ui, |ui| {
+                                text(
+                                    self.code
+                                        .as_ref()
+                                        .map_or("— — — — — —", |c| c.code.as_str()),
+                                )
+                                .font_size(24.)
+                                .color(Color::Accent)
+                                .weight(700)
+                                .font_family("monospace")
+                                .show(ui);
+                            });
+                            if let (Some(code), Some(received_at)) =
+                                (&self.code, self.code_received_at)
+                            {
+                                let countdown = live_totp_remaining(ui, code, received_at);
+                                totp_countdown(ui, countdown);
+                            }
+                        });
+                    row().width_full().gap(8.).wrap(true).show(ui, |ui| {
+                        if button(ui.msg("Generate current code"))
+                            .icon(icons::get("clock"))
+                            .ghost()
+                            .disabled(self.busy)
+                            .show(ui)
+                            .clicked()
+                        {
+                            self.request(Request::Totp(item.id.clone()));
+                        }
+                        let current = self.code.as_ref().map(|code| code.code.clone());
+                        if button(ui.msg("Copy code"))
+                            .icon(icons::get("copy"))
+                            .ghost()
+                            .disabled(self.busy || current.is_none())
+                            .show(ui)
+                            .clicked()
+                            && let Some(code) = current
+                        {
+                            self.copy_text(zeroize::Zeroizing::new(code));
+                        }
+                    });
+                });
+            }
+        });
     }
 
+    #[component]
+    fn show_exposure(&mut self, ui: &mut Ui, id: &str) {
+        if let Some((_, count)) = self.exposure.as_ref().filter(|(checked, _)| checked == id) {
+            if *count == 0 {
+                text(ui.msg("No match in Pwned Passwords."))
+                    .color(MUTED)
+                    .show(ui);
+            } else {
+                text(if ui.chinese() {
+                    format!("此密码已在泄露数据中出现 {count} 次，请更改密码。")
+                } else {
+                    format!("Seen {count} times in breaches. Change this password.")
+                })
+                .color(Color::Danger)
+                .show(ui);
+            }
+        }
+        if self.confirm_exposure.as_deref() == Some(id) {
+            text(ui.msg("Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.")).font_size(13.5).color(MUTED).show(ui);
+            row().width_full().gap(6.).wrap(true).show(ui, |ui| {
+                if button(ui.msg("Cancel")).ghost().show(ui).clicked() {
+                    self.confirm_exposure = None;
+                }
+                if button(ui.msg("Check online"))
+                    .disabled(self.busy)
+                    .show(ui)
+                    .clicked()
+                {
+                    self.confirm_exposure = None;
+                    self.exposure = None;
+                    self.request(Request::CheckExposure(id.to_owned()));
+                }
+            });
+        } else if button(ui.msg("Check for breaches"))
+            .ghost()
+            .icon(icons::get("shield"))
+            .disabled(self.busy)
+            .show(ui)
+            .clicked()
+        {
+            self.confirm_exposure = Some(id.to_owned());
+        }
+    }
     #[component]
     fn show_live_passkeys_section(&self, ui: &mut Ui, detail: &ItemDetails) {
         if detail.passkeys.is_empty() {
@@ -1078,7 +1141,7 @@ impl Warden {
         hairline_divider(ui);
         column().width_full().gap(10.).show(ui, |ui| {
             text(format!("Passkeys · {}", detail.passkeys.len()))
-                .font_size(11.)
+                .font_size(13.5)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -1102,7 +1165,7 @@ impl Warden {
                                 .gap(2.)
                                 .show(ui, |ui| {
                                     text(passkey.rp_name.as_deref().unwrap_or(&passkey.rp_id))
-                                        .font_size(13.)
+                                        .font_size(15.)
                                         .weight(600)
                                         .ellipsis(true)
                                         .show(ui);
@@ -1112,13 +1175,13 @@ impl Warden {
                                         .or(passkey.user_name.as_deref())
                                         .unwrap_or("Account name unavailable");
                                     text(account)
-                                        .font_size(12.)
+                                        .font_size(13.5)
                                         .color(MUTED)
                                         .ellipsis(true)
                                         .show(ui);
                                 });
                             text(relative_time(unix_seconds(), passkey.created_at))
-                                .font_size(11.)
+                                .font_size(13.5)
                                 .color(MUTED)
                                 .show(ui);
                         });
@@ -1133,7 +1196,10 @@ impl Warden {
         column().width_full().gap(8.).show(ui, |ui| {
             for (index, uri) in detail.uris.iter().enumerate() {
                 ui.keyed(index as u64, |ui| {
-                    text("Website").font_size(12.).color(MUTED).show(ui);
+                    text(ui.msg("Website"))
+                        .font_size(13.5)
+                        .color(MUTED)
+                        .show(ui);
                     row()
                         .width_full()
                         .align(Align::Center)
@@ -1183,14 +1249,17 @@ impl Warden {
                         .gap(8.)
                         .show(ui, |ui| {
                             column().grow(1.).show(ui, |ui| {
-                                text("Public key").font_size(12.).color(MUTED).show(ui);
+                                text(ui.msg("Public key"))
+                                    .font_size(13.5)
+                                    .color(MUTED)
+                                    .show(ui);
                             });
                             if tool(ui, "copy", "Copy public key", self.busy) {
                                 self.copy_text(zeroize::Zeroizing::new(public_key.to_owned()));
                             }
                         });
                     text(public_key)
-                        .font_size(12.)
+                        .font_size(13.5)
                         .font_family("monospace")
                         .show(ui);
                 }
@@ -1203,10 +1272,10 @@ impl Warden {
                         .show(ui, |ui| {
                             glyph(ui, "key", 16., MUTED);
                             column().grow(1.).show(ui, |ui| {
-                                text("Fingerprint").show(ui);
+                                text(ui.msg("Fingerprint")).show(ui);
                             });
                             text(fingerprint)
-                                .font_size(12.)
+                                .font_size(13.5)
                                 .font_family("monospace")
                                 .color(MUTED)
                                 .show(ui);
@@ -1245,15 +1314,55 @@ impl Warden {
                         ui.keyed(label, |ui| meta(ui, "person", label, value));
                     }
                 }
-                for (label, present) in [
-                    ("SSN", detail.has_ssn),
-                    ("Passport number", detail.has_passport_number),
-                    ("License number", detail.has_license_number),
-                ] {
-                    if present {
-                        ui.keyed(label, |ui| meta(ui, "lock", label, "Available"));
-                    }
-                }
+            }
+            for field in &detail.record_fields {
+                ui.keyed(field.label, |ui| {
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .gap(10.)
+                        .show(ui, |ui| {
+                            glyph(
+                                ui,
+                                if field.value.is_some() {
+                                    "note"
+                                } else {
+                                    "lock"
+                                },
+                                16.,
+                                MUTED,
+                            );
+                            column()
+                                .width(0.)
+                                .grow(1.)
+                                .min_width(0.)
+                                .gap(3.)
+                                .show(ui, |ui| {
+                                    text(ui.msg(field.label))
+                                        .font_size(13.5)
+                                        .color(MUTED)
+                                        .show(ui);
+                                    text(field.value.as_deref().unwrap_or("••••••••"))
+                                        .font_size(16.)
+                                        .show(ui);
+                                });
+                            let label = if ui.chinese() {
+                                format!("复制{}", ui.msg(field.label))
+                            } else {
+                                format!("Copy {}", field.label)
+                            };
+                            if tool(ui, "copy", &label, self.busy) {
+                                if let Some(value) = &field.value {
+                                    self.copy_text(zeroize::Zeroizing::new(value.clone()));
+                                } else {
+                                    self.request(Request::CopyField {
+                                        id: item.id.clone(),
+                                        field: field.label.into(),
+                                    });
+                                }
+                            }
+                        });
+                });
             }
             if !detail.password_history.is_empty() {
                 text(format!(
@@ -1263,9 +1372,9 @@ impl Warden {
                 .color(MUTED)
                 .show(ui);
                 if button(if self.reveal_history {
-                    "Hide password history"
+                    ui.msg("Hide password history")
                 } else {
-                    "Show password history"
+                    ui.msg("Show password history")
                 })
                 .icon(icons::get("clock"))
                 .ghost()
@@ -1291,12 +1400,12 @@ impl Warden {
                                 index + 1,
                                 relative_time(unix_seconds(), self.previous_passwords[index].0)
                             ))
-                            .font_size(12.)
+                            .font_size(13.5)
                             .color(MUTED)
                             .show(ui);
                             text(self.previous_passwords[index].1.as_str()).show(ui);
                             let value = self.previous_passwords[index].1.clone();
-                            if button("Copy previous password")
+                            if button(ui.msg("Copy previous password"))
                                 .icon(icons::get("copy"))
                                 .ghost()
                                 .disabled(self.busy)
@@ -1317,8 +1426,8 @@ impl Warden {
                     .gap(8.)
                     .show(ui, |ui| {
                         column().grow(1.).show(ui, |ui| {
-                            text("Notes")
-                                .font_size(11.)
+                            text(ui.msg("Notes"))
+                                .font_size(13.5)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
@@ -1327,7 +1436,7 @@ impl Warden {
                             self.copy_text(zeroize::Zeroizing::new(notes.to_owned()));
                         }
                     });
-                text(notes).font_size(13.).show(ui);
+                text(notes).font_size(15.).show(ui);
             }
         });
     }
@@ -1336,8 +1445,8 @@ impl Warden {
     fn show_live_custom_fields(&mut self, ui: &mut Ui, detail: &ItemDetails) {
         hairline_divider(ui);
         column().width_full().gap(10.).show(ui, |ui| {
-            text("Custom fields")
-                .font_size(11.)
+            text(ui.msg("Custom fields"))
+                .font_size(13.5)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -1355,7 +1464,7 @@ impl Warden {
                                 .gap(3.)
                                 .show(ui, |ui| {
                                     text(field.name.as_deref().unwrap_or("Custom field"))
-                                        .font_size(12.)
+                                        .font_size(13.5)
                                         .color(MUTED)
                                         .ellipsis(true)
                                         .show(ui);
@@ -1371,7 +1480,7 @@ impl Warden {
                                     } else {
                                         field.value.clone().unwrap_or_default()
                                     };
-                                    text(&value).font_size(14.).ellipsis(true).show(ui);
+                                    text(&value).font_size(16.).ellipsis(true).show(ui);
                                 });
                             if !field.hidden
                                 && !field.boolean
@@ -1410,14 +1519,14 @@ impl Warden {
                 .gap(8.)
                 .show(ui, |ui| {
                     column().grow(1.).show(ui, |ui| {
-                        text("Attachments")
-                            .font_size(11.)
+                        text(ui.msg("Attachments"))
+                            .font_size(13.5)
                             .weight(600)
                             .color(MUTED)
                             .show(ui);
                     });
                     if can_change
-                        && button("Add file…")
+                        && button(ui.msg("Add file…"))
                             .ghost()
                             .disabled(self.busy || self.transfer_dialog)
                             .show(ui)
@@ -1446,10 +1555,10 @@ impl Warden {
                             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                                 text(&attachment.name).ellipsis(true).show(ui);
                                 if let Some(size) = &attachment.size {
-                                    text(size).font_size(11.).color(MUTED).show(ui);
+                                    text(size).font_size(13.5).color(MUTED).show(ui);
                                 }
                             });
-                            if button("Download…")
+                            if button(ui.msg("Download…"))
                                 .aria_label(format!("Download {}", attachment.name))
                                 .ghost()
                                 .disabled(self.busy || self.transfer_dialog)
@@ -1488,8 +1597,8 @@ impl Warden {
                 .align(Align::Center)
                 .justify(Justify::SpaceBetween)
                 .show(ui, |ui| {
-                    text("Item ID")
-                        .font_size(11.)
+                    text(ui.msg("Item ID"))
+                        .font_size(13.5)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -1510,7 +1619,11 @@ impl Warden {
                         .justify(Justify::Center)
                         .shrink(0.)
                         .show_children(ui, |ui| {
-                            text(label).font_size(11.).weight(600).color(MUTED).show(ui);
+                            text(ui.msg(label))
+                                .font_size(13.5)
+                                .weight(600)
+                                .color(MUTED)
+                                .show(ui);
                         })
                         .response
                         .clicked()
@@ -1532,7 +1645,7 @@ impl Warden {
                     .show(ui, |ui| {
                         column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                             text(id)
-                                .font_size(12.)
+                                .font_size(13.5)
                                 .font_family("monospace")
                                 .color(INK)
                                 .ellipsis(true)

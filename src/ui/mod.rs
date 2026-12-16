@@ -1,7 +1,9 @@
+pub(crate) use crate::i18n::Messages;
 mod detail;
 mod editor;
 pub(crate) mod effects;
 mod generator;
+pub(crate) mod health;
 mod list;
 mod login;
 mod modals;
@@ -24,6 +26,7 @@ enum ActivePane {
     Editor,
     Totp,
     Generator,
+    Health,
     Send,
     Vault,
 }
@@ -31,11 +34,12 @@ enum ActivePane {
 impl ActivePane {
     // Keep layer order independent of navigation direction. Changing it while
     // two panes overlap would change the composite even at the same opacities.
-    const PAINT_ORDER: [Self; 5] = [
+    const PAINT_ORDER: [Self; 6] = [
         Self::Vault,
         Self::Editor,
         Self::Totp,
         Self::Generator,
+        Self::Health,
         Self::Send,
     ];
 }
@@ -69,17 +73,23 @@ impl Warden {
         {
             self.select(&visible[0].id);
         }
+        if self.refresh_detail_on_return
+            && self.router.show(Page::Vault)
+            && !self.busy
+            && self.editor.is_none()
+            && !self.selected.is_empty()
+        {
+            self.request(Request::Details(self.selected.clone()));
+        }
         let compact = ui.viewport_width() < 1120.;
-        // Triwarden gives the navigation and list different widths: a narrow
-        // sidebar and a wider item list, both compact enough to leave the
-        // detail pane the room it needs at the supported minimum size.
-        let (navigation_width, list_width) = if compact { (220., 300.) } else { (260., 320.) };
         let viewport_width = ui.viewport_width();
-        // Below Triwarden's pair breakpoint the panes switch in place rather
-        // than squeezing a third column; at 640 the detail replaces the list.
+        // Give names and account subtitles room as the window widens.
+        let navigation_width = (viewport_width * 0.19).round().clamp(208., 300.);
+        let list_width = (viewport_width * 0.26).round().clamp(276., 416.);
         let narrow = viewport_width < 900.;
         let single = viewport_width < 640.;
-        let utility_page = self.router.show(Page::Send)
+        let utility_page = self.router.show(Page::Health)
+            || self.router.show(Page::Send)
             || self.router.show(Page::Totp)
             || self.router.show(Page::Generator);
         let hide_list = utility_page || (single && self.compact_detail && !self.compact_sidebar);
@@ -285,7 +295,7 @@ impl Warden {
                     let pill = 340.;
                     let x = (viewport_width * 0.5 - pill * 0.5 - 8.).max(120.);
                     let y = (header_height - 28.) * 0.5;
-                    if button_base("Search or run a command")
+                    if button_base(ui.msg("Search or run a command"))
                         .absolute(x, y)
                         .width(pill)
                         .height(28.)
@@ -299,10 +309,10 @@ impl Warden {
                         .justify(Justify::Start)
                         .align(Align::Center)
                         .show_children(ui, |ui| {
-                            glyph(ui, "search", 13., MUTED);
+                            glyph(ui, "search", 15., MUTED);
                             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                                text("Search or run a command")
-                                    .font_size(12.)
+                                text(ui.msg("Search or run a command"))
+                                    .font_size(13.5)
                                     .color(MUTED)
                                     .ellipsis(true)
                                     .show(ui);
@@ -348,7 +358,7 @@ impl Warden {
                     } else {
                         "Notifications".to_owned()
                     };
-                    if button("Notifications")
+                    if button(ui.msg("Notifications"))
                         .width(32.)
                         .height(28.)
                         .radius(RADIUS)
@@ -457,6 +467,8 @@ impl Warden {
             .to_owned();
         let active_pane = if self.editor.is_some() {
             ActivePane::Editor
+        } else if self.router.show(Page::Health) {
+            ActivePane::Health
         } else if self.router.show(Page::Send) {
             ActivePane::Send
         } else if self.router.show(Page::Totp) {
@@ -504,7 +516,7 @@ impl Warden {
                 // A simultaneous resize already moves the panes. Skip starting a
                 // crossfade that would rasterize both pages at the new size.
                 let reduced = ui.display_preferences().reduce_motion || (resized && switched);
-                std::array::from_fn::<_, 5, _>(|index| {
+                std::array::from_fn::<_, { ActivePane::PAINT_ORDER.len() }, _>(|index| {
                     let pane = ActivePane::PAINT_ORDER[index];
                     let editor_closed = pane == ActivePane::Editor && self.editor.is_none();
                     // Fade the old labels out sooner so they do not compete
@@ -665,6 +677,7 @@ impl Warden {
         let content = |ui: &mut Ui<'_>| {
             match pane {
                 ActivePane::Editor => self.show_editor(ui),
+                ActivePane::Health => self.show_health(ui),
                 ActivePane::Send => self.show_sends(ui),
                 ActivePane::Totp => self.show_totp(ui),
                 ActivePane::Generator => self.show_generator(ui),
@@ -723,12 +736,12 @@ impl Warden {
                                     .show(ui, |ui| {
                                         glyph(ui, "search", 18., MUTED);
                                     });
-                                text("No item selected")
+                                text(ui.msg("No item selected"))
                                     .font_size(14.)
                                     .weight(600)
                                     .color(INK)
                                     .show(ui);
-                                text("Adjust your search or choose another category to inspect an item.")
+                                text(ui.msg("Adjust your search or choose another category to inspect an item."))
                                     .font_size(12.)
                                     .color(MUTED)
                                     .show(ui);
@@ -742,7 +755,10 @@ impl Warden {
                         .push(HostCommand::CopyError(self.error.clone()));
                 }
                 if !self.notice.is_empty() {
-                    text(&self.notice).font_size(13.).color(MUTED).show(ui);
+                    text(ui.msg(&self.notice))
+                        .font_size(13.)
+                        .color(MUTED)
+                        .show(ui);
                 }
             }
         };
@@ -798,7 +814,7 @@ impl Warden {
                     ),
                 ] {
                     ui.keyed(crate::model::business_key(label), |ui| {
-                        if button_base(label)
+                        if button_base(ui.msg(label))
                             .width(20. * unit)
                             .min_width(20. * unit)
                             .height(24. * unit)
@@ -836,7 +852,7 @@ impl Warden {
             column().grow(1.).show(ui, |_| {});
             return;
         }
-        button_base("Move window")
+        button_base(ui.msg("Move window"))
             .keep_pointer_focus()
             .track_press()
             .width(0.)
@@ -900,7 +916,7 @@ impl Warden {
                             | crate::login_progress::StepState::Waiting
                     )
                 });
-                let sync_clicked = button_base("Sync")
+                let sync_clicked = button_base(ui.msg("Sync"))
                     .width(26.)
                     .height(26.)
                     .min_width(26.)
@@ -958,9 +974,12 @@ impl Warden {
                     .gap(8.)
                     .show(ui, |ui| {
                         column().width(0.).grow(1.).show(ui, |ui| {
-                            text("Sync progress").font_size(13.).weight(650).show(ui);
+                            text(ui.msg("Sync progress"))
+                                .font_size(13.)
+                                .weight(650)
+                                .show(ui);
                         });
-                        if button_base("Close sync progress")
+                        if button_base(ui.msg("Close sync progress"))
                             .width(24.)
                             .height(24.)
                             .min_width(24.)

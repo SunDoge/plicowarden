@@ -2,7 +2,10 @@ mod attachments;
 mod backup;
 mod device_login;
 mod diagnostics;
+pub mod health;
 mod items;
+mod records;
+pub use records::RecordField;
 mod key_state;
 mod password_login;
 pub mod sends;
@@ -184,6 +187,7 @@ pub struct DetailField {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetails {
+    pub record_fields: Vec<RecordField>,
     pub id: String,
     pub name: String,
     pub kind: &'static str,
@@ -1459,10 +1463,13 @@ impl VaultService {
             }
             Zeroizing::new(
                 match field {
-                    "username" => view.login.and_then(|login| login.username),
+                    "username" => view
+                        .login
+                        .and_then(|login| login.username)
+                        .or_else(|| view.identity.and_then(|i| i.username)),
                     "notes" => view.notes,
                     "cardNumber" => view.card.and_then(|card| card.number),
-                    _ => return Err("Choose a supported copy field.".into()),
+                    _ => records::copy_value(&view, field).map(str::to_owned),
                 }
                 .ok_or("This field is empty.")?,
             )
@@ -1609,6 +1616,7 @@ fn item_details_from_view(
         })
     };
     ItemDetails {
+        record_fields: records::fields(&view),
         id: view.id.map(|id| id.to_string()).unwrap_or_default(),
         name: view.name,
         kind: cipher_kind(view.r#type),
@@ -1962,6 +1970,62 @@ impl crate::ssh_agent::VaultKeys for VaultService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn health_checks_only_readable_active_logins() {
+        use bitwarden_crypto::{Kdf, MasterKey};
+        let service = idle_service(0);
+        let session = service.session.as_ref().unwrap();
+        let client = &session.client;
+        client
+            .0
+            .internal
+            .init_user_id(bitwarden_core::UserId::new(uuid::Uuid::new_v4()))
+            .await
+            .unwrap();
+        let (key, _) = MasterKey::derive(
+            "fixture",
+            &session.email,
+            &Kdf::PBKDF2 {
+                iterations: 5000.try_into().unwrap(),
+            },
+        )
+        .unwrap()
+        .make_user_key()
+        .unwrap();
+        #[allow(deprecated)]
+        client
+            .0
+            .internal
+            .get_key_store()
+            .context_mut()
+            .set_symmetric_key(SymmetricKeySlotId::User, key.0)
+            .unwrap();
+        let mut readable = std::collections::HashSet::new();
+        for i in 0..6 {
+            let mut view = writes::new_login();
+            let id = uuid::Uuid::new_v4().to_string();
+            view.id = Some(id.parse().unwrap());
+            view.name = format!("Synthetic login {i}");
+            view.login =
+                Some(serde_json::from_value(serde_json::json!({"password":"password"})).unwrap());
+            match i {
+                0 | 1 => {
+                    readable.insert(id);
+                }
+                2 => view.reprompt = CipherRepromptType::Password,
+                3 => view.view_password = false,
+                4 => view.deleted_date = Some(Utc::now()),
+                _ => view.archived_date = Some(Utc::now()),
+            }
+            let cipher = client.vault().ciphers().encrypt(view).await.unwrap().cipher;
+            session.capture.0.write().await.ciphers.push(cipher);
+        }
+        let report = service.vault_health().await.unwrap();
+        assert_eq!((report.checked, report.skipped), (2, 2));
+        assert_eq!(report.findings[&health::Issue::Reused], readable);
+        assert_eq!(report.findings[&health::Issue::Weak], readable);
+    }
 
     #[tokio::test]
     async fn item_password_confirmation_authorizes_only_the_requested_operation() {

@@ -40,26 +40,29 @@ impl Warden {
     pub(crate) fn show_item_confirmation(&mut self, ui: &mut Ui) {
         let mut dialog = std::mem::take(&mut self.item_confirmation.dialog);
         let open = dialog;
-        let response = modal("Confirm master password", dialog)
+        let response = modal(ui.msg("Confirm master password"), dialog)
             .width(420.)
             .dismiss_on_backdrop(false)
             .dismiss_on_escape(!self.busy)
             .show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
-                    text("Confirm master password")
+                    text(ui.msg("Confirm master password"))
                         .font_size(18.)
                         .weight(650)
                         .show(ui);
-                    text("Enter your master password to continue with this protected item.")
-                        .color(MUTED)
-                        .show(ui);
+                    text(
+                        ui.msg("Enter your master password to continue with this protected item."),
+                    )
+                    .color(MUTED)
+                    .show(ui);
+                    let placeholder = ui.msg("Master password");
                     let submitted = buffer_input(
                         ui,
                         "Master password",
                         &self.item_confirmation.password,
                         |input| {
                             input
-                                .placeholder("Master password")
+                                .placeholder(placeholder)
                                 .autofocus(true)
                                 .width_full()
                                 .disabled(self.busy)
@@ -67,7 +70,7 @@ impl Warden {
                     )
                     .submitted();
                     if let Some(message) = &self.item_confirmation.message {
-                        text(message).color(Color::Danger).show(ui);
+                        text(ui.msg(message)).color(Color::Danger).show(ui);
                     }
                     row()
                         .width_full()
@@ -75,7 +78,7 @@ impl Warden {
                         .wrap(true)
                         .justify(Justify::End)
                         .show(ui, |ui| {
-                            if button("Cancel")
+                            if button(ui.msg("Cancel"))
                                 .ghost()
                                 .disabled(self.busy)
                                 .show(ui)
@@ -86,9 +89,9 @@ impl Warden {
                             let ready =
                                 open && !self.busy && !self.item_confirmation.password.is_empty();
                             let confirmed = button(if self.busy {
-                                "Confirming…"
+                                ui.msg("Confirming…")
                             } else {
-                                "Confirm"
+                                ui.msg("Confirm")
                             })
                             .primary()
                             .disabled(!ready)

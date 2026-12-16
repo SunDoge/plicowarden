@@ -31,6 +31,7 @@ bitwarden-send.workspace = true
 bitwarden-sync.workspace = true
 bitwarden-vault.workspace = true
 bitwarden-exporters.workspace = true
+bitwarden-generators.workspace = true
 bitwarden-importers.workspace = true
 chrono = "0.4"
 serde.workspace = true

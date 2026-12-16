@@ -1,15 +1,42 @@
 use serde::{Deserialize, Serialize};
 use snafu::{ResultExt, Snafu};
 use std::path::{Path, PathBuf};
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match self {
+            Self::System => system_dark,
+            Self::Dark => true,
+            Self::Light => false,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
+    pub theme: ThemeMode,
+    pub language: crate::i18n::Language,
+    pub global_shortcuts: bool,
+    pub site_icons: bool,
     pub ui_scale: f64,
     pub custom_titlebar: bool,
 }
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            theme: ThemeMode::System,
+            language: Default::default(),
+            global_shortcuts: false,
+            site_icons: true,
             ui_scale: 1.,
             custom_titlebar: !cfg!(target_os = "linux"),
         }

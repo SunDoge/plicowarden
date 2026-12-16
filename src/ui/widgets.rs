@@ -1,3 +1,4 @@
+use crate::i18n::Messages;
 use crate::{icons, model::Item};
 use plico::BoxShadow;
 use plico_tree::prelude::*;
@@ -38,10 +39,10 @@ pub(crate) fn relative_time(now: i64, at: i64) -> String {
     }
 }
 
-pub(crate) fn labeled_entries(values: &[(&str, &str)]) -> Vec<(String, String)> {
+pub(crate) fn labeled_entries(ui: &Ui, values: &[(&str, &str)]) -> Vec<(String, String)> {
     values
         .iter()
-        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .map(|(a, b)| ((*a).to_owned(), ui.msg(b).to_owned()))
         .collect()
 }
 
@@ -54,10 +55,12 @@ pub(crate) fn buffer_input(
     style: impl for<'a> FnOnce(plico_tree::widgets::TextInput<'a>) -> plico_tree::widgets::TextInput<'a>,
 ) -> TextInputResponse {
     if buffer.is_secret() {
-        return style(password_input(label, buffer).multiline(buffer.is_multiline())).show(ui);
+        return style(password_input(ui.msg(label), buffer).multiline(buffer.is_multiline()))
+            .show(ui);
     }
     let mut value = buffer.with_value(str::to_owned);
-    let response = style(text_input(label, &mut value).multiline(buffer.is_multiline())).show(ui);
+    let response =
+        style(text_input(ui.msg(label), &mut value).multiline(buffer.is_multiline())).show(ui);
     if response.changed() {
         buffer.set(zeroize::Zeroizing::new(value));
     }
@@ -196,7 +199,7 @@ pub fn picker(ui: &mut Ui, label: &str, value: &mut String, entries: &[(String, 
             )
         })
         .collect();
-    select(label, value, &options).width(260.).show(ui);
+    select(ui.msg(label), value, &options).width(260.).show(ui);
 }
 
 /// Ordinary diagnostics use the native host clipboard, independently of the
@@ -209,9 +212,9 @@ pub fn copyable_error(ui: &mut Ui, message: &str) -> bool {
     let mut copied = false;
     column().width_full().gap(6.).show(ui, |ui| {
         column().width_full().selectable(true).show(ui, |ui| {
-            text(message).color(Color::Danger).show(ui);
+            text(ui.msg(message)).color(Color::Danger).show(ui);
         });
-        copied = button("Copy error")
+        copied = button(ui.msg("Copy error"))
             .icon(icons::get("copy"))
             .radius(RADIUS)
             .font_size(13.)
@@ -242,7 +245,7 @@ pub fn glyph_transition(ui: &mut Ui, name: &str, size: f32, color: Color) {
 
 #[component]
 pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(label)
+    button_base(ui.msg(label))
         .width(32.)
         .min_width(32.)
         .max_width(32.)
@@ -254,7 +257,7 @@ pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
         .radius(RADIUS)
         .corner_smoothing(1.)
         .disabled(disabled)
-        .tooltip(label)
+        .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
             glyph(ui, name, 16., ICON);
         })
@@ -281,7 +284,7 @@ pub fn toolbar_action(
     let fg = if primary { Color::OnAccent } else { INK };
     let icon_color = if primary { Color::OnAccent } else { MUTED };
     let border_w = if primary { 0. } else { 1. };
-    button_base(aria)
+    button_base(ui.msg(aria))
         .height(28.)
         .min_height(28.)
         .max_height(28.)
@@ -309,8 +312,8 @@ pub fn toolbar_action(
         .disabled(disabled)
         .show_children(ui, |ui| {
             glyph(ui, icon_name, 14., icon_color);
-            text(text_label)
-                .font_size(12.)
+            text(ui.msg(text_label))
+                .font_size(13.5)
                 .weight(600)
                 .color(fg)
                 .show(ui);
@@ -321,7 +324,7 @@ pub fn toolbar_action(
 
 #[component]
 pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(label)
+    button_base(ui.msg(label))
         .width(32.)
         .min_width(32.)
         .max_width(32.)
@@ -333,7 +336,7 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
         .radius(RADIUS)
         .corner_smoothing(1.)
         .disabled(disabled)
-        .tooltip(label)
+        .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
             glyph_transition(ui, name, 16., ICON);
         })
@@ -343,7 +346,7 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
 
 #[component]
 pub(crate) fn footer_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(label)
+    button_base(ui.msg(label))
         .width(26.)
         .height(26.)
         .min_width(26.)
@@ -356,7 +359,7 @@ pub(crate) fn footer_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) 
         .corner_smoothing(1.)
         .border(0., EDGE)
         .disabled(disabled)
-        .tooltip(label)
+        .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
             glyph(ui, name, 14., ICON);
         })
@@ -392,7 +395,7 @@ pub(crate) fn reveal_password_input(
                         .disabled(disabled),
                 )
             }));
-            let action = if is_visible { hide_label } else { show_label };
+            let action = ui.msg(if is_visible { hide_label } else { show_label });
             toggled = button_base(action)
                 .absolute_right(4., 4.)
                 .width(28.)
@@ -417,51 +420,57 @@ pub(crate) fn reveal_password_input(
 
 #[component]
 pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
-    let tint = Color::Literal(item.color);
+    let white = Color::Literal(0xffffff);
+    let tile = if item.icon.is_some() {
+        white
+    } else {
+        Color::Literal(item.color)
+    };
     let initial = item
         .name
         .trim()
         .chars()
         .find(|c| c.is_alphanumeric())
         .and_then(|c| c.to_uppercase().next());
+    let radius = (size * 0.24).round();
     column()
+        .position(plico::Position::Relative)
         .width(size)
         .height(size)
         .shrink(0.)
-        .radius(RADIUS)
+        .radius(radius)
         .corner_smoothing(1.)
-        .background(ui.theme().with_alpha(
-            if item.icon.is_some() {
-                Color::Control
-            } else {
-                tint
-            },
-            if item.icon.is_some() { 1. } else { 0.12 },
-        ))
-        .border(1., EDGE)
+        .background(tile)
+        .border(
+            if item.icon.is_some() { 1. } else { 0. },
+            ui.theme().with_alpha(INK, 0.12),
+        )
         .align(Align::Center)
         .justify(Justify::Center)
         .show(ui, |ui| {
+            if item.icon.is_none() {
+                super::effects::tint_finish(ui, tile, radius, 1.);
+            }
             if let Some(icon) = &item.icon {
                 image(icon).size(size * 0.68, size * 0.68).show(ui);
             } else if item.kind == "login"
                 && let Some(letter) = initial
             {
                 text(format!("{letter}"))
-                    .font_size((size * 0.44).round())
+                    .font_size((size * 0.49).round())
                     .weight(700)
-                    .color(tint)
+                    .color(white)
                     .show(ui);
             } else {
                 let fallback = match item.kind.as_str() {
                     "login" => "globe",
-                    "card" => "card",
-                    "identity" => "person",
-                    "note" => "note",
+                    "card" | "bank-account" => "card",
+                    "identity" | "drivers-license" => "person",
+                    "note" | "passport" => "note",
                     "ssh-key" => "terminal",
                     _ => "key",
                 };
-                glyph(ui, fallback, size * 0.46, tint);
+                glyph(ui, fallback, size * 0.5, white);
             }
         });
 }

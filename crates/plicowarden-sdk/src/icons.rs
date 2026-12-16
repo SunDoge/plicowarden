@@ -5,6 +5,7 @@ use tokio::{sync::mpsc as queue, task::JoinSet};
 type ResultMessage = (String, Option<Vec<u8>>);
 /// A separate worker keeps image I/O out of the account operation queue.
 pub struct IconLoader {
+    _stop: tokio::sync::oneshot::Sender<()>,
     tx: queue::Sender<String>,
     rx: mpsc::Receiver<ResultMessage>,
     wake: Arc<RwLock<crate::Wake>>,
@@ -18,6 +19,7 @@ impl IconLoader {
             .redirect(reqwest::redirect::Policy::limited(3))
             .build()
             .ok()?;
+        let (stop, mut stopped) = tokio::sync::oneshot::channel();
         let (tx, mut requests) = queue::channel::<String>(16);
         let (results, rx) = mpsc::channel();
         let wake = Arc::new(RwLock::new(wake));
@@ -33,6 +35,8 @@ impl IconLoader {
                 let mut jobs = JoinSet::new();
                 loop {
                     tokio::select! {
+                        biased;
+                        _ = &mut stopped => break,
                         request = requests.recv(), if jobs.len() < 4 => {
                             let Some(url) = request else { break };
                             let client = client.clone();
@@ -53,7 +57,12 @@ impl IconLoader {
                 jobs.abort_all();
             });
         });
-        Some(Self { tx, rx, wake })
+        Some(Self {
+            _stop: stop,
+            tx,
+            rx,
+            wake,
+        })
     }
     /// Queue capacity and four active downloads bound work and memory.
     pub fn request(&self, url: String) -> bool {

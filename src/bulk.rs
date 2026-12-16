@@ -26,7 +26,7 @@ impl Warden {
                             .weight(650)
                             .show(ui);
                     });
-                    if button("All")
+                    if button(ui.msg("All"))
                         .aria_label("Select all visible")
                         .ghost()
                         .disabled(self.busy || visible.len() > 500)
@@ -98,7 +98,7 @@ impl Warden {
                     }
                 });
             if !self.authenticated {
-                text("Connect your account to update selected items.")
+                text(ui.msg("Connect your account to update selected items."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
@@ -110,10 +110,10 @@ impl Warden {
         let mut state = std::mem::take(&mut self.bulk_modal_open);
         let mut confirm = false;
         let action = self.bulk_confirm.clone().unwrap_or_default();
-        if modal("Confirm bulk action", state)
+        if modal(ui.msg("Confirm bulk action"), state)
             .width(440.)
             .show(ui, |ui| {
-                text("Confirm bulk action")
+                text(ui.msg("Confirm bulk action"))
                     .font_size(18.)
                     .weight(650)
                     .show(ui);
@@ -133,9 +133,9 @@ impl Warden {
                 });
                 column().width_full().show(ui, |ui| {
                     text(if action == "purge" {
-                        "This cannot be undone."
+                        ui.msg("This cannot be undone.")
                     } else {
-                        "You can restore these items from Trash."
+                        ui.msg("You can restore these items from Trash.")
                     })
                     .color(MUTED)
                     .show(ui);
@@ -145,10 +145,10 @@ impl Warden {
                     .justify(Justify::End)
                     .width_full()
                     .show(ui, |ui| {
-                        if button("Cancel bulk action").show(ui).clicked() {
+                        if button(ui.msg("Cancel bulk action")).show(ui).clicked() {
                             state = false;
                         }
-                        if button("Confirm bulk action")
+                        if button(ui.msg("Confirm bulk action"))
                             .primary()
                             .disabled(self.busy || self.bulk_selected.is_empty())
                             .show(ui)

@@ -12,11 +12,12 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "572188040fbff0e2bd1a0477d0086e98227a5e41" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "572188040fbff0e2bd1a0477d0086e98227a5e41", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "572188040fbff0e2bd1a0477d0086e98227a5e41" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "572188040fbff0e2bd1a0477d0086e98227a5e41" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "572188040fbff0e2bd1a0477d0086e98227a5e41" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e", default-features = false, features = ["global-hotkeys"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "a5e49af408e85270138c408ae57f120e8fdd390e" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
@@ -28,6 +29,7 @@ bitwarden-crypto = { git = "https://github.com/bitwarden/sdk-internal.git", rev 
 bitwarden-crypto-sync-handler = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-encoding = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-exporters = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
+bitwarden-generators = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-importers = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-pm = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
 bitwarden-send = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b6c67e4afeaa9c2365730bf6b6f64b7aa4952253" }
@@ -60,6 +62,8 @@ tracing-subscriber = "0.3"
 plico.workspace = true
 plico-tree.workspace = true
 plico-desktop.workspace = true
+plico-shell.workspace = true
+sys-locale = "0.3"
 plico-renderer.workspace = true
 plicowarden-sdk.workspace = true
 peniko = "0.6.1"
@@ -69,7 +73,6 @@ snafu.workspace = true
 usage-rs = "7.0.0"
 zeroize.workspace = true
 directories.workspace = true
-getrandom = "0.3"
 rfd = "0.17.2"
 tempfile.workspace = true
 

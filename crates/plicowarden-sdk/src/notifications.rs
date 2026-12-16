@@ -2,7 +2,7 @@
 use crate::cache;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{
     connect_async,
@@ -14,6 +14,7 @@ use zeroize::Zeroizing;
 pub(crate) enum Signal {
     Connected,
     AuthRequest,
+    VaultChanged,
 }
 
 pub(crate) struct Task {
@@ -66,18 +67,40 @@ async fn run_connection(
         ))
         .await
         .map_err(|_| ())?;
-    let Some(handshake) = socket.next().await else {
+    let Ok(Some(handshake)) = tokio::time::timeout(Duration::from_secs(15), socket.next()).await
+    else {
         return Err(());
     };
     match handshake.map_err(|_| ())? {
-        Message::Text(value) if value.contains("{}") && !value.contains("error") => {}
+        Message::Text(value) if value.trim_end_matches('\u{1e}') == "{}" => {}
+        Message::Binary(value) if value.as_ref() == b"{}\x1e" => {}
         _ => return Err(()),
     }
     sender.send(Signal::Connected).await.map_err(|_| ())?;
-    while let Some(message) = socket.next().await {
+    // A SignalR ping is a length-prefixed MessagePack [6].
+    let mut ping = tokio::time::interval(Duration::from_secs(15));
+    ping.tick().await;
+    let mut deadline = tokio::time::Instant::now() + Duration::from_secs(90);
+    loop {
+        let message = tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => return Ok(()),
+            _ = ping.tick() => {
+                socket.send(Message::Binary(vec![2,0x91,6].into())).await.map_err(|_| ())?;
+                continue;
+            }
+            message = socket.next() => message,
+        };
+        let Some(message) = message else {
+            return Ok(());
+        };
+        deadline = tokio::time::Instant::now() + Duration::from_secs(90);
         match message.map_err(|_| ())? {
             Message::Binary(bytes) => {
-                if contains_auth_request(&bytes) {
+                let events = signals(&bytes);
+                if events.vault {
+                    sender.send(Signal::VaultChanged).await.map_err(|_| ())?;
+                }
+                if events.auth {
                     sender.send(Signal::AuthRequest).await.map_err(|_| ())?;
                 }
             }
@@ -86,7 +109,6 @@ async fn run_connection(
             _ => {}
         }
     }
-    Ok(())
 }
 
 fn websocket_url(url: &str) -> Result<String, ()> {
@@ -101,20 +123,30 @@ fn websocket_url(url: &str) -> Result<String, ()> {
     Ok(url.into())
 }
 
-fn contains_auth_request(mut bytes: &[u8]) -> bool {
+#[derive(Default, Debug, PartialEq)]
+struct Signals {
+    vault: bool,
+    auth: bool,
+}
+
+fn signals(mut bytes: &[u8]) -> Signals {
+    let mut events = Signals::default();
     while !bytes.is_empty() {
         let Some((length, prefix)) = frame_length(bytes) else {
-            return false;
+            break;
         };
         let Some(frame) = bytes.get(prefix..prefix.saturating_add(length)) else {
-            return false;
+            break;
         };
-        if is_auth_request(frame) {
-            return true;
+        // Bitwarden PushType: vault/folder, organization and policy changes.
+        match push_type(frame) {
+            Some(0..=10 | 17..=19 | 25) => events.vault = true,
+            Some(15) => events.auth = true,
+            _ => {}
         }
         bytes = &bytes[prefix + length..];
     }
-    false
+    events
 }
 
 fn frame_length(bytes: &[u8]) -> Option<(usize, usize)> {
@@ -128,12 +160,14 @@ fn frame_length(bytes: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-fn is_auth_request(frame: &[u8]) -> bool {
+fn push_type(frame: &[u8]) -> Option<u64> {
     let Ok(Value::Array(message)) = rmp_serde::from_slice::<Value>(frame) else {
-        return false;
+        return None;
     };
-    if message.get(3).and_then(Value::as_str) != Some("ReceiveMessage") {
-        return false;
+    if message.first().and_then(Value::as_u64) != Some(1)
+        || message.get(3).and_then(Value::as_str) != Some("ReceiveMessage")
+    {
+        return None;
     }
     message
         .get(4)
@@ -146,7 +180,6 @@ fn is_auth_request(frame: &[u8]) -> bool {
                 .or_else(|| notification.get("Type"))
         })
         .and_then(Value::as_u64)
-        == Some(15)
 }
 
 #[cfg(test)]
@@ -173,15 +206,39 @@ mod tests {
     }
 
     #[test]
-    fn signalr_messagepack_framing_only_wakes_for_auth_requests() {
+    fn signalr_coalesces_vault_changes_without_losing_auth_requests() {
         let ping = frame(serde_json::json!([6]));
         let sync = frame(serde_json::json!([1, {}, null, "ReceiveMessage", [{"type": 0}]]));
         let auth = frame(serde_json::json!([1, {}, null, "ReceiveMessage", [{"Type": 15}]]));
-        assert!(!contains_auth_request(&ping));
-        assert!(!contains_auth_request(&sync));
-        assert!(contains_auth_request(&auth));
-        assert!(contains_auth_request(&[ping, auth].concat()));
-        assert!(!contains_auth_request(&[0x81]));
+        assert_eq!(signals(&ping), Signals::default());
+        assert_eq!(
+            signals(&sync),
+            Signals {
+                vault: true,
+                auth: false
+            }
+        );
+        assert_eq!(
+            signals(&auth),
+            Signals {
+                vault: false,
+                auth: true
+            }
+        );
+        assert_eq!(
+            signals(&[ping, sync.clone(), auth, sync].concat()),
+            Signals {
+                vault: true,
+                auth: true
+            }
+        );
+        assert_eq!(signals(&[0x81]), Signals::default());
+        assert_eq!(
+            signals(&frame(
+                serde_json::json!([1, {}, null, "ReceiveMessage", [{"Type": 12}]])
+            )),
+            Signals::default()
+        );
     }
 
     #[test]
@@ -220,9 +277,15 @@ mod tests {
                 ))
                 .await
                 .unwrap();
+            socket
+                .send(Message::Binary(
+                    frame(serde_json::json!([1, {}, null, "ReceiveMessage", [{"Type": 5}]])).into(),
+                ))
+                .await
+                .unwrap();
             socket.close(None).await.unwrap();
         });
-        let (sender, mut receiver) = mpsc::channel(2);
+        let (sender, mut receiver) = mpsc::channel(3);
         run_connection(
             &format!("ws://{address}/hub"),
             Zeroizing::new("synthetic-access-token".into()),
@@ -232,6 +295,7 @@ mod tests {
         .unwrap();
         assert_eq!(receiver.recv().await, Some(Signal::Connected));
         assert_eq!(receiver.recv().await, Some(Signal::AuthRequest));
+        assert_eq!(receiver.recv().await, Some(Signal::VaultChanged));
         server.await.unwrap();
     }
 }

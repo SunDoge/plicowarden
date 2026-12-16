@@ -15,7 +15,7 @@ fn approval_detail_row(ui: &mut Ui, label: &str, value: &str) {
         .gap(12.)
         .show(ui, |ui| {
             column().width(92.).shrink(0.).show(ui, |ui| {
-                text(label).font_size(11.).color(MUTED).show(ui);
+                text(ui.msg(label)).font_size(11.).color(MUTED).show(ui);
             });
             column().width(0.).grow(1.).show(ui, |ui| {
                 text(value)
@@ -31,21 +31,21 @@ impl Warden {
     #[component]
     pub(crate) fn show_accounts_modal(&mut self, ui: &mut Ui) {
         let mut state = std::mem::take(&mut self.accounts_modal_open);
-        if modal("Accounts", state)
+        if modal(ui.msg("Accounts"), state)
             .width(520.)
             .show(ui, |ui| {
-                text("Accounts").font_size(18.).weight(650).show(ui);
-                text("Saved accounts stay encrypted on this device.")
+                text(ui.msg("Accounts")).font_size(18.).weight(650).show(ui);
+                text(ui.msg("Saved accounts stay encrypted on this device."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);
                 if self.saved_accounts.is_empty() {
                     surface().padding(18.).gap(4.).show(ui, |ui| {
-                        text("No saved accounts")
+                        text(ui.msg("No saved accounts"))
                             .font_size(14.)
                             .weight(600)
                             .show(ui);
-                        text("Add an account to unlock it without signing in again.")
+                        text(ui.msg("Add an account to unlock it without signing in again."))
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
@@ -105,7 +105,7 @@ impl Warden {
                                                         .corner_smoothing(0.)
                                                         .border(1., Color::Border)
                                                         .show(ui, |ui| {
-                                                            text("Current")
+                                                            text(ui.msg("Current"))
                                                                 .font_size(10.)
                                                                 .weight(600)
                                                                 .color(MUTED)
@@ -121,7 +121,7 @@ impl Warden {
                                     self.choose_account(&account);
                                     state = false;
                                 }
-                                if button("Forget")
+                                if button(ui.msg("Forget"))
                                     .icon(icons::get("trash"))
                                     .aria_label(format!(
                                         "Forget account {} on {}",
@@ -138,7 +138,7 @@ impl Warden {
                             });
                     });
                 }
-                if button("Add account")
+                if button(ui.msg("Add account"))
                     .icon(icons::get("plus"))
                     .width_full()
                     .disabled(self.busy)
@@ -160,10 +160,13 @@ impl Warden {
     pub(crate) fn show_move_dialog(&mut self, ui: &mut Ui) {
         let mut state = std::mem::take(&mut self.move_modal_open);
         let mut confirmed = false;
-        if modal("Move to folder", state)
+        if modal(ui.msg("Move to folder"), state)
             .width(440.)
             .show(ui, |ui| {
-                text("Move to folder").font_size(18.).weight(650).show(ui);
+                text(ui.msg("Move to folder"))
+                    .font_size(18.)
+                    .weight(650)
+                    .show(ui);
                 text(format!(
                     "Choose a destination for {} item{}.",
                     self.move_ids.len(),
@@ -172,7 +175,7 @@ impl Warden {
                 .font_size(13.)
                 .color(MUTED)
                 .show(ui);
-                text("Destination folder")
+                text(ui.msg("Destination folder"))
                     .font_size(14.)
                     .weight(600)
                     .show(ui);
@@ -194,7 +197,7 @@ impl Warden {
                     .gap(10.)
                     .justify(Justify::End)
                     .show(ui, |ui| {
-                        if button("Cancel")
+                        if button(ui.msg("Cancel"))
                             .aria_label("Cancel move")
                             .ghost()
                             .radius(RADIUS)
@@ -203,7 +206,7 @@ impl Warden {
                         {
                             state = false;
                         }
-                        if button("Move")
+                        if button(ui.msg("Move"))
                             .aria_label("Move selected items")
                             .icon(icons::get("folder"))
                             .primary()
@@ -229,11 +232,11 @@ impl Warden {
     #[component]
     pub(crate) fn show_folder_manager(&mut self, ui: &mut Ui) {
         let mut state = std::mem::take(&mut self.folders_modal_open);
-        if modal("Folders", state)
+        if modal(ui.msg("Folders"), state)
             .width(560.)
             .show(ui, |ui| {
-                text("Folders").font_size(24.).weight(700).show(ui);
-                text("Organize your personal vault. Folder names are encrypted.")
+                text(ui.msg("Folders")).font_size(24.).weight(700).show(ui);
+                text(ui.msg("Organize your personal vault. Folder names are encrypted."))
                     .color(MUTED)
                     .show(ui);
                 let list_height = (self.folders.len() as f32 * 42.).clamp(42., 360.);
@@ -253,13 +256,13 @@ impl Warden {
                                             .folder_names
                                             .entry(folder.id.clone())
                                             .or_insert_with(|| folder.name.clone());
-                                        text_input("Folder name", value)
+                                        text_input(ui.msg("Folder name"), value)
                                             .width(0.)
                                             .grow(1.)
                                             .disabled(self.busy)
                                             .show(ui);
                                         let name = value.clone();
-                                        if button("Rename")
+                                        if button(ui.msg("Rename"))
                                             .icon(icons::get("edit"))
                                             .ghost()
                                             .disabled(
@@ -276,7 +279,7 @@ impl Warden {
                                                 delete: false,
                                             });
                                         }
-                                        if button("Delete folder")
+                                        if button(ui.msg("Delete folder"))
                                             .icon(icons::get("trash"))
                                             .ghost()
                                             .disabled(self.busy)
@@ -291,13 +294,13 @@ impl Warden {
                         }
                     });
                 row().width_full().gap(8.).show(ui, |ui| {
-                    text_input("New folder name", &mut self.folder_name)
-                        .placeholder("New folder")
+                    text_input(ui.msg("New folder name"), &mut self.folder_name)
+                        .placeholder(ui.msg("New folder"))
                         .width(0.)
                         .grow(1.)
                         .disabled(self.busy)
                         .show(ui);
-                    if button("Create folder")
+                    if button(ui.msg("Create folder"))
                         .icon(icons::get("plus"))
                         .primary()
                         .disabled(self.busy || self.folder_name.trim().is_empty())
@@ -316,7 +319,7 @@ impl Warden {
                     self.commands
                         .push(HostCommand::CopyError(self.error.clone()));
                 }
-                if button("Done")
+                if button(ui.msg("Done"))
                     .icon(icons::get("check"))
                     .ghost()
                     .disabled(self.busy)
@@ -369,14 +372,14 @@ impl Warden {
         if modal(title, state)
             .width(480.)
             .show(ui, |ui| {
-                text(title).font_size(18.).weight(650).show(ui);
+                text(ui.msg(title)).font_size(18.).weight(650).show(ui);
                 text(message).color(MUTED).show(ui);
                 row()
                     .width_full()
                     .justify(Justify::End)
                     .gap(10.)
                     .show(ui, |ui| {
-                        if button("Cancel")
+                        if button(ui.msg("Cancel"))
                             .icon(icons::get("close"))
                             .ghost()
                             .show(ui)
@@ -384,7 +387,7 @@ impl Warden {
                         {
                             state = false;
                         }
-                        if button(label)
+                        if button(ui.msg(label))
                             .icon(icons::get("trash"))
                             .primary()
                             .disabled(self.busy)
@@ -427,10 +430,10 @@ impl Warden {
             state = false;
         }
         let mut decision = None;
-        if modal("SSH signing request", state)
+        if modal(ui.msg("SSH signing request"), state)
             .width(560.)
             .show(ui, |ui| {
-                text("SSH signing request")
+                text(ui.msg("SSH signing request"))
                     .font_size(18.)
                     .weight(650)
                     .show(ui);
@@ -438,7 +441,7 @@ impl Warden {
                     return;
                 };
                 column().gap(16.).width_full().show(ui, |ui| {
-                    text("Allow one SSH signature?")
+                    text(ui.msg("Allow one SSH signature?"))
                         .font_size(24.)
                         .weight(700)
                         .show(ui);
@@ -449,7 +452,7 @@ impl Warden {
                             .color(MUTED)
                             .show(ui);
                     }
-                    text("The destination and purpose are not verified. Only allow a request you just initiated. This request expires after 30 seconds.")
+                    text(ui.msg("The destination and purpose are not verified. Only allow a request you just initiated. This request expires after 30 seconds."))
                         .color(MUTED)
                         .show(ui);
                     row()
@@ -457,14 +460,14 @@ impl Warden {
                         .justify(Justify::End)
                         .width_full()
                         .show(ui, |ui| {
-                            if button("Deny SSH signature")
+                            if button(ui.msg("Deny SSH signature"))
                                 .icon(icons::get("close"))
                                 .show(ui)
                                 .clicked()
                             {
                                 decision = Some(false);
                             }
-                            if button("Allow SSH signature once")
+                            if button(ui.msg("Allow SSH signature once"))
                                 .icon(icons::get("check"))
                                 .primary()
                                 .disabled(self.busy)
@@ -498,10 +501,13 @@ impl Warden {
             state = false;
         }
         let mut decision = None;
-        if modal("Sign-in request", state)
+        if modal(ui.msg("Sign-in request"), state)
             .width(520.)
             .show(ui, |ui| {
-                text("Sign-in request").font_size(18.).weight(650).show(ui);
+                text(ui.msg("Sign-in request"))
+                    .font_size(18.)
+                    .weight(650)
+                    .show(ui);
                 let Some(request) = request.as_ref() else {
                     return;
                 };
@@ -528,7 +534,7 @@ impl Warden {
                                 .min_width(0.)
                                 .gap(3.)
                                 .show(ui, |ui| {
-                                    text("Are you trying to sign in?")
+                                    text(ui.msg("Are you trying to sign in?"))
                                         .font_size(20.)
                                         .weight(700)
                                         .show(ui);
@@ -559,7 +565,7 @@ impl Warden {
                             approval_detail_row(ui, "Server", &self.login_server_target());
                         });
                     column().width_full().gap(6.).show(ui, |ui| {
-                        text("Fingerprint phrase")
+                        text(ui.msg("Fingerprint phrase"))
                             .font_size(11.)
                             .weight(650)
                             .color(MUTED)
@@ -570,17 +576,19 @@ impl Warden {
                                 .weight(650)
                                 .show(ui);
                         });
-                        text("Approve only if this phrase matches the one on the other device.")
-                            .font_size(11.)
-                            .color(MUTED)
-                            .show(ui);
+                        text(ui.msg(
+                            "Approve only if this phrase matches the one on the other device.",
+                        ))
+                        .font_size(11.)
+                        .color(MUTED)
+                        .show(ui);
                     });
                     row()
                         .gap(10.)
                         .justify(Justify::End)
                         .width_full()
                         .show(ui, |ui| {
-                            if button("Deny")
+                            if button(ui.msg("Deny"))
                                 .icon(icons::get("close"))
                                 .disabled(self.busy)
                                 .show(ui)
@@ -588,12 +596,16 @@ impl Warden {
                             {
                                 decision = Some(false);
                             }
-                            if button(if self.busy { "Answering…" } else { "Approve" })
-                                .icon(icons::get("check"))
-                                .primary()
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
+                            if button(if self.busy {
+                                ui.msg("Answering…")
+                            } else {
+                                ui.msg("Approve")
+                            })
+                            .icon(icons::get("check"))
+                            .primary()
+                            .disabled(self.busy)
+                            .show(ui)
+                            .clicked()
                             {
                                 decision = Some(true);
                             }

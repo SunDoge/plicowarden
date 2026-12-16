@@ -23,15 +23,21 @@ impl Default for Preferences {
 }
 #[derive(Debug)]
 pub enum AppEvent {
+    Search,
+    ShortcutStatus(String),
+    ShortcutTriggers([String; 2]),
     Lock,
     Notice(String),
 }
 
 pub struct DesktopHost {
+    language: crate::i18n::Language,
     native: DesktopClient,
+    pub(crate) shortcut_events: mpsc::Sender<AppEvent>,
+    pub(crate) shortcuts_enabled: Arc<std::sync::atomic::AtomicBool>,
     preferences: Preferences,
     save: mpsc::SyncSender<Preferences>,
-    errors: mpsc::Receiver<AppEvent>,
+    events: mpsc::Receiver<AppEvent>,
     wake: Arc<Mutex<Option<WakeCallback>>>,
 }
 impl DesktopHost {
@@ -44,7 +50,7 @@ impl DesktopHost {
                 return Some(event);
             }
         }
-        self.errors.try_recv().ok()
+        self.events.try_recv().ok()
     }
     fn process(&mut self, event: DesktopEvent) -> Option<AppEvent> {
         match event {
@@ -91,8 +97,12 @@ impl DesktopHost {
         let _ = self.native.handle().notify(
             1,
             NotificationRequest {
-                title: "SSH signing approval".into(),
-                body: Some("Open Plicowarden to review a pending request.".into()),
+                title: self.language.message("SSH signing approval").into(),
+                body: Some(
+                    self.language
+                        .message("Open Plicowarden to review a pending request.")
+                        .into(),
+                ),
                 icon: None,
                 silent: false,
             },
@@ -103,27 +113,31 @@ impl DesktopHost {
         let _ = self.native.handle().notify(
             2,
             NotificationRequest {
-                title: "Sign-in approval".into(),
-                body: Some("Open Plicowarden to review a pending device request.".into()),
+                title: self.language.message("Sign-in approval").into(),
+                body: Some(
+                    self.language
+                        .message("Open Plicowarden to review a pending device request.")
+                        .into(),
+                ),
                 icon: None,
                 silent: false,
             },
         );
     }
 }
-pub fn integration() -> (DesktopHost, TrayExtension) {
+pub fn integration(language: crate::i18n::Language) -> (DesktopHost, TrayExtension) {
     let preferences = preferences_path()
         .as_deref()
         .and_then(load_preferences)
         .unwrap_or_default();
     let action = |id: &str, label: &str, action| TrayItem::Action {
         id: id.into(),
-        label: label.into(),
+        label: language.message(label).into(),
         action,
     };
     let toggle = |id: &str, label: &str, checked| TrayItem::Toggle {
         id: id.into(),
-        label: label.into(),
+        label: language.message(label).into(),
         checked,
     };
     let (native, extension) = desktop::integration(DesktopOptions {
@@ -158,13 +172,14 @@ pub fn integration() -> (DesktopHost, TrayExtension) {
     })
     .expect("static Plicowarden desktop declaration must be valid");
     let (save, receiver) = mpsc::sync_channel::<Preferences>(8);
-    let (errors_tx, errors) = mpsc::channel();
+    let (events_tx, events) = mpsc::channel();
     let wake: Arc<Mutex<Option<WakeCallback>>> = Arc::default();
     let worker_wake = wake.clone();
+    let shortcut_events = events_tx.clone();
     std::thread::spawn(move || {
         while let Ok(preferences) = receiver.recv() {
             if save_preferences(preferences).is_err() {
-                let _ = errors_tx.send(AppEvent::Notice(
+                let _ = events_tx.send(AppEvent::Notice(
                     "Desktop preferences could not be saved. Changes apply until quit.".into(),
                 ));
                 if let Some(wake) = worker_wake.lock().ok().and_then(|slot| slot.clone()) {
@@ -175,10 +190,13 @@ pub fn integration() -> (DesktopHost, TrayExtension) {
     });
     (
         DesktopHost {
+            language,
             native,
+            shortcut_events,
+            shortcuts_enabled: Default::default(),
             preferences,
             save,
-            errors,
+            events,
             wake,
         },
         extension,
@@ -237,7 +255,7 @@ mod tests {
     use super::*;
     #[test]
     fn native_menu_and_failure_events_are_mapped_to_application_policy() {
-        let (mut desktop, _) = integration();
+        let (mut desktop, _) = integration(Default::default());
         assert!(matches!(
             desktop.process(DesktopEvent::Menu {
                 id: "lock".into(),
@@ -257,7 +275,7 @@ mod tests {
     }
     #[test]
     fn native_session_lock_and_suspend_trigger_vault_lock() {
-        let (mut desktop, _) = integration();
+        let (mut desktop, _) = integration(Default::default());
         for event in [SessionEvent::ScreenLocked, SessionEvent::Suspending] {
             assert!(matches!(
                 desktop.process(DesktopEvent::Session(event)),

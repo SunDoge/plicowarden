@@ -4,8 +4,9 @@ mod bulk;
 pub mod desktop;
 pub mod desktop_source;
 pub mod display;
-pub mod generator;
+pub use plicowarden_sdk::generator;
 pub mod host;
+pub mod i18n;
 mod icons;
 #[doc(hidden)]
 pub mod logging;
@@ -15,6 +16,7 @@ pub mod model;
 pub mod preview;
 mod reprompt;
 pub mod security;
+mod shortcuts;
 pub mod transfer;
 mod ui;
 pub use model::Warden;
@@ -23,25 +25,47 @@ impl plico_tree::TreeView for Warden {
     fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
         self.frame_time = ui.time();
         self.appearance.ui_scale = self.zoom.factor();
-        self.show_ui(ui);
+        ui.provide(self.appearance.language.resolved(), |ui| self.show_ui(ui));
     }
     fn theme(&self) -> plico::Theme {
-        let mut theme = plico::Theme::light();
-        // Match a crisp neutral-cool slate hierarchy across every desktop
-        // backend; backing scale must not turn Linux text into a larger system.
-        theme.foreground = 0x111827;
-        theme.muted = 0x64748b;
-        theme.surface = 0xeef1f6;
-        theme.panel = 0xffffff;
-        theme.control = 0xf5f7fa;
-        theme.control_hover = 0xe9edf3;
-        theme.control_pressed = 0xdfe5ee;
-        theme.border = 0xe2e6ef;
-        theme.selection = 0xe8f0fe;
-        theme.accent = 0x2563eb;
-        theme.accent_hover = 0x1d4ed8;
-        theme.accent_pressed = 0x1e40af;
-        theme.focus = 0x93b4f8;
+        let mut theme = if self.appearance.theme.is_dark(self.system_dark) {
+            plico::Theme {
+                foreground: 0xf4f4f6,
+                muted: 0xa9a9b2,
+                surface: 0x17171a,
+                panel: 0x1d1d20,
+                control: 0x252529,
+                control_hover: 0x313136,
+                control_pressed: 0x3c3c42,
+                border: 0x36363c,
+                selection: 0x323f59,
+                accent: 0x80b1ff,
+                on_accent: 0x071c3a,
+                accent_hover: 0x9dc4ff,
+                accent_pressed: 0x6da1f8,
+                danger: 0xff8892,
+                focus: 0x709de1,
+                ..plico::Theme::dark()
+            }
+        } else {
+            let mut theme = plico::Theme::light();
+            // Match a crisp neutral-cool slate hierarchy across every desktop
+            // backend; backing scale must not turn Linux text into a larger system.
+            theme.foreground = 0x1b1c21;
+            theme.muted = 0x606471;
+            theme.surface = 0xf1f2f5;
+            theme.panel = 0xffffff;
+            theme.control = 0xf7f7f9;
+            theme.control_hover = 0xeaecef;
+            theme.control_pressed = 0xe1e3e9;
+            theme.border = 0xe1e2e7;
+            theme.selection = 0xe4edfe;
+            theme.accent = 0x2163da;
+            theme.accent_hover = 0x1d4ed8;
+            theme.accent_pressed = 0x1e40af;
+            theme.focus = 0x93b4f8;
+            theme
+        };
         theme.metrics.font_size = 13;
         theme.metrics.radius = display::CORNER_RADIUS;
         if cfg!(target_os = "macos") {
@@ -104,6 +128,7 @@ impl plico_tree::TreeView for Warden {
             && key.modifiers.is_empty()
             && !self.router.show(model::Page::Login)
             && !self.router.show(model::Page::Send)
+            && !self.router.show(model::Page::Health)
             && !self.settings_open
             && self.editor.is_none()
             && !self.palette_modal_open
@@ -193,6 +218,7 @@ impl PreviewConfig {
         let mut app = Warden::default();
         // Reference fixtures intentionally use 100% density on every platform.
         app.zoom.set(1.);
+        app.appearance.language = crate::i18n::Language::English;
         app.custom_titlebar = self.custom_titlebar;
         app.query = self.query.clone();
         if let Some(filter) = &self.filter {
@@ -433,6 +459,9 @@ impl PreviewConfig {
                 app.lock();
             }
             "login" => app.open_login(),
+            "health" => app.open_health(),
+            "chinese" => app.appearance.language = crate::i18n::Language::Chinese,
+            "dark" => app.appearance.theme = appearance::ThemeMode::Dark,
             "send" => {
                 use plicowarden_sdk::service::sends::{Outcome, Summary};
                 app.authenticated = true;
@@ -483,6 +512,7 @@ impl PreviewConfig {
 // Synthetic UI fixture only; never constructed by the real account host.
 fn synthetic_folder_details() -> plicowarden_sdk::service::ItemDetails {
     plicowarden_sdk::service::ItemDetails {
+        record_fields: vec![],
         attachments: vec![],
         id: "github".into(),
         name: "GitHub".into(),
