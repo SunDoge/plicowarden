@@ -139,8 +139,8 @@ def package(stage, binary, architecture):
     run("anvix", "package", "--out-dir", DIST, cwd=stage)
     portable = "tar.gz" if SYSTEM == "Linux" else "zip"
     expected = [portable, "deb"] if SYSTEM == "Linux" else [portable]
-    packages = [DIST / f"{prefix}.{extension}" for extension in expected]
-    for path in packages:
+    for extension in expected:
+        path = DIST / f"{prefix}.{extension}"
         checksum = (DIST / f"{path.name}.sha256").read_text(encoding="ascii").split()[0]
         if digest(path) != checksum:
             raise SystemExit(f"Invalid Anvix package checksum for {path.name}")
@@ -148,7 +148,7 @@ def package(stage, binary, architecture):
         if architecture == "x86_64":
             appimage(stage, prefix)
         else:
-            return packages
+            return
         suffix = "AppImage"
     elif SYSTEM == "Windows":
         compiler = (
@@ -187,7 +187,6 @@ def package(stage, binary, architecture):
     (DIST / f"{installer.name}.sha256").write_text(
         f"{digest(installer)}  {installer.name}\n", encoding="ascii", newline="\n"
     )
-    return [*packages, installer]
 
 
 def main():
@@ -195,16 +194,7 @@ def main():
     parser.add_argument(
         "--compiled", type=Path, help="Directory of prebuilt CI binaries"
     )
-    parser.add_argument(
-        "--checksums",
-        choices=("sha256", "sha256,blake3"),
-        default="sha256",
-        help="Write SHA-256 alone (default) or also BLAKE3 using b3sum",
-    )
     args = parser.parse_args()
-    blake3 = args.checksums == "sha256,blake3"
-    if blake3 and not shutil.which("b3sum"):
-        parser.error("Install b3sum to generate BLAKE3 checksums")
     arch = platform.machine().lower()
     arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(arch, arch)
     if args.compiled:
@@ -228,16 +218,7 @@ def main():
     CACHE.mkdir(exist_ok=True)
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=CACHE) as temp:
-        packages = package(Path(temp), binary, arch)
-    # Anvix 0.2.2 exports SHA-256 only. Include native installers as well.
-    for path in packages:
-        sidecar = DIST / f"{path.name}.blake3"
-        if blake3:
-            checksum = subprocess.check_output(["b3sum", path.name], cwd=DIST)
-            sidecar.write_bytes(checksum)
-        else:
-            # A rebuild with the same version may change the package bytes.
-            sidecar.unlink(missing_ok=True)
+        package(Path(temp), binary, arch)
 
 
 if __name__ == "__main__":

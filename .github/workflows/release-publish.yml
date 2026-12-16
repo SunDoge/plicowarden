@@ -372,27 +372,13 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
-      - name: Install BLAKE3 checksum tool
-        if: vars.PUBLISH_BLAKE3 == 'true'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends b3sum
-      - name: Generate release checksums
+      - name: Generate SHA-256 checksums
         working-directory: release-assets
-        shell: bash
-        env:
-          PUBLISH_BLAKE3: ${{ vars.PUBLISH_BLAKE3 }}
         run: |
-          set -euo pipefail
-          export LC_ALL=C
-          mapfile -d '' -t packages < <(
-            find . -maxdepth 1 -type f ! -name SHA256SUMS ! -name BLAKE3SUMS -printf '%f\0' | sort -z
-          )
-          (( ${#packages[@]} > 0 ))
-          sha256sum -- "${packages[@]}" > SHA256SUMS
-          if [[ "$PUBLISH_BLAKE3" == true ]]; then
-            b3sum -- "${packages[@]}" > BLAKE3SUMS
-          fi
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\0' \
+            | sort -z \
+            | xargs -0 sha256sum > SHA256SUMS
+          test -s SHA256SUMS
       - name: Attest release assets
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
