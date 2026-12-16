@@ -61,6 +61,7 @@ pub(crate) enum PinSetup {
         permit: Option<plicowarden_sdk::PinPermit>,
         pin: plico::TextBuffer,
         confirm: plico::TextBuffer,
+        require_password: bool,
     },
 }
 
@@ -75,6 +76,7 @@ impl PinSetup {
                 permit: Some(permit),
                 pin: plico::TextBuffer::secret(),
                 confirm: plico::TextBuffer::secret(),
+                require_password: true,
             };
         }
     }
@@ -170,8 +172,6 @@ impl Warden {
                 }
             });
         });
-        if self.authenticated
-            && let Some(id) = &self.active_account_id
         if self.pin_setup.is_none() && !self.biometric_modal_open && !self.error.is_empty() {
             column().width_full().show(ui, |ui| {
                 text(&self.error)
@@ -183,17 +183,26 @@ impl Warden {
         if self.authenticated && browser::SUPPORTED {
             self.show_browser_settings(ui);
         }
+        if self.authenticated
+            && let Some(id) = &self.active_account_id
         {
             let enabled = self.pins.enabled(id);
+            let persistent = self.pins.persistent(id);
             surface().padding(18.).gap(10.).show(ui, |ui| {
                 text(ui.msg("PIN unlock"))
                     .font_size(14.)
                     .weight(600)
                     .show(ui);
-                text(ui.msg("Expires on quit or after 5 consecutive incorrect attempts."))
-                    .font_size(13.)
-                    .color(MUTED)
-                    .show(ui);
+                text(ui.msg(if persistent {
+                    "PIN stays enabled after restart. Five incorrect attempts disable it."
+                } else if enabled {
+                    "Expires on quit or after 5 consecutive incorrect attempts."
+                } else {
+                    "Choose whether to allow PIN unlock after restarting the app."
+                }))
+                .font_size(13.)
+                .color(MUTED)
+                .show(ui);
                 row().gap(8.).show(ui, |ui| {
                     if button(if enabled {
                         ui.msg("Change PIN…")
@@ -304,12 +313,10 @@ impl Warden {
                                 if busy { "Verifying…" } else { "Continue" },
                             )
                         }
-                        PinSetup::Choose { pin, confirm, .. } => {
-                            text(ui.msg(
-                                "Choose 6–32 digits. Your PIN expires when you quit the app.",
-                            ))
-                            .color(MUTED)
-                            .show(ui);
+                        PinSetup::Choose { pin, confirm, require_password, .. } => {
+                            text(ui.msg("Use 6–32 digits for your PIN."))
+                                .color(MUTED)
+                                .show(ui);
                             let placeholder = ui.msg("New PIN");
                             buffer_input(ui, "New PIN", pin, |input| {
                                 input
@@ -323,6 +330,21 @@ impl Warden {
                                 input.placeholder(placeholder).width_full().disabled(busy)
                             })
                             .submitted();
+                            checkbox(
+                                ui.msg("Require master password on restart"),
+                                &mut *require_password,
+                            )
+                            .disabled(busy)
+                            .show(ui);
+                            let hint = if *require_password {
+                                "Set up a new PIN each time you quit and reopen the app."
+                            } else {
+                                "Anyone with a copy of the local database can guess a short PIN offline, without the five-attempt limit."
+                            };
+                            text(ui.msg(hint))
+                                .font_size(13.)
+                                .color(if *require_password { MUTED } else { Color::Danger })
+                                .show(ui);
                             let (valid, matches, incomplete) = pin.with_value(|pin| {
                                 confirm.with_value(|confirm| {
                                     (
@@ -382,10 +404,16 @@ impl Warden {
                     permit,
                     pin,
                     confirm,
+                    require_password,
                 } => {
                     confirm.clear();
                     let Some(permit) = permit.take() else { return };
-                    plicowarden_sdk::Request::ConfigurePin(Some((permit, pin.take())))
+                    let mode = if *require_password {
+                        plicowarden_sdk::PinMode::Session
+                    } else {
+                        plicowarden_sdk::PinMode::Persistent
+                    };
+                    plicowarden_sdk::Request::ConfigurePin(Some((permit, pin.take(), mode)))
                 }
             };
             self.request(request);

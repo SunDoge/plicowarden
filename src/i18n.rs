@@ -128,9 +128,22 @@ impl Language {
             "Checks cover active logins and cards. Protected and unreadable items are skipped." => {
                 "检查范围包括使用中的登录信息和银行卡。跳过受保护及无法读取的条目。"
             }
-            "Choose 6–32 digits. Your PIN expires when you quit the app." => {
-                "请输入 6–32 位数字，退出应用后 PIN 将失效。"
+            "Require master password on restart" => "重启应用后需要主密码",
+            "Set up a new PIN each time you quit and reopen the app." => {
+                "退出应用后 PIN 会失效，下次打开需要重新设置。"
             }
+            "Anyone with a copy of the local database can guess a short PIN offline, without the five-attempt limit." => {
+                "拿到本地数据库副本的人可以离线猜测短 PIN，不受 5 次错误限制。"
+            }
+            "PIN stays enabled after restart. Five incorrect attempts disable it." => {
+                "重启应用后仍可用 PIN 解锁。连续输错 5 次后停用。"
+            }
+            "Choose whether to allow PIN unlock after restarting the app." => {
+                "设置时可选择重启应用后是否仍可用 PIN 解锁。"
+            }
+            "PIN enabled across restarts." => "已启用 PIN，重启应用后仍然有效。",
+            "PIN enabled until you quit Plicowarden." => "已启用 PIN，退出应用后失效。",
+            "PIN disabled." => "已停用 PIN。",
             "Choose a file in the system dialog." => "请在系统对话框中选择文件。",
             "Choose a file up to 10 MiB. Importing the same file twice creates duplicates." => {
                 "文件最大 10 MiB。重复导入同一文件会产生重复条目。"
@@ -796,19 +809,6 @@ impl Language {
             "Open Plicowarden to review a pending device request." => {
                 "打开 Plicowarden 查看待审批的设备请求。"
             }
-            _ => source,
-        }
-    }
-}
-
-pub(crate) trait Messages {
-    fn chinese(&self) -> bool;
-    fn msg<'a>(&self, source: &'a str) -> &'a str;
-}
-impl Messages for plico_tree::Ui<'_> {
-    fn chinese(&self) -> bool {
-        self.env::<Language>() == Some(&Language::Chinese)
-    }
             "Bitwarden extension" => "Bitwarden 浏览器扩展",
             "Open Plicowarden to review a browser request." => "打开 Plicowarden 查看浏览器请求。",
             "Connect one browser until the vault locks. Each request requires confirmation here." => {
@@ -829,6 +829,19 @@ impl Messages for plico_tree::Ui<'_> {
             }
             "Approve with Touch ID" => "用触控 ID 批准",
             "Approve once" => "仅批准本次",
+            _ => source,
+        }
+    }
+}
+
+pub(crate) trait Messages {
+    fn chinese(&self) -> bool;
+    fn msg<'a>(&self, source: &'a str) -> &'a str;
+}
+impl Messages for plico_tree::Ui<'_> {
+    fn chinese(&self) -> bool {
+        self.env::<Language>() == Some(&Language::Chinese)
+    }
     fn msg<'a>(&self, source: &'a str) -> &'a str {
         self.env::<Language>()
             .copied()

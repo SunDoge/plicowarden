@@ -455,7 +455,13 @@ impl PreviewConfig {
                     server: "https://vault.example.invalid/api".into(),
                 });
             }
-            "security" => {
+            "security" | "pin-setup" => {
+                if self.screen == "pin-setup" {
+                    let mut form = crate::security::PinSetup::start();
+                    // A synthetic permit has no matching worker authorization.
+                    form.authorized(Default::default());
+                    app.pin_setup = Some(form);
+                }
                 app.authenticated = true;
                 app.account_email = "recipe@example.invalid".into();
                 app.settings_open = true;

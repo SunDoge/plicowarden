@@ -6,7 +6,7 @@ pub mod generator;
 pub mod icons;
 mod notifications;
 mod pin;
-pub use pin::{PinPermit, PinSessions};
+pub use pin::{PinMode, PinPermit, PinSessions};
 pub mod protected;
 mod search;
 pub mod security;
@@ -48,7 +48,7 @@ pub enum Request {
         pin: Zeroizing<String>,
     },
     AuthorizePin(Zeroizing<String>),
-    ConfigurePin(Option<(PinPermit, Zeroizing<String>)>),
+    ConfigurePin(Option<(PinPermit, Zeroizing<String>, PinMode)>),
     UnlockBiometric(service::LoginRequest),
     ConfigureBiometric {
         // A password enables biometric unlock. None removes the local credential.

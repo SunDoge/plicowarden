@@ -255,7 +255,7 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     click(&mut ui, "Save PIN");
     assert!(ui.view().commands.iter().any(|command| matches!(command,
         HostCommand::Account {request, ..} if matches!(request.as_ref(),
-            Request::ConfigurePin(Some((_, pin))) if **pin == "012345"
+            Request::ConfigurePin(Some((_, pin, plicowarden_sdk::PinMode::Session))) if **pin == "012345"
         )
     )));
     reply(&mut ui, Err("PIN setup expired".into()));
@@ -264,7 +264,18 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     authorize(&mut ui);
     text(&mut ui, "New PIN", "012345");
     text(&mut ui, "Confirm PIN", "012345");
+    ui.execute(Command::Click {
+        role: "checkbox".into(),
+        label: "Require master password on restart".into(),
+        occurrence: None,
+    })
+    .unwrap();
+    assert!(ui.text_evidence().contains("offline"));
     click(&mut ui, "Save PIN");
+    assert!(
+        matches!(ui.view().commands.last(),Some(HostCommand::Account{request,..})
+        if matches!(request.as_ref(),Request::ConfigurePin(Some((_,_,plicowarden_sdk::PinMode::Persistent)))))
+    );
     reply(&mut ui, Ok(Reply::PinConfigured(true)));
     assert!(!ui.view().busy);
     assert!(ui.view().settings_open);

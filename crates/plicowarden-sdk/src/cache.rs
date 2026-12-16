@@ -110,7 +110,7 @@ pub fn account_id(config: &LoginRequest) -> Result<String, String> {
     );
     Ok(format!("{:x}", Sha256::digest(identity.as_bytes())))
 }
-fn db(root: &Path) -> Result<rusqlite::Connection, String> {
+pub(crate) fn db(root: &Path) -> Result<rusqlite::Connection, String> {
     std::fs::create_dir_all(root).map_err(|_| "Could not create account database directory")?;
     #[cfg(unix)]
     {
@@ -133,12 +133,12 @@ fn db(root: &Path) -> Result<rusqlite::Connection, String> {
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|_| "Could not inspect account database version")?;
-    if version > 2 {
+    if version > 3 {
         return Err("Account database was written by a newer application version".into());
     }
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
         .map_err(|_| "Could not configure account database")?;
-    if version < 2 {
+    if version < 3 {
         db.execute_batch(
             "BEGIN IMMEDIATE;
              CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, metadata TEXT NOT NULL, updated INTEGER NOT NULL);
@@ -147,7 +147,13 @@ fn db(root: &Path) -> Result<rusqlite::Connection, String> {
                  account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
                  credential TEXT NOT NULL
              );
-             PRAGMA user_version=2;
+             CREATE TABLE IF NOT EXISTS pin_unlock(
+                 account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                 salt BLOB NOT NULL CHECK(length(salt)=32),
+                 wrapped TEXT NOT NULL,
+                 remaining INTEGER NOT NULL CHECK(remaining BETWEEN 1 AND 5)
+             );
+             PRAGMA user_version=3;
              COMMIT;",
         )
         .map_err(|_| "Could not initialize account database")?;
@@ -653,14 +659,14 @@ mod tests {
                 .is_some()
         );
         let conn = db(root.path()).unwrap();
-        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.pragma_update(None, "user_version", 4).unwrap();
         drop(conn);
         assert!(accounts(root.path()).is_err());
         let conn = rusqlite::Connection::open(root.path().join("accounts.sqlite3")).unwrap();
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            3
+            4
         );
     }
 
@@ -786,6 +792,104 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn persistent_pin_survives_restart_and_counts_failures_across_workers() {
+        use crate::{PinMode, PinSessions, service::VaultService};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let account = config("https://one.example.invalid");
+        let other = config("https://other.example.invalid");
+        let id = account_id(&account).unwrap();
+        store(root, &biometric_fixture(account.clone())).unwrap();
+        store(root, &biometric_fixture(other.clone())).unwrap();
+        // Upgrade an existing v2 cache without losing either account.
+        db(root)
+            .unwrap()
+            .execute_batch("DROP TABLE pin_unlock; PRAGMA user_version=2;")
+            .unwrap();
+        let restart = || {
+            let mut service = VaultService::default().with_account_cache(Some(root.to_owned()));
+            service.pins = PinSessions::restore(root).unwrap();
+            service
+        };
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let pin = || Zeroizing::new("0123456789012345".into());
+        let wrong = || Zeroizing::new("111111".into());
+        let mut service = restart();
+        service.login(account.clone(), password()).await.unwrap();
+        let permit = service.authorize_pin(password()).await.unwrap();
+        service
+            .configure_pin(Some((permit, pin(), PinMode::Persistent)))
+            .await
+            .unwrap();
+        drop(service);
+        for file in std::fs::read_dir(root).unwrap() {
+            let bytes = std::fs::read(file.unwrap().path()).unwrap();
+            assert!(!bytes.windows(pin().len()).any(|w| w == b"0123456789012345"));
+        }
+        let mut fresh = restart();
+        assert!(fresh.pins.persistent(&id));
+        assert!(!fresh.pins.enabled(&account_id(&other).unwrap()));
+        assert!(fresh.unlock_pin(other, pin()).await.is_err());
+        assert!(fresh.unlock_pin(account.clone(), wrong()).await.is_err());
+        let mut unlocked = restart();
+        unlocked.unlock_pin(account.clone(), pin()).await.unwrap();
+        assert!(unlocked.authorize_plaintext_export(pin()).await.is_err());
+        for attempt in 1..=5 {
+            let mut next = restart();
+            assert!(next.unlock_pin(account.clone(), wrong()).await.is_err());
+            assert!(next.is_locked());
+            assert_eq!(next.pins.enabled(&id), attempt < 5);
+            assert_eq!(restart().pins.enabled(&id), attempt < 5);
+        }
+        // Even a worker with an old enrollment cannot bypass the committed lockout.
+        assert!(fresh.unlock_pin(account, pin()).await.is_err());
+        assert!(!fresh.pins.enabled(&id));
+    }
+
+    #[tokio::test]
+    async fn changing_disabling_or_forgetting_pin_revokes_the_stored_key() {
+        use crate::{PinMode, PinSessions, service::VaultService};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let account = config("https://one.example.invalid");
+        let id = account_id(&account).unwrap();
+        store(root, &biometric_fixture(account.clone())).unwrap();
+        let password = || Zeroizing::new("synthetic-cache-password".into());
+        let pin = || Zeroizing::new("0123456789012345".into());
+        let mut service = VaultService::default().with_account_cache(Some(root.to_owned()));
+        service.login(account.clone(), password()).await.unwrap();
+        for mode in [PinMode::Session, PinMode::Persistent] {
+            let permit = service.authorize_pin(password()).await.unwrap();
+            service
+                .configure_pin(Some((permit, pin(), PinMode::Persistent)))
+                .await
+                .unwrap();
+            let stale = PinSessions::restore(root).unwrap();
+            let permit = service.authorize_pin(password()).await.unwrap();
+            service
+                .configure_pin(Some((permit, Zeroizing::new("999999".into()), mode)))
+                .await
+                .unwrap();
+            assert!(stale.unlock(root, &id, &pin()).is_err());
+            assert_eq!(
+                PinSessions::restore(root).unwrap().enabled(&id),
+                mode == PinMode::Persistent
+            );
+            assert!(service.pins.unlock(root, &id, "999999").is_ok());
+            service.configure_pin(None).await.unwrap();
+            assert!(!PinSessions::restore(root).unwrap().enabled(&id));
+        }
+        let permit = service.authorize_pin(password()).await.unwrap();
+        service
+            .configure_pin(Some((permit, pin(), PinMode::Persistent)))
+            .await
+            .unwrap();
+        forget(root, &id).unwrap();
+        assert!(!PinSessions::restore(root).unwrap().enabled(&id));
+        assert!(service.unlock_pin(account, pin()).await.is_err());
+    }
+
+    #[tokio::test]
     async fn pin_authorization_is_bound_to_the_dialog_and_unlocked_session() {
         let root = tempfile::tempdir().unwrap();
         let account = config("https://one.example.invalid");
@@ -797,16 +901,36 @@ mod tests {
         service.login(account.clone(), password()).await.unwrap();
         let old = service.authorize_pin(password()).await.unwrap();
         let current = service.authorize_pin(password()).await.unwrap();
-        assert!(service.configure_pin(Some((old, pin()))).await.is_err());
-        assert!(service.configure_pin(Some((current, pin()))).await.is_err());
+        assert!(
+            service
+                .configure_pin(Some((old, pin(), crate::PinMode::Session)))
+                .await
+                .is_err()
+        );
+        assert!(
+            service
+                .configure_pin(Some((current, pin(), crate::PinMode::Session)))
+                .await
+                .is_err()
+        );
         let permit = service.authorize_pin(password()).await.unwrap();
         service.lock();
         service.login(account, password()).await.unwrap();
-        assert!(service.configure_pin(Some((permit, pin()))).await.is_err());
+        assert!(
+            service
+                .configure_pin(Some((permit, pin(), crate::PinMode::Session)))
+                .await
+                .is_err()
+        );
         let permit = service.authorize_pin(password()).await.unwrap();
         tokio::time::pause();
         tokio::time::advance(std::time::Duration::from_secs(121)).await;
-        assert!(service.configure_pin(Some((permit, pin()))).await.is_err());
+        assert!(
+            service
+                .configure_pin(Some((permit, pin(), crate::PinMode::Session)))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -823,7 +947,11 @@ mod tests {
         let permit = service.authorize_pin(password()).await.unwrap();
         tokio::time::pause();
         let result = {
-            let save = service.configure_pin(Some((permit, Zeroizing::new("012345".into()))));
+            let save = service.configure_pin(Some((
+                permit,
+                Zeroizing::new("012345".into()),
+                crate::PinMode::Persistent,
+            )));
             tokio::pin!(save);
             tokio::select! {
                 biased;
@@ -836,6 +964,11 @@ mod tests {
         assert!(result.unwrap_err().contains("timed out"));
         drop(service);
         assert!(!sessions.enabled(&id));
+        assert!(
+            !crate::PinSessions::restore(root.path())
+                .unwrap()
+                .enabled(&id)
+        );
     }
 
     #[tokio::test]
@@ -855,19 +988,26 @@ mod tests {
         assert!(service.authorize_pin(wrong()).await.is_err());
         assert!(
             service
-                .configure_pin(Some((Default::default(), pin())))
+                .configure_pin(Some((Default::default(), pin(), crate::PinMode::Session)))
                 .await
                 .is_err()
         );
         let permit = service.authorize_pin(password()).await.unwrap();
         assert!(
             service
-                .configure_pin(Some((permit, Zeroizing::new("12345a".into()))))
+                .configure_pin(Some((
+                    permit,
+                    Zeroizing::new("12345a".into()),
+                    crate::PinMode::Session
+                )))
                 .await
                 .is_err()
         );
         let permit = service.authorize_pin(password()).await.unwrap();
-        service.configure_pin(Some((permit, pin()))).await.unwrap();
+        service
+            .configure_pin(Some((permit, pin(), crate::PinMode::Session)))
+            .await
+            .unwrap();
         let sessions = service.pins.clone();
         drop(service);
         let mut next = worker();
@@ -890,7 +1030,9 @@ mod tests {
         next.configure_pin(None).await.unwrap();
         assert!(!sessions.enabled(&id));
         let permit = next.authorize_pin(password()).await.unwrap();
-        next.configure_pin(Some((permit, pin()))).await.unwrap();
+        next.configure_pin(Some((permit, pin(), crate::PinMode::Session)))
+            .await
+            .unwrap();
         for attempt in 1..=5 {
             let mut retry = worker();
             retry.pins = sessions.clone();

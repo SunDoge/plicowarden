@@ -190,12 +190,22 @@ credential in macOS Keychain. Windows Hello protects an unlock key stored as
 See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
 
 **PIN unlock.** Open **Settings → Security → Set PIN** for a cached account.
-Confirm your master password and choose 6–32 digits. The Bitwarden SDK uses
-Argon2id with a random salt to wrap the account key. Plicowarden keeps the
-wrapped key in memory only. Quitting the app, forgetting the account, disabling
-the PIN or entering five incorrect PINs in a row removes it. Set up a new PIN
-after restarting. Someone who can read process memory could guess a short PIN
-offline. The PIN cannot authorize plaintext exports or master password prompts.
+Confirm your master password and enter the same 6–32 digits twice. By default,
+**Require master password on restart** is checked. The PIN expires when you quit
+the app and must be set up again. Closing to the tray keeps the session alive.
+
+Uncheck this option to allow PIN unlock after a restart. The Bitwarden SDK
+uses Argon2id with a random salt to encrypt the account key. Persistent mode
+stores the salt, encrypted key and remaining attempts in the local SQLite
+database. Plicowarden does not store the PIN itself. **Anyone with a copy of
+the database can guess a short PIN offline without the app’s attempt limit.**
+Use a long random PIN or leave the default enabled.
+
+Five consecutive wrong attempts disable the PIN, even across restarts in
+persistent mode. A successful PIN unlock resets the counter. Disabling the PIN,
+switching to session-only mode or forgetting the account removes the stored
+record. This does not erase existing backups or guarantee secure deletion from
+SQLite files. PINs cannot authorize plaintext exports or master password prompts.
 
 **Clipboard and exports.** On Windows, vault clipboard writes request exclusion
 from clipboard history and cloud synchronization. Plaintext vault export requires

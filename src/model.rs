@@ -2136,10 +2136,16 @@ impl Warden {
                 }
                 Reply::PinConfigured(enabled) => {
                     self.pin_setup = None;
-                    self.notice = if enabled {
-                        "PIN enabled until you quit Plicowarden."
-                    } else {
+                    self.notice = if !enabled {
                         "PIN disabled."
+                    } else if self
+                        .active_account_id
+                        .as_ref()
+                        .is_some_and(|id| self.pins.persistent(id))
+                    {
+                        "PIN enabled across restarts."
+                    } else {
+                        "PIN enabled until you quit Plicowarden."
                     }
                     .into();
                 }

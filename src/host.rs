@@ -94,8 +94,15 @@ impl Host {
             match plicowarden_sdk::cache::accounts(&root) {
                 Ok(accounts) => {
                     host.app.saved_accounts = accounts;
+                    let pins = plicowarden_sdk::PinSessions::restore(&root);
+                    if let Ok(sessions) = &pins {
+                        host.app.pins = sessions.clone();
+                    }
                     if let Some(account) = host.app.saved_accounts.first().cloned() {
                         host.app.choose_account(&account);
+                    }
+                    if let Err(error) = pins {
+                        host.app.notice = error;
                     }
                 }
                 Err(error) => host.app.notice = error,
@@ -459,21 +466,21 @@ impl TreeView for Host {
                     | Ok(plicowarden_sdk::Reply::BackgroundSnapshot(_))
                     | Ok(plicowarden_sdk::Reply::BiometricConfigured(_))
             );
-            self.app.apply(event);
-            if reload_accounts
-                && let Some(root) = plicowarden_sdk::cache::directory()
-                && let Ok(accounts) = plicowarden_sdk::cache::accounts(&root)
-            {
-                self.app.saved_accounts = accounts;
-            }
             let had_browser_request = self.app.browser_approval.is_some();
-            if self.app.ssh_approvals.len() > previous
+            self.app.apply(event);
             if !had_browser_request
                 && self.app.browser_approval.is_some()
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_browser();
             }
+            if reload_accounts
+                && let Some(root) = plicowarden_sdk::cache::directory()
+                && let Ok(accounts) = plicowarden_sdk::cache::accounts(&root)
+            {
+                self.app.saved_accounts = accounts;
+            }
+            if self.app.ssh_approvals.len() > previous
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_ssh();

@@ -2,6 +2,15 @@ import { advance, button, capture, click, expect, recipe, suite } from "../tools
 import { demoVault, viewports } from "./fixtures/vault.ts";
 
 export default suite([
+  ...viewports.map(viewport => recipe(`pin-setup-${viewport.name}`, {
+    state: demoVault({ screen: "pin-setup" }), viewport,
+    steps: [
+      advance(350), capture("session"),
+      click({ role: "checkbox", label: "Require master password on restart" }),
+      advance(250), capture("persistent"),
+      click(button("Cancel")), expect(button("Save PIN")).absent(),
+    ],
+  })),
   ...viewports.map(viewport => recipe(`browser-approval-${viewport.name}`, {
     state: demoVault({ screen: "browser-approval" }), viewport,
     steps: [

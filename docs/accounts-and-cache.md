@@ -70,11 +70,19 @@ The lock screen then asks for the PIN by default. Choose **Use master password**
 to switch back or reconnect to the server. You can change or disable the PIN
 in Security. The app PIN is separate from your Windows Hello PIN.
 
-Each account has its own in-memory PIN-wrapped key and attempt counter.
-Switching accounts preserves both. Successful PIN unlock resets the counter.
-Five consecutive wrong attempts remove the wrapped key for that account.
-Quitting Plicowarden clears all PIN enrollments. After either event, unlock
-another way and set a new PIN if desired.
+By default **Require master password on restart** keeps the wrapped key and
+attempt counter in memory only. Quitting clears that enrollment. Uncheck it to
+keep using the PIN after restarting. Schema v3 adds a per-account `pin_unlock`
+row containing a random 32-byte salt, the PIN-encrypted user key and remaining
+attempts. The SDK derives the wrapping key with Argon2id (6 iterations, 32 MiB,
+4 lanes). The PIN itself is never stored.
+
+Switching accounts preserves the remaining attempts. A correct PIN resets the
+counter. Five consecutive failures remove the enrollment. For persistent PINs
+the app commits the counter or deletion before returning the result, even
+across restarts. A copied database allows offline guessing outside this limit.
+Changing to session-only mode, disabling the PIN or forgetting the account
+removes the stored row. Existing copies may still contain the wrapped key.
 
 ### Touch ID on macOS
 
