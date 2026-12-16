@@ -25,6 +25,24 @@ first use. It verifies their SHA-256 hashes before use. To verify the Linux
 packages, run `cd dist && sha256sum -c *.sha256`. To run a downloaded AppImage,
 make it executable with `chmod +x plicowarden-*.AppImage`.
 
+## Optional BLAKE3 checksums
+
+SHA-256 remains the default. To also generate a `.blake3` file for each
+archive and installer, install [b3sum](https://github.com/BLAKE3-team/BLAKE3)
+and run
+
+```sh
+mise exec -- python3 scripts/package.py --checksums sha256,blake3
+cd dist
+b3sum -c *.blake3
+```
+
+For GitHub Releases, set the Actions repository variable `PUBLISH_BLAKE3` to
+`true` to publish and attest `BLAKE3SUMS` alongside `SHA256SUMS`. Both
+manifests cover the same packages. Run `b3sum -c BLAKE3SUMS` with all listed
+packages in the current directory. The default workflow skips the extra tool
+installation and publishes only the SHA-256 manifest.
+
 ## Release workflow
 
 CI compiles each target once. The packaging job installs Anvix through mise
