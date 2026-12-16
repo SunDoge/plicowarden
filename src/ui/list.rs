@@ -269,6 +269,7 @@ impl Warden {
                                 if has_filter {
                                     let chip_text_max = (width - 176.).max(56.);
                                     if button_base(ui.msg("Clear filter"))
+                                        .align(Align::Center)
                                         .height(26.)
                                         .padding_x(8.)
                                         .gap(5.)
@@ -534,7 +535,7 @@ impl Warden {
                                     }
                                 }
                             }
-                            clicked = button(format!("Select {}", item.name))
+                            let select_button = button(format!("Select {}", item.name))
                                 .focus_ring_offset(-2.)
                                 .width(0.)
                                 .grow(1.)
@@ -554,11 +555,13 @@ impl Warden {
                                 } else {
                                     Color::ControlHover
                                 })
-                                .disabled(self.busy || self.editor.is_some())
-                                .show_children(ui, |ui| {
-                                    if selected {
-                                        effects::tint_finish(ui, highlight, RADIUS, 0.42);
-                                    }
+                                .disabled(self.busy || self.editor.is_some());
+                            clicked = effects::lit_button(
+                                ui,
+                                select_button,
+                                self.busy || self.editor.is_some(),
+                                |ui| {
+                                    effects::row_finish(ui, selected, highlight);
                                     brand(ui, item, if tight { 40. } else { 44. });
                                     column().width(0.).grow(1.).min_width(0.).gap(3.).show(
                                         ui,
@@ -587,29 +590,29 @@ impl Warden {
                                             .align(Align::Center)
                                             .padding_x(2.)
                                             .show(ui, |ui| {
-                                                if item.favorite {
-                                                    glyph(
-                                                        ui,
+                                                for (show, name, color) in [
+                                                    (
+                                                        item.favorite,
                                                         "star",
-                                                        14.,
                                                         if selected {
                                                             primary
                                                         } else {
                                                             Color::Literal(0xeda514)
                                                         },
-                                                    );
-                                                }
-                                                if item.has_totp {
-                                                    glyph(ui, "clock", 14., secondary);
-                                                }
-                                                if item.has_passkey {
-                                                    glyph(ui, "key", 14., secondary);
+                                                    ),
+                                                    (item.has_totp, "clock", secondary),
+                                                    (item.has_passkey, "key", secondary),
+                                                ] {
+                                                    if show {
+                                                        ui.keyed(name, |ui| {
+                                                            glyph(ui, name, 14., color)
+                                                        });
+                                                    }
                                                 }
                                             });
                                     }
-                                })
-                                .response
-                                .clicked();
+                                },
+                            );
                             if quick_copy {
                                 row().height(row_height).align(Align::Center).gap(0.).show(
                                     ui,

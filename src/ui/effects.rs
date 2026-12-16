@@ -45,17 +45,82 @@ fn shader_color(theme: plico::Theme, color: Color) -> [f32; 4] {
         .map(|channel| f32::from(channel) / 255.)
 }
 
-// One static material for the vault's colored tiles and selected row.
-// A narrow upper rim catches light while the lower edge shades the base tint.
+// Plico invalidates every pointer subscriber on a move. Only the hovered
+// row and its tile should subscribe, even when hundreds of items are visible.
+#[derive(Clone, Copy)]
+struct RowLight;
+
+pub(crate) fn lit_button(
+    ui: &mut Ui,
+    button: plico_tree::widgets::Button<'_>,
+    disabled: bool,
+    content: impl FnOnce(&mut Ui),
+) -> bool {
+    let prefs = ui.display_preferences();
+    if disabled || prefs.high_contrast || prefs.reduce_transparency || prefs.reduce_motion {
+        return button.show_children(ui, content).response.clicked();
+    }
+    ui.local(
+        || false,
+        |lit, ui| {
+            let response = button
+                .track_hover()
+                .show_children(ui, |ui| {
+                    if *lit {
+                        ui.provide(RowLight, content);
+                    } else {
+                        content(ui);
+                    }
+                })
+                .response;
+            if *lit != response.hovered() {
+                *lit = response.hovered();
+                ui.request_rebuild();
+            }
+            response.clicked()
+        },
+    )
+}
+
+// Both materials use a local pointer in logical pixels followed by their
+// constants. Reserve the same two slots for an unlit, stationary surface.
+fn material(ui: &mut Ui, asset: &'static ShaderAsset, radius: f32, values: &[f32], follows: bool) {
+    let surface = shader(asset)
+        .absolute(0., 0.)
+        .width_full()
+        .height_full()
+        .radius(radius)
+        .clip(true)
+        .corner_smoothing(1.)
+        .animated(false);
+    let surface = if follows {
+        surface.pointer_uniforms().values(&values[2..])
+    } else {
+        surface.values(values)
+    };
+    let _ = surface.show(ui);
+}
+
 static TINT_FINISH: ShaderAsset = ShaderAsset::new(
     r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
-        let tint = plico.values[0];
+        let size = plico.resolution_time_scale.xy / max(plico.resolution_time_scale.w, 0.001);
+        let cursor = plico.values[0].xy;
+        let tint = vec3<f32>(plico.values[0].zw, plico.values[1].x);
+        let strength = plico.values[1].y;
         let y = clamp(0.84 * uv.y + 0.16 * uv.x, 0.0, 1.0);
-        let rim = 1.0 - smoothstep(0.0, 1.5, uv.y * plico.resolution_time_scale.y);
+        let rim = 1.0 - smoothstep(0.0, 1.5, uv.y * size.y);
         let light = 0.24 * (1.0 - smoothstep(0.0, 0.68, y)) + 0.18 * rim;
         let shade = 0.21 * smoothstep(0.28, 1.0, y);
-        let rgb = mix(tint.rgb, vec3<f32>(1.0), light * tint.a);
-        return vec4<f32>(rgb * (1.0 - shade * tint.a), 1.0);
+        var rgb = mix(tint, vec3<f32>(1.0), light * strength) * (1.0 - shade * strength);
+        if any(cursor != vec2<f32>(-1.0)) {
+            let tile = size.x < size.y * 1.5;
+            let center = select(cursor, clamp(cursor, vec2<f32>(0.0), size), tile);
+            let delta = (uv * size - center) / select(90.0, size.y * 0.62, tile);
+            let spot = exp(-dot(delta, delta) * 1.6);
+            let reflection = select(plico.values[2].xyz, vec3<f32>(1.0), strength > 0.0);
+            rgb = mix(rgb, reflection, spot * select(0.12, 0.26, tile));
+        }
+        return vec4<f32>(rgb, 1.0);
     }"#,
 );
 
@@ -66,16 +131,22 @@ pub(crate) fn tint_finish(ui: &mut Ui, tint: Color, radius: f32, strength: f32) 
         return;
     }
     let [r, g, b, _] = shader_color(*ui.theme(), tint);
-    let _ = shader(&TINT_FINISH)
-        .absolute(0., 0.)
-        .width_full()
-        .height_full()
-        .radius(radius)
-        .clip(true)
-        .corner_smoothing(1.)
-        .values(&[r, g, b, strength])
-        .animated(false)
-        .show(ui);
+    let [ar, ag, ab, _] = shader_color(*ui.theme(), Color::Accent);
+    material(
+        ui,
+        &TINT_FINISH,
+        radius,
+        &[-1., -1., r, g, b, strength, 0., 0., ar, ag, ab],
+        ui.env::<RowLight>().is_some(),
+    );
+}
+
+pub(crate) fn row_finish(ui: &mut Ui, selected: bool, highlight: Color) {
+    if selected {
+        tint_finish(ui, highlight, RADIUS, 0.42);
+    } else if ui.env::<RowLight>().is_some() {
+        tint_finish(ui, Color::ControlHover, RADIUS, 0.);
+    }
 }
 
 /// Deep midnight aurora & rotating cryptographic orbital field for the login/lock
@@ -175,8 +246,7 @@ static LOGIN_VAULT_FIELD: ShaderAsset = ShaderAsset::new(
     }"#,
 );
 
-/// Brushed-metal & iridescent holographic payment card surface with an analytic
-/// gold EMV chip and diagonal specular light sweep.
+/// Brushed metal with a pointer-driven foil band and gold chip.
 static PAYMENT_CARD_SURFACE: ShaderAsset = ShaderAsset::new(
     r#"fn sd_round_rect(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
         let q = abs(p) - b + vec2<f32>(r);
@@ -189,10 +259,13 @@ static PAYMENT_CARD_SURFACE: ShaderAsset = ShaderAsset::new(
 
     fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
         let res = max(plico.resolution_time_scale.xy, vec2<f32>(1.0));
-        let time = plico.resolution_time_scale.z;
         let scale = max(plico.resolution_time_scale.w, 0.001);
-        let primary = vec3<f32>(plico.values[0].x, plico.values[0].y, plico.values[0].z);
-        let secondary = vec3<f32>(plico.values[0].w, plico.values[1].x, plico.values[1].y);
+        let cursor = plico.values[0].xy * scale / res;
+        let primary = vec3<f32>(plico.values[0].zw, plico.values[1].x);
+        let secondary = plico.values[1].yzw;
+        let edges = min(cursor, 1.0 - cursor);
+        let inside = smoothstep(0.0, 0.12, min(edges.x, edges.y));
+        let tilt = mix(vec2<f32>(0.71,0.36), cursor, inside);
 
         // Rich metallic base gradient.
         let diag = clamp(uv.x * 0.72 + uv.y * 0.55, 0.0, 1.0);
@@ -210,12 +283,15 @@ static PAYMENT_CARD_SURFACE: ShaderAsset = ShaderAsset::new(
         let g_mask = exp(-g_dist * g_dist / max(res.x * res.x * 0.22, 1.0));
         col += vec3<f32>(0.65, 0.80, 1.0) * pow(wave, 8.0) * g_mask * 0.14;
 
-        // Flowing iridescent holographic specular band.
-        let sweep_pos = fract(time * 0.16) * 2.2 - 0.6;
-        let band_d = (uv.x * 0.85 + uv.y * 0.55) - sweep_pos;
-        let holo_env = exp(-band_d * band_d * 22.0);
-        let holo_rgb = irid_palette(uv.x * 1.4 - uv.y * 0.8 + time * 0.12);
-        col += holo_rgb * holo_env * 0.24;
+        // Confine the brightest diffraction to the strip between the
+        // brand and the number. The foil stays visible at rest.
+        let band_d = uv.x - tilt.x + (uv.y - 0.43) * (0.36 + 0.45 * tilt.y);
+        let strip = smoothstep(0.16, 0.32, uv.y) * (1.0 - smoothstep(0.48, 0.63, uv.y));
+        let holo_env = exp(-band_d * band_d * 36.0);
+        let holo_rgb = irid_palette(band_d * 1.65 + tilt.x * 0.65 - tilt.y * 0.45);
+        col += holo_rgb * holo_env * (0.06 + strip * (0.21 + inside * 0.21));
+        col += vec3<f32>(0.8, 0.94, 1.0) * exp(-band_d * band_d * 430.0) * strip * 0.15;
+        col *= 0.82 + 0.18 * strip;
 
         // Permanent soft top-left rim sheen for physical thickness.
         let rim = exp(-pow(uv.x * 0.55 + uv.y * 0.95, 2.0) * 4.5) * 0.18;
@@ -238,7 +314,7 @@ static PAYMENT_CARD_SURFACE: ShaderAsset = ShaderAsset::new(
             let v_line1 = 1.0 - smoothstep(0.03, 0.08, abs(local.x - 0.36));
             let v_line2 = 1.0 - smoothstep(0.03, 0.08, abs(local.x + 0.36));
             let grooves = clamp(max(max(h_line1, h_line2), max(v_line1, v_line2)), 0.0, 1.0);
-            let chip_rgb = mix(gold_grad, vec3<f32>(0.42, 0.30, 0.10), grooves * 0.65);
+            let chip_rgb = mix(gold_grad + vec3<f32>(0.16,0.16,0.12) * holo_env, vec3<f32>(0.42, 0.30, 0.10), grooves * 0.65);
             col = mix(col, chip_rgb, chip_cov);
         }
 
@@ -519,7 +595,7 @@ pub(crate) fn payment_card_visual(
     holder: &str,
     expiry: &str,
 ) {
-    let reduced_motion = ui.display_preferences().reduce_motion;
+    let prefs = ui.display_preferences();
     let lower = brand_label.to_lowercase();
     let (primary, secondary) = if lower.contains("amex") || lower.contains("american") {
         ([0.08f32, 0.14, 0.24], [0.16, 0.28, 0.42])
@@ -531,7 +607,9 @@ pub(crate) fn payment_card_visual(
         ([0.10f32, 0.13, 0.22], [0.20, 0.24, 0.36])
     };
     column()
-        .width(344.)
+        .width_full()
+        .max_width(344.)
+        .background(Color::Literal(0x122543))
         .min_height(216.)
         .shrink(0.)
         .radius(14.)
@@ -549,21 +627,24 @@ pub(crate) fn payment_card_visual(
             ambient: None,
         })
         .show(ui, |ui| {
-            let _ = shader(&PAYMENT_CARD_SURFACE)
-                .absolute(0., 0.)
-                .width_full()
-                .height_full()
-                .radius(14.)
-                .values(&[
-                    primary[0],
-                    primary[1],
-                    primary[2],
-                    secondary[0],
-                    secondary[1],
-                    secondary[2],
-                ])
-                .animated(!reduced_motion)
-                .show(ui);
+            if !prefs.high_contrast && !prefs.reduce_transparency {
+                material(
+                    ui,
+                    &PAYMENT_CARD_SURFACE,
+                    14.,
+                    &[
+                        -1.,
+                        -1.,
+                        primary[0],
+                        primary[1],
+                        primary[2],
+                        secondary[0],
+                        secondary[1],
+                        secondary[2],
+                    ],
+                    !prefs.reduce_motion,
+                );
+            }
             column()
                 .width_full()
                 .height_full()

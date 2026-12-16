@@ -1,17 +1,25 @@
 //! Application density is independent of the operating system's backing scale.
-use plico_desktop::WindowOptions;
+use plico_desktop::{WindowOptions, WindowStatePersistence, initial_window_resource_key};
+use std::path::Path;
 
 pub(crate) const CORNER_RADIUS: u16 = 8;
 
 pub fn window_options(custom_titlebar: bool) -> WindowOptions {
-    // Match the official desktop client's first-launch footprint. Recipes use
-    // their own explicit viewport, so this only affects the real application.
-    let (width, height, min_width, min_height) = (950, 720, 600, 500);
+    // Start above the compact toolbar (1120) and short list (780) breakpoints.
     WindowOptions::new()
         .title("Plicowarden")
         .decorations(!custom_titlebar)
         .linux_csd(cfg!(target_os = "linux"))
         .corner_radius(CORNER_RADIUS.into())
-        .initial_inner_size(width, height)
-        .min_inner_size(min_width, min_height)
+        .initial_inner_size(1200, 800)
+        .centered(true)
+        .min_inner_size(600, 500)
+}
+
+pub fn restore_window(data_dir: &Path, options: &mut WindowOptions) -> WindowStatePersistence {
+    WindowStatePersistence::restore(
+        data_dir.join("window-state.json"),
+        initial_window_resource_key(0),
+        options,
+    )
 }

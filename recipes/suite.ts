@@ -1,4 +1,4 @@
-import { advance, button, buttonsStartingWith, capture, click, expect, expectText, fill, flow, focus, matrix, recipe, suite, textbox } from "../tools/recipes/src/index.ts";
+import { movePointer, leavePointer, advance, button, buttonsStartingWith, capture, click, expect, expectText, fill, flow, focus, matrix, recipe, suite, textbox } from "../tools/recipes/src/index.ts";
 import { demoVault, viewports } from "./fixtures/vault.ts";
 import { accountError } from "./fixtures/events.ts";
 import { search } from "./flows/search.ts";
@@ -86,6 +86,16 @@ export default suite([
   recipe("editor", {
     state: demoVault({ screen: "editor" }), viewport: viewports[0],
     steps: [expect(button("Cancel editing")).exists(), capture("new-item")],
+  }),
+  recipe("materials", {
+    state: demoVault({ screen: "card" }), viewport: viewports[0],
+    steps: [
+      expect(button("Select American Express")).exists(), advance(500), capture("rest"),
+      movePointer(780, 242), capture("left"),
+      movePointer(980, 272), capture("right"),
+      movePointer(324, 168), advance(200), capture("tile"),
+      leavePointer(), advance(500), capture("settled"),
+    ],
   }),
   recipe("custom-titlebar", {
     state: demoVault({ custom_titlebar: true }), viewport: viewports[0],

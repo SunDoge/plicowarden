@@ -76,17 +76,17 @@ fn main() -> Result<(), Error> {
         window_options = window_options.linux_csd(false).corner_radius(0);
     }
     let zoom = host.app.zoom.clone();
-    // The engine's persisted-state file (login email, region, self-hosted
-    // server) under the same data directory as the appearance settings.
-    let persisted = data_dir.map(|d| {
-        plico_desktop::PersistedStatePersistence::new(
-            d.data_local_dir().join("persisted-state.plico"),
-        )
-    });
     let mut extensions: Vec<Box<dyn plico_desktop::ShellExtension>> =
         vec![Box::new(tray), shortcuts];
-    if let Some(extension) = persisted {
-        extensions.push(Box::new(extension));
+    if let Some(dirs) = data_dir {
+        let root = dirs.data_local_dir();
+        extensions.push(Box::new(plicowarden::display::restore_window(
+            root,
+            &mut window_options,
+        )));
+        extensions.push(Box::new(plico_desktop::PersistedStatePersistence::new(
+            root.join("persisted-state.plico"),
+        )));
     }
     let result = plico_desktop::run_windows(
         vec![(

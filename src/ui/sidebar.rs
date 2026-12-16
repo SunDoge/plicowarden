@@ -15,7 +15,7 @@ fn nav(
     disabled: bool,
     tint: Color,
 ) -> bool {
-    quiet_nav(ui.msg(label), selected)
+    let button = quiet_nav(ui.msg(label), selected)
         .height(ROW)
         .min_height(ROW)
         .max_height(ROW)
@@ -30,46 +30,44 @@ fn nav(
         .animate_style(plico::Animation::tween(
             std::time::Duration::from_millis(160),
             Easing::EaseOut,
-        ))
-        .show_children(ui, |ui| {
-            column()
-                .width(24.)
-                .height(24.)
-                .position(plico::Position::Relative)
-                .radius(6.)
-                .align(Align::Center)
-                .justify(Justify::Center)
-                .background(if name == "folder" {
-                    Color::Rgba(0)
+        ));
+    effects::lit_button(ui, button, disabled, |ui| {
+        column()
+            .width(24.)
+            .height(24.)
+            .position(plico::Position::Relative)
+            .radius(6.)
+            .align(Align::Center)
+            .justify(Justify::Center)
+            .background(if name == "folder" {
+                Color::Rgba(0)
+            } else {
+                tint
+            })
+            .show(ui, |ui| {
+                if name == "folder" {
+                    glyph(ui, name, 18., tint);
                 } else {
-                    tint
-                })
-                .show(ui, |ui| {
-                    if name == "folder" {
-                        glyph(ui, name, 18., tint);
-                    } else {
-                        effects::tint_finish(ui, tint, 6., 0.8);
-                        glyph(ui, name, 16., Color::Literal(0xffffff));
-                    }
-                });
-            column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                text(ui.msg(label))
-                    .font_size(16.)
-                    .ellipsis(true)
-                    .color(if selected { Color::Accent } else { INK })
-                    .weight(if selected { 600 } else { 500 })
-                    .show(ui);
+                    effects::tint_finish(ui, tint, 6., 0.8);
+                    glyph(ui, name, 16., Color::Literal(0xffffff));
+                }
             });
-            if let Some(count) = count {
-                text(format!("{count}"))
-                    .font_size(13.5)
-                    .color(if selected { Color::Accent } else { MUTED })
-                    .weight(if selected { 600 } else { 500 })
-                    .show(ui);
-            }
-        })
-        .response
-        .clicked()
+        column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
+            text(ui.msg(label))
+                .font_size(16.)
+                .ellipsis(true)
+                .color(if selected { Color::Accent } else { INK })
+                .weight(if selected { 600 } else { 500 })
+                .show(ui);
+        });
+        if let Some(count) = count {
+            text(format!("{count}"))
+                .font_size(13.5)
+                .color(if selected { Color::Accent } else { MUTED })
+                .weight(if selected { 600 } else { 500 })
+                .show(ui);
+        }
+    })
 }
 /// A collapsible sidebar section heading: a chevron and the quiet title.
 #[component]

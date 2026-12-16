@@ -57,6 +57,8 @@ export const fill = (label: string, text: string, occurrence?: number): Step => 
 export const typeText = (text: string): Step => step({ op: "command", command: { action: "text", text } });
 export const key = (key: string): Step => step({ op: "command", command: { action: "key", key } });
 export const setValue = (label: string, value: number): Step => step({ op: "command", command: { action: "set_value", label, value } });
+export const movePointer = (x: number, y: number): Step => step({ op: "command", command: { action: "pointer_move", x, y } });
+export const leavePointer = (): Step => step({ op: "command", command: { action: "pointer_leave" } });
 export const advance = (milliseconds: number): Step => step({ op: "advance", milliseconds });
 export const capture = (name: string): Step => step({ op: "capture", name });
 export const event = <E extends Json>(value: E): Step => step({ op: "event", event: value });

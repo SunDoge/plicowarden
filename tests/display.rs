@@ -117,10 +117,13 @@ fn platform_defaults_and_legacy_preferences_choose_independent_ui_scale() {
     assert_eq!(display::window_options(false).corner_radius, 8);
     assert!(display::window_options(true).has_shadow);
     assert!(display::window_options(false).has_shadow);
-    assert_eq!(display::window_options(true).initial_inner_size, (950, 720));
+    assert_eq!(
+        display::window_options(true).initial_inner_size,
+        (1200, 800)
+    );
     assert_eq!(
         display::window_options(false).initial_inner_size,
-        (950, 720)
+        (1200, 800)
     );
     assert_eq!(
         display::window_options(true).min_inner_size,
@@ -356,4 +359,68 @@ fn vault_rows_adapt_on_resize_and_keep_the_two_pixel_gap() {
         assert!((selected[3] - selected[1] - expected).abs() < 1.);
         assert!((selected[1] - previous[3] - 2.).abs() < 1.);
     }
+}
+
+#[test]
+fn payment_card_responds_to_pointer_and_respects_accessibility() {
+    let app = plicowarden::PreviewConfig {
+        screen: "card".into(),
+        ..Default::default()
+    }
+    .app();
+    let mut source = Source::with_clock(app, plico::VirtualClock::default());
+    let mut text = TextContext::new();
+    let mut render = |source: &mut Source<Warden>| {
+        let mut scene = plico_renderer::Scene::new();
+        source
+            .render_frame(&mut scene, &mut text, (1440, 1000), 1.)
+            .unwrap();
+        scene.flattened().commands.iter().find_map(|c| match c {
+            plico_renderer::PaintCommand::Shader { effect, .. }
+                if effect.source().wgsl().contains("fn irid_palette") =>
+            {
+                assert_eq!(effect.time(), 0.);
+                Some([effect.values()[0], effect.values()[1]])
+            }
+            _ => None,
+        })
+    };
+    let rest = render(&mut source).unwrap();
+    source.handle_event(UiEvent::Pointer(PointerEvent {
+        phase: PointerPhase::Move,
+        position: Point { x: 780., y: 242. },
+        button: None,
+        buttons: 0,
+        modifiers: Modifiers::empty(),
+        properties: Default::default(),
+    }));
+    assert_ne!(render(&mut source).unwrap(), rest);
+    source.handle_event(UiEvent::WindowMetrics(plico_renderer::WindowMetrics {
+        reduced_motion: true,
+        ..Default::default()
+    }));
+    assert_eq!(render(&mut source), Some([-1., -1.]));
+    source.handle_event(UiEvent::WindowMetrics(plico_renderer::WindowMetrics {
+        high_contrast: true,
+        ..Default::default()
+    }));
+    assert_eq!(render(&mut source), None);
+}
+
+#[test]
+fn first_launch_uses_full_layout_and_reopens_at_the_saved_logical_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("window-state.json");
+    let restore = || {
+        let mut options = display::window_options(false);
+        let _hook = display::restore_window(dir.path(), &mut options);
+        options
+    };
+    let first = restore();
+    assert!(first.centered);
+    assert_eq!(first.initial_inner_size, (1200, 800));
+    std::fs::write(&state, br#"{"width":950,"height":720}"#).unwrap();
+    assert_eq!(restore().initial_inner_size, (950, 720));
+    std::fs::write(&state, b"invalid").unwrap();
+    assert_eq!(restore().initial_inner_size, first.initial_inner_size);
 }

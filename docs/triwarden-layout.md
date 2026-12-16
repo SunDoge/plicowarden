@@ -15,6 +15,7 @@ informed the proportions and grouped credentials.
 
 | Part | Value |
 | --- | --- |
+| First launch | 1200 × 800 logical px. Later launches restore the saved window state from `window-state.json` in the local data directory. |
 | Window inset | 8 logical px, with an 8 px gap between panes |
 | Header | 48 px, full width; controls and the centered command-palette trigger float over the wash |
 | Pane top | Every pane starts at the same y below the header |
@@ -30,9 +31,11 @@ informed the proportions and grouped credentials.
 
 Vault rows have a 70 px pitch. Below 780 px of logical viewport height,
 the hit area shrinks to 62 px and icons to 40 px, keeping the same type sizes.
-The static gradient on fallback tiles, sidebar icons and the selected row
-respects high contrast and reduced transparency. Site images retain their
-original colors.
+Fallback tiles, sidebar icons and selected rows use a tinted gradient.
+Only the hovered row tracks the pointer for its highlight. The payment card
+uses a brushed finish and pointer-driven foil reflection. Reduced motion
+keeps these materials stationary. High contrast and reduced transparency
+use flat surfaces. Site images retain their original colors.
 
 Plico 0.10 `each` uses the current fixed pitch for name sorting. Type sorting uses
 measured rows to accommodate section headers. Both modes key rows by item ID.
@@ -174,6 +177,6 @@ instead of leaving a blank lower half.
   journey with synthetic data. Dedicated review suites cover transfer, bulk and
   security surfaces; Rust tests own their behavior assertions.
 
-The reduced-transparency test asserts zero shader declarations; the ordinary
-render test asserts that the pastel wash is present. Screenshots
+The materials recipe captures the card at rest, under two pointer positions
+and after pointer exit. The display test checks motion and contrast preferences. Screenshots
 and measurements stay under `reports/` and are not committed.

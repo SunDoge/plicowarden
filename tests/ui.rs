@@ -965,7 +965,8 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
 
 #[test]
 fn supported_window_sizes_show_navigation_items_and_details_by_default() {
-    for (width, height) in [(1440, 1000), (1224, 850), (1000, 720)] {
+    let initial = plicowarden::display::window_options(false).initial_inner_size;
+    for (width, height) in [initial, (1440, 1000), (1224, 850), (1000, 720)] {
         let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
