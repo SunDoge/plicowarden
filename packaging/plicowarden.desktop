@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Plicowarden
+Comment=Manage Bitwarden-compatible vaults
+Exec=plicowarden
+Icon=plicowarden
+Terminal=false
+Categories=Utility;Security;

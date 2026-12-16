@@ -1,0 +1,7 @@
+[tools]
+"github:SunDoge/anvix" = "0.2.2"
+
+[tasks.package]
+description = "Build and package Plicowarden for this host"
+run = "python3 scripts/package.py"
+run_windows = "python scripts/package.py"

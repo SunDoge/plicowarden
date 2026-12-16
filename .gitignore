@@ -17,3 +17,5 @@
 *.p12
 *.pfx
 *.kdbx
+
+/.anvix/

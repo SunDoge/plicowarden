@@ -14,7 +14,7 @@ on:
         required: false
         type: string
       cache_only:
-        description: Warm release dependency and packaging caches on main
+        description: Warm release dependency caches on main
         type: boolean
         default: false
 
@@ -27,7 +27,6 @@ concurrency:
 
 env:
   RELEASE_RUST: "1.100.1"
-  PACKAGER_VERSION: "0.11.8"
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
@@ -46,7 +45,6 @@ jobs:
       cache-only: ${{ steps.plan.outputs.cache-only }}
       ref: ${{ steps.plan.outputs.ref }}
       tag: ${{ steps.plan.outputs.tag }}
-      version: ${{ steps.plan.outputs.version }}
     steps:
       - name: Check out release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +85,6 @@ jobs:
           echo "create-release=$create_release" >> "$GITHUB_OUTPUT"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.platform }}
@@ -183,23 +180,6 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
           key: ${{ steps.rust-dependencies.outputs.cache-primary-key }}
-      - name: Restore cargo-packager binary
-        id: packager
-        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
-        with:
-          path: .release-packager/bin
-          key: plicowarden-packager-v${{ env.PACKAGER_VERSION }}-${{ matrix.runner }}-${{ runner.arch }}-rust${{ env.RELEASE_RUST }}
-      - name: Build cargo-packager on cache miss
-        if: steps.packager.outputs.cache-hit != 'true'
-        run: cargo install cargo-packager --locked --version "=${{ env.PACKAGER_VERSION }}" --root .release-packager
-      - name: Save cargo-packager binary from a trusted run
-        if: >-
-          steps.packager.outputs.cache-hit != 'true' &&
-          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
-        with:
-          path: .release-packager/bin
-          key: ${{ steps.packager.outputs.cache-primary-key }}
       - name: Archive compiled binaries
         if: needs.plan.outputs.cache-only != 'true'
         shell: bash
@@ -218,10 +198,7 @@ jobs:
           else
             cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
           fi
-          packager=cargo-packager
-          [[ "$RUNNER_OS" != Windows ]] || packager+=.exe
-          cp ".release-packager/bin/$packager" "compiled/$packager"
-          tar -C compiled -czf compiled.tar.gz "$BINARY" "$packager"
+          tar -C compiled -czf compiled.tar.gz "$BINARY"
       - name: Upload compiled binaries
         if: needs.plan.outputs.cache-only != 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -243,23 +220,41 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            formats: deb,appimage
+            # Anvix 0.2.2 needs glibc 2.38. Keep the application build on 22.04.
+            runner: ubuntu-24.04
           - platform: windows-x86_64
             runner: windows-2025
-            target: x86_64-pc-windows-msvc
-            formats: nsis
           - platform: macos-universal
             runner: macos-15
-            target: universal-apple-darwin
-            formats: app,dmg
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
+      # Manual rebuilds may target a release that predates the Anvix rules.
+      - name: Get packaging rules for older tags
+        if: inputs.tag != '' && hashFiles('scripts/package.py') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: package-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mise.toml
+            /mise.lock
+            /scripts/package.py
+            /packaging/BUILD.ts
+            /packaging/installer.nsi
+            /packaging/plicowarden.desktop
+      - name: Stage packaging rules for older tags
+        if: inputs.tag != '' && hashFiles('scripts/package.py') == ''
+        shell: bash
+        run: |
+          cp package-tools/mise.{toml,lock} .
+          cp package-tools/scripts/package.py scripts/
+          cp package-tools/packaging/* packaging/
       - name: Download compiled binaries
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -272,87 +267,26 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             libfontconfig1 libpango-1.0-0 libpangocairo-1.0-0 libwayland-client0 \
             libxkbcommon0 libx11-6 libxi6 libxcursor1 libxrandr2 libxinerama1 libgtk-4-1
-      - name: Prepare AppImage launcher
-        if: runner.os == 'Linux'
+      - name: Install NSIS
+        if: runner.os == 'Windows'
         run: |
-          set -euo pipefail
-          # cargo-packager 0.11.8 installs AppRun without group/other execute bits.
-          launcher="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage/AppRun-x86_64"
-          mkdir -p "$(dirname "$launcher")"
-          curl --fail --location --retry 3 \
-            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64 \
-            --output "$launcher"
-          echo "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  $launcher" | sha256sum --check
-          chmod 755 "$launcher"
-      - name: Set up Python for packaging metadata
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --version=3.11 --yes --no-progress
+          }
+      - name: Set up Python for packaging
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.13'
-      - name: Create installers from the compiled binaries
+      - name: Install Anvix with mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+      - name: Package the compiled binaries with Anvix
         shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          FORMATS: ${{ matrix.formats }}
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           tar -C compiled -xzf compiled/compiled.tar.gz
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import tomllib
-
-          manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
-          package = manifest["package"]
-          config = package["metadata"]["packager"].copy()
-          config.update(
-              name=package["name"],
-              version=os.environ["VERSION"],
-              authors=manifest["workspace"]["package"]["authors"],
-              description=package["description"],
-              binaries_dir=str(Path("compiled").resolve()),
-          )
-          Path("release-packager.json").write_text(json.dumps(config), encoding="utf-8")
-          PY
-          packager=compiled/cargo-packager
-          [[ "$RUNNER_OS" != Windows ]] || packager+=.exe
-          "$packager" --config release-packager.json --target "$TARGET" --formats "$FORMATS" --out-dir dist
-      - name: Create Linux portable archive
-        if: runner.os == 'Linux'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          test -n "$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
-          test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
-          name="plicowarden-v$VERSION-linux-x86_64"
-          mkdir -p "dist/$name"
-          install -m755 compiled/plicowarden "dist/$name/plicowarden"
-          install -m644 README.md LICENSE "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-      - name: Create Windows portable archive
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          if (-not (Get-ChildItem "dist/*.exe")) { throw "Missing NSIS installer" }
-          $name = "plicowarden-v$env:VERSION-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
-          Copy-Item compiled/plicowarden.exe, README.md, LICENSE "dist/$name/"
-          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
-      - name: Create macOS portable application archive
-        if: runner.os == 'macOS'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          test -d dist/Plicowarden.app
-          test -n "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
-          ditto -c -k --sequesterRsrc --keepParent dist/Plicowarden.app \
-            "dist/plicowarden-v$VERSION-macos-universal.zip"
+          mise exec -- python scripts/package.py --compiled compiled
       - name: Upload release packages
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

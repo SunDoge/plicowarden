@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import struct
-import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,17 +16,10 @@ def read(path: Path) -> bytes:
 
 
 def main() -> None:
-    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
-    patterns = manifest["package"]["metadata"]["packager"]["icons"]
-    for suffix in (".png", ".ico", ".icns"):
-        assert any(pattern.endswith(suffix) for pattern in patterns), (
-            f"cargo-packager icons do not include {suffix} assets"
-        )
-
-    png = read(ICON_DIR / "1024x1024.png")
-    assert png[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG app icon"
-    width, height = struct.unpack(">II", png[16:24])
-    assert (width, height) == (1024, 1024), "app PNG must be 1024x1024"
+    for size in (32, 128, 256, 512, 1024):
+        png = read(ICON_DIR / f"{size}x{size}.png")
+        assert png[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG app icon"
+        assert struct.unpack(">II", png[16:24]) == (size, size), f"invalid {size}px app icon"
 
     ico = read(ICON_DIR / "plicowarden.ico")
     assert ico[:4] == b"\x00\x00\x01\x00", "invalid Windows ICO app icon"

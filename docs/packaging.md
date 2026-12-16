@@ -1,52 +1,59 @@
 # Packaging
 
-Plicowarden uses `cargo-packager` 0.11.8 for native desktop packages. The
-package metadata lives in `Cargo.toml`, so release-plz remains the single source
-of truth for the application version.
-
-Install the pinned packager once:
+Install [mise](https://mise.jdx.dev/), Python 3.11 or later, Rust and the
+native build dependencies for your platform. From the workspace root, run
 
 ```sh
-cargo install cargo-packager --locked --version 0.11.8
+mise trust
+mise install
+mise run package
 ```
 
-Build and package on the target operating system:
+The project pins Anvix 0.2.2 and records the tool checksums in `mise.lock`.
+The task builds the release binary with Cargo and writes versioned packages
+and SHA-256 files to `dist/`.
+
+| Host | Output | Additional requirements |
+| --- | --- | --- |
+| Linux x86_64 | tar.gz, DEB, AppImage | glibc 2.38 or later for Anvix, dpkg-deb, curl and binutils |
+| Linux arm64 | tar.gz, DEB | dpkg-deb |
+| Windows x64 | ZIP, per-user EXE installer | NSIS 3 with makensis on PATH or in its default installation directory |
+| macOS | ZIP containing Plicowarden.app, DMG | Xcode command line tools |
+
+The Linux task downloads pinned linuxdeploy tools and an AppImage runtime on
+first use. It verifies their SHA-256 hashes before use. To verify the Linux
+packages, run `cd dist && sha256sum -c *.sha256`. To run a downloaded AppImage,
+make it executable with `chmod +x plicowarden-*.AppImage`.
+
+## Release workflow
+
+CI compiles each target once. The packaging job installs Anvix through mise
+and passes the extracted binaries to the packaging script. To repeat that
+step with an existing Linux build, run
 
 ```sh
-# Debian, Ubuntu and portable Linux
-cargo build --locked --release --package plicowarden \
-  --features linux-bundled-freetype
-cargo packager --release --formats deb,appimage --out-dir dist
-
-# Windows, from PowerShell
-cargo build --locked --release --package plicowarden
-cargo packager --release --formats nsis,wix --out-dir dist
-
-# macOS
-cargo build --locked --release --package plicowarden
-cargo packager --release --formats app,dmg --out-dir dist
+mise exec -- python3 scripts/package.py --compiled target/release
 ```
 
-Packages are native artifacts: build Windows installers on Windows and macOS
-bundles on macOS. The checked-in macOS configuration uses ad-hoc signing for
-development releases. Public downloads still need a Developer ID certificate
-and Apple notarization. Windows packages are currently unsigned and can trigger
-SmartScreen until a signing certificate is configured.
+`scripts/package.py` stages the binary, resources and metadata from
+`Cargo.toml` in a temporary Anvix project. `packaging/BUILD.ts` defines the
+portable archives and Debian package. The AppImage reuses the Debian payload.
+NSIS builds the Windows installer. Windows packages are unsigned.
+
+On macOS, local builds target the host architecture. CI combines both
+architectures with lipo before packaging. The script ad-hoc signs the bundle
+before Anvix archives it and hdiutil creates the disk image. Extract the ZIP
+to `dist/` to sign the app yourself.
 
 On Windows, launching the desktop executable opens the app directly. Commands
 with arguments can write to the console that launched them. Use
 `start /wait "" plicowarden.exe --help` from an interactive Command Prompt
 when the prompt should wait for the command to finish.
 
-The release workflow keeps the portable archives alongside the `.deb`,
-AppImage and native platform installers. Run an AppImage after making it
-executable with `chmod +x Plicowarden*.AppImage`. RPM is intentionally outside
-the first integration.
-
 ### Signing your macOS build for Touch ID
 
 Choose a bundle identifier registered to your Apple team and set it in the
-packager configuration before building the `.app`. Use an Apple Development
+Info.plist settings in `scripts/package.py` before building the `.app`. Use an Apple Development
 signing identity for a local development build and a macOS provisioning profile
 that authorizes the app identifier and its data protection Keychain access.
 Embed that profile as `Contents/embedded.provisionprofile`. Sign the bundle
