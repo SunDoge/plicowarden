@@ -82,6 +82,38 @@ labels use the language saved at startup. Enable **Global shortcuts** to
 open search with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
 Use Command in place of Ctrl on macOS. Save your settings to keep them.
 
+## Unlock the official Bitwarden extension (experimental)
+
+1. Sign in to the same account and server in both clients. Unlock Plicowarden.
+2. Open **Settings → Security → Bitwarden extension** and select Chrome,
+   Chromium, Brave or Edge. Choose one browser per unlocked session.
+3. In the [official extension](https://bitwarden.com/help/biometrics/), enable
+   **Settings → Account security → Unlock with biometrics** and grant native
+   messaging permission. Reopen the extension if it was already disconnected.
+4. Check the browser, desktop account and server in Plicowarden. Approve only
+   a request you just started. Verify with the desktop master password or, on
+   macOS, previously configured Touch ID. A request expires after 45 seconds.
+
+The extension calls this feature biometrics even when Plicowarden asks for
+your master password. Identity checks return only a decision. An approved
+unlock sends the **account vault key** over the encrypted channel to the
+extension, which can then decrypt the vault independently. The master password
+stays in Plicowarden. Locking the desktop or choosing **Disconnect browser**
+ends the bridge. Lock the extension separately to lock an already unlocked vault.
+
+This implements the [legacy native messaging protocol](https://github.com/bitwarden/clients/blob/abccf1e342/apps/browser/src/background/nativeMessaging.background.ts)
+on Linux and macOS for standard browser installation paths. It checks the
+browser parent executable path, extension origin, local peer UID and executable,
+and account UUID. The protocol does not independently verify the extension’s
+server URL or protect against a compromised browser or local user session.
+Use a stable installed executable. AppImage, sandboxed browser packages,
+Windows, Firefox, Safari, SDK IPC and synchronized lock/unlock are unsupported.
+
+The per-user manifest is `NativeMessagingHosts/com.8bit.bitwarden.json` in the
+browser configuration directory. Plicowarden refuses to overwrite another host.
+After a crash a stale registration may remain. Reconnect from the same binary
+and disconnect to clean it up. Avoid running both desktop integrations together.
+
 ## Share with Bitwarden Send
 
 Sign in and open **Utilities → Send**. Choose **New text** or **New file**,
@@ -185,8 +217,8 @@ Currently unsupported:
 
 - WebAuthn/FIDO2 security-key sign-in and passkey creation or use. The vault
   can display metadata for existing passkeys.
-- Browser and system autofill, system credential-provider integration, and
-  desktop autotype.
+- Built-in browser and system autofill, system credential-provider integration,
+  and desktop autotype. The official extension handles its own autofill.
 - Biometric unlock on Linux. macOS Touch ID requires signing the app with
   compatible Keychain entitlements. Windows Hello PIN unlock has been verified
   on Windows 11, with fingerprint and face recognition still unverified.

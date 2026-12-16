@@ -3,7 +3,10 @@ use crate::{
     ui::*,
 };
 use plico_tree::prelude::*;
-use plicowarden_sdk::biometric;
+use plicowarden_sdk::{
+    biometric,
+    service::browser::{self, Browser, Decision},
+};
 
 pub(crate) const BIOMETRIC_PROMPT_HINT: &str = if cfg!(windows) {
     "Complete the Windows Security prompt. If it’s behind this window, select it on the taskbar."
@@ -169,6 +172,17 @@ impl Warden {
         });
         if self.authenticated
             && let Some(id) = &self.active_account_id
+        if self.pin_setup.is_none() && !self.biometric_modal_open && !self.error.is_empty() {
+            column().width_full().show(ui, |ui| {
+                text(&self.error)
+                    .font_size(12.)
+                    .color(Color::Danger)
+                    .show(ui);
+            });
+        }
+        if self.authenticated && browser::SUPPORTED {
+            self.show_browser_settings(ui);
+        }
         {
             let enabled = self.pins.enabled(id);
             surface().padding(18.).gap(10.).show(ui, |ui| {
@@ -247,15 +261,6 @@ impl Warden {
                         self.error.clear();
                         self.biometric_modal_open = true;
                     }
-                }
-                if self.pin_setup.is_none() && !self.biometric_modal_open && !self.error.is_empty()
-                {
-                    column().width_full().show(ui, |ui| {
-                        text(&self.error)
-                            .font_size(12.)
-                            .color(Color::Danger)
-                            .show(ui);
-                    });
                 }
             });
         }
@@ -432,5 +437,132 @@ impl Warden {
             self.error.clear();
         }
         self.biometric_modal_open = state;
+    }
+}
+
+impl Warden {
+    #[component]
+    fn show_browser_settings(&mut self, ui: &mut Ui) {
+        surface().padding(18.).gap(10.).show(ui, |ui| {
+            text(ui.msg("Bitwarden extension")).font_size(14.).weight(600).show(ui);
+            let hint = "Connect one browser until the vault locks. Each request requires confirmation here.";
+            text(ui.msg(hint)).color(MUTED).font_size(13.).show(ui);
+            if let Some(browser) = self.browser {
+                let setup = "In the official extension, enable Unlock with biometrics under Settings → Account security.";
+                text(ui.msg(setup)).font_size(13.).show(ui);
+                row().gap(10.).show(ui, |ui| {
+                    text(browser.name()).show(ui);
+                    if button(ui.msg("Disconnect browser")).disabled(self.busy).show(ui).clicked() {
+                        self.request(plicowarden_sdk::Request::Browser(None));
+                    }
+                });
+            } else {
+                row().width_full().wrap(true).gap(6.).show(ui, |ui| {
+                    for kind in [Browser::Chrome, Browser::Chromium, Browser::Brave, Browser::Edge] {
+                        ui.keyed(kind.name(), |ui| {
+                            if button(kind.name()).disabled(self.busy).show(ui).clicked() {
+                                self.request(plicowarden_sdk::Request::Browser(Some(kind)));
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    #[component]
+    pub(crate) fn show_browser_approval(&mut self, ui: &mut Ui) {
+        let Some(approval) = self.browser_approval.clone() else {
+            return;
+        };
+        let mut decision = None;
+        let response = modal(ui.msg("Bitwarden extension"), true)
+            .width(480.)
+            .dismiss_on_backdrop(false)
+            .show(ui, |ui| {
+                column().width_full().gap(12.).show(ui, |ui| {
+                    text(ui.msg(if approval.unlock {
+                        "Unlock browser extension?"
+                    } else {
+                        "Confirm browser sign-in?"
+                    }))
+                    .font_size(18.)
+                    .weight(650)
+                    .show(ui);
+                    text(format!(
+                        "{} · {}",
+                        approval.browser.name(),
+                        self.account_email
+                    ))
+                    .weight(600)
+                    .show(ui);
+                    text(&approval.server).font_size(13.).color(MUTED).show(ui);
+                    text(ui.msg(if approval.unlock {
+                        "Approval shares this account’s vault key with the extension."
+                    } else {
+                        "This request only verifies your identity."
+                    }))
+                    .show(ui);
+                    text(ui.msg("Only approve requests you started. Expires after 45 seconds."))
+                        .color(MUTED)
+                        .show(ui);
+                    let placeholder = ui.msg("Master password");
+                    buffer_input(ui, "Master password", &self.browser_password, |input| {
+                        input
+                            .placeholder(placeholder)
+                            .width_full()
+                            .disabled(self.busy)
+                    });
+                    row()
+                        .gap(8.)
+                        .width_full()
+                        .wrap(true)
+                        .justify(Justify::End)
+                        .show(ui, |ui| {
+                            if button(ui.msg("Deny")).ghost().show(ui).clicked() {
+                                decision = Some(Decision::Deny);
+                            }
+                            if biometric::SUPPORTED
+                                && self.saved_accounts.iter().any(|a| {
+                                    a.biometric_unlock
+                                        && self.active_account_id.as_ref() == Some(&a.id)
+                                })
+                                && button(ui.msg("Approve with Touch ID"))
+                                    .disabled(self.busy)
+                                    .show(ui)
+                                    .clicked()
+                            {
+                                decision = Some(Decision::Biometric);
+                            }
+                            if button(ui.msg("Approve once"))
+                                .primary()
+                                .disabled(self.busy || self.browser_password.is_empty())
+                                .show(ui)
+                                .clicked()
+                            {
+                                decision = Some(Decision::Password(self.browser_password.take()));
+                            }
+                        });
+                });
+            });
+        if response.dismissed() {
+            decision = Some(Decision::Deny);
+        }
+        if let Some(decision) = decision {
+            self.browser_approval = None;
+            self.browser_password.clear();
+            let request = plicowarden_sdk::Request::BrowserDecision(approval.id, decision);
+            if matches!(
+                request,
+                plicowarden_sdk::Request::BrowserDecision(_, Decision::Deny)
+            ) {
+                self.commands.push(HostCommand::Account {
+                    ticket: 0,
+                    request: Box::new(request),
+                });
+            } else {
+                self.request(request);
+            }
+        }
     }
 }

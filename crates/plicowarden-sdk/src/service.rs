@@ -1,5 +1,6 @@
 mod attachments;
 mod backup;
+pub mod browser;
 mod device_login;
 mod diagnostics;
 pub mod health;

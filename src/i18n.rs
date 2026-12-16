@@ -809,6 +809,26 @@ impl Messages for plico_tree::Ui<'_> {
     fn chinese(&self) -> bool {
         self.env::<Language>() == Some(&Language::Chinese)
     }
+            "Bitwarden extension" => "Bitwarden 浏览器扩展",
+            "Open Plicowarden to review a browser request." => "打开 Plicowarden 查看浏览器请求。",
+            "Connect one browser until the vault locks. Each request requires confirmation here." => {
+                "选择一个浏览器，锁库时自动断开。每次请求都需要在这里确认。"
+            }
+            "In the official extension, enable Unlock with biometrics under Settings → Account security." => {
+                "在官方扩展的“设置 → 账号安全”中启用“使用生物识别解锁”。"
+            }
+            "Disconnect browser" => "断开浏览器",
+            "Unlock browser extension?" => "解锁浏览器扩展？",
+            "Confirm browser sign-in?" => "确认浏览器身份验证？",
+            "Approval shares this account’s vault key with the extension." => {
+                "同意后，该账号的密码库密钥将发送给扩展。"
+            }
+            "This request only verifies your identity." => "此请求仅验证你的身份。",
+            "Only approve requests you started. Expires after 45 seconds." => {
+                "只批准你自己发起的请求。请求将在 45 秒后失效。"
+            }
+            "Approve with Touch ID" => "用触控 ID 批准",
+            "Approve once" => "仅批准本次",
     fn msg<'a>(&self, source: &'a str) -> &'a str {
         self.env::<Language>()
             .copied()

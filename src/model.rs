@@ -531,6 +531,9 @@ pub struct Warden {
     pub commands: Vec<HostCommand>,
     pub pending: Option<u64>,
     pub settings_saving: bool,
+    pub(crate) browser: Option<plicowarden_sdk::service::browser::Browser>,
+    pub(crate) browser_approval: Option<plicowarden_sdk::service::browser::Approval>,
+    pub(crate) browser_password: TextBuffer,
     pub ssh_socket: Option<String>,
     pub ssh_approvals: VecDeque<plicowarden_sdk::ssh_agent::Approval>,
     pub ssh_view: usize,
@@ -684,6 +687,9 @@ impl Default for Warden {
             commands: Vec::new(),
             pending: None,
             settings_saving: false,
+            browser: None,
+            browser_approval: None,
+            browser_password: TextBuffer::secret(),
             ssh_socket: None,
             ssh_approvals: VecDeque::new(),
             ssh_view: SSH_PERMISSIONS,
@@ -1176,6 +1182,9 @@ impl Warden {
         self.last_sync_at = None;
         self.deferred_snapshot = None;
         self.accounts_modal_open = false;
+        self.browser = None;
+        self.browser_approval = None;
+        self.browser_password.clear();
         self.ssh_socket = None;
         self.ssh_approvals.clear();
         self.auth_requests.clear();
@@ -1811,6 +1820,30 @@ impl Warden {
         }
         if event.ticket == 0 {
             match &event.result {
+                Ok(Reply::BrowserApproval(approval)) => {
+                    if self.authenticated
+                        && !self.lock_screen
+                        && self.browser == Some(approval.browser)
+                        && self.browser_approval.is_none()
+                    {
+                        self.browser_password.clear();
+                        self.browser_approval = Some(approval.clone());
+                    }
+                    return;
+                }
+                Ok(Reply::BrowserClosed(id)) => {
+                    if self.browser_approval.as_ref().is_some_and(|a| a.id == *id) {
+                        self.browser_approval = None;
+                        self.browser_password.clear();
+                    }
+                    return;
+                }
+                Ok(Reply::BrowserStatus(None)) => {
+                    self.browser = None;
+                    self.browser_approval = None;
+                    self.browser_password.clear();
+                    return;
+                }
                 Ok(Reply::AuthRequests(requests)) => {
                     if !self.authenticated {
                         return;
@@ -1948,6 +1981,12 @@ impl Warden {
                 self.save_in_flight = false;
             }
             Ok(reply) => match reply {
+                Reply::BrowserStatus(browser) => {
+                    self.browser = browser.filter(|_| self.authenticated && !self.lock_screen);
+                    self.browser_approval = None;
+                    self.browser_password.clear();
+                }
+                Reply::BrowserApproval(_) | Reply::BrowserClosed(_) => {}
                 Reply::RepromptRequired { operation, message } => {
                     self.require_item_confirmation(operation, message);
                 }

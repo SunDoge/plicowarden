@@ -466,7 +466,14 @@ impl TreeView for Host {
             {
                 self.app.saved_accounts = accounts;
             }
+            let had_browser_request = self.app.browser_approval.is_some();
             if self.app.ssh_approvals.len() > previous
+            if !had_browser_request
+                && self.app.browser_approval.is_some()
+                && let Some(desktop) = &self.desktop
+            {
+                desktop.notify_browser();
+            }
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_ssh();

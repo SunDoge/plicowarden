@@ -110,7 +110,8 @@ impl ShellExtension for Shortcuts {
 }
 impl Warden {
     pub(crate) fn global_search(&mut self) {
-        if self.lock_screen
+        if self.browser_approval.is_some()
+            || self.lock_screen
             || self.router.show(Page::Login)
             || self.busy
             || self.editor.is_some()

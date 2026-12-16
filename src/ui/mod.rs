@@ -236,6 +236,7 @@ impl Warden {
                 self.show_bulk_confirmation(ui);
                 self.show_ssh_approval(ui);
                 self.show_auth_request(ui);
+                self.show_browser_approval(ui);
                 if self.custom_titlebar {
                     self.show_window_controls(ui);
                 }

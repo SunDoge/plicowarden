@@ -48,6 +48,7 @@ signature = "3"
 rsa = "0.10"
 rand = "0.10"
 sha2 = "0.10"
+sha1 = "0.11"
 directories.workspace = true
 memsec = "0.7"
 base64 = "0.22"
@@ -57,6 +58,7 @@ rustix = { version = "1", features = ["process", "mm", "param"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
+libc = "0.2"
 security-framework = { version = "3.7", features = ["OSX_10_15"] }
 security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
 

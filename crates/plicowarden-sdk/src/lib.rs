@@ -28,6 +28,8 @@ use zeroize::Zeroizing;
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 /// Deliberately not Debug/Serialize: requests can contain credentials.
 pub enum Request {
+    Browser(Option<service::browser::Browser>),
+    BrowserDecision(uuid::Uuid, service::browser::Decision),
     VaultHealth,
     CheckExposure(String),
     Send(service::sends::Action),
@@ -135,6 +137,9 @@ pub enum Request {
     },
 }
 pub enum Reply {
+    BrowserStatus(Option<service::browser::Browser>),
+    BrowserApproval(service::browser::Approval),
+    BrowserClosed(uuid::Uuid),
     VaultHealth(service::health::Report),
     Exposure {
         id: String,
@@ -228,6 +233,7 @@ pub struct Client {
     rx: mpsc::Receiver<Event>,
     close: watch::Sender<bool>,
     wake: Arc<Mutex<Option<Wake>>>,
+    browser_stop: watch::Sender<()>,
     agent_gate: ssh_agent::Gate,
     activity: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -283,13 +289,23 @@ impl Client {
         let worker_wake = Arc::clone(&wake);
         let agent_gate = ssh_agent::Gate::new(1);
         let access = agent_gate.clone();
+        let (browser_stop, browser_cancel) = watch::channel(());
         std::thread::spawn(move || {
-            let notify = |event| {
+            let notify = move |event| {
                 let _ = outgoing.send(event);
                 let callback = worker_wake.lock().ok().and_then(|w| w.clone());
                 if let Some(callback) = callback {
                     callback();
                 }
+            };
+            let browser_notify = {
+                let notify = notify.clone();
+                Arc::new(move |reply| {
+                    notify(Event {
+                        ticket: 0,
+                        result: Ok(reply),
+                    })
+                })
             };
             let runtime = match tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -309,6 +325,7 @@ impl Client {
                 service.pins = pins;
                 service.configure_security(settings);
                 let mut broker = ssh_agent::Broker::new(access.clone());
+                let mut browser_bridge = None;
                 let mut agent: Option<ssh_agent::RunningAgent> = None;
                 let mut interval = tokio::time::interval(Duration::from_secs(1));
                 let mut code_expiry: Option<i64> = None;
@@ -319,6 +336,9 @@ impl Client {
                 loop {
                     observe_activity(&mut service, &worker_activity, &access, &mut agent, &mut broker, &mut code_expiry, &notify);
                     if service.is_locked() {
+                        if browser_bridge.take().is_some() {
+                            browser_notify(Reply::BrowserStatus(None));
+                        }
                         cancel_background(&mut background).await;
                         notifications = None;
                         connected_once = false;
@@ -438,6 +458,9 @@ impl Client {
                     };
                     let replacing_session = matches!(&work.request, Request::Login { .. } | Request::Reconnect {..} | Request::TwoFactor(_) | Request::LoginWithDevice(_) | Request::UnlockBiometric(_) | Request::UnlockPin {..});
                     if replacing_session || matches!(&work.request, Request::ForgetAccount(_)) {
+                        if browser_bridge.take().is_some() {
+                            browser_notify(Reply::BrowserStatus(None));
+                        }
                         cancel_background(&mut background).await;
                         stop_agent(&access, &mut agent, &mut broker, &notify);
                     }
@@ -452,6 +475,9 @@ impl Client {
                         notify(Event { ticket: 0, result: Ok(Reply::Locked) });
                     }
                     if service.is_locked() {
+                        if browser_bridge.take().is_some() {
+                            browser_notify(Reply::BrowserStatus(None));
+                        }
                         cancel_background(&mut background).await;
                         notifications=None;
                     }
@@ -470,7 +496,7 @@ impl Client {
                     if background.is_some() && !matches!(&work.request,
                         Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::Search(_) |
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
-                        Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
+                        Request::Browser(_) | Request::BrowserDecision(..) | Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) | Request::VaultHealth | Request::CheckExposure(_) |
                         Request::ConfigureBiometric { .. } | Request::AuthorizePin(_) | Request::ConfigurePin(_) |
                         Request::PendingAuthRequests | Request::AnswerAuthRequest {..}) {
@@ -482,6 +508,24 @@ impl Client {
                     let force_online = matches!(&work.request, Request::Reconnect { .. });
                     let operation = async {
                         match work.request {
+                            Request::Browser(browser) => {
+                                browser_bridge = None;
+                                if let Some(kind) = browser {
+                                    browser_bridge = Some(service.start_bridge(kind, browser_notify.clone(), browser_cancel.clone()).await?);
+                                }
+                                Ok(Reply::BrowserStatus(browser))
+                            }
+                            Request::BrowserDecision(id, decision) => {
+                                let bridge = browser_bridge.as_ref().ok_or("Browser integration is disabled.")?;
+                                let result = service.browser_decision(bridge, id, decision).await;
+                                if service.is_locked() {
+                                    stop_agent(&access, &mut agent, &mut broker, &notify);
+                                    code_expiry = None;
+                                    browser_notify(Reply::Locked);
+                                }
+                                result?;
+                                Ok(Reply::BrowserClosed(id))
+                            }
                             Request::SshAgent(enabled) => {
                                 if !enabled {
                                     stop_agent(&access, &mut agent, &mut broker, &notify);
@@ -580,6 +624,7 @@ impl Client {
             rx,
             close,
             wake,
+            browser_stop,
             agent_gate,
             activity,
         }
@@ -589,6 +634,19 @@ impl Client {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
     pub fn send(&self, ticket: u64, request: Request) -> Result<(), SendError> {
+        if matches!(
+            &request,
+            Request::Browser(None)
+                | Request::Login { .. }
+                | Request::Reconnect { .. }
+                | Request::TwoFactor(_)
+                | Request::LoginWithDevice(_)
+                | Request::UnlockBiometric(_)
+                | Request::UnlockPin { .. }
+                | Request::ForgetAccount(_)
+        ) {
+            self.browser_stop.send_replace(());
+        }
         if matches!(&request, Request::SshAgent(false)) {
             self.agent_gate.revoke();
         }
@@ -608,6 +666,7 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
+        self.browser_stop.send_replace(());
         self.agent_gate.set(u64::MAX, false);
         let _ = self.close.send(true);
     }
@@ -706,7 +765,9 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             service.send_two_factor_email().await?;
             Reply::EmailSent
         }
-        Request::SshAgent(_)
+        Request::Browser(_)
+        | Request::BrowserDecision(..)
+        | Request::SshAgent(_)
         | Request::SshDecision { .. }
         | Request::ClearSshHistory
         | Request::ConfirmItem { .. } => {

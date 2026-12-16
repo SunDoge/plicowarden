@@ -31,6 +31,10 @@ enum Error {
     Desktop { source: plico_desktop::DesktopError },
 }
 fn main() -> Result<(), Error> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if plicowarden_sdk::service::browser::run_if_host() {
+        return Ok(());
+    }
     let auth_trace =
         std::env::var_os("PLICOWARDEN_AUTH_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"));
     #[cfg(windows)]

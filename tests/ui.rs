@@ -2189,3 +2189,56 @@ fn passport_number_copy_sends_only_an_item_and_field_reference() {
         matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account { request,.. }) if matches!(request.as_ref(),plicowarden_sdk::Request::CopyField{id,field} if id=="github" && field=="Passport number"))
     );
 }
+
+#[test]
+fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
+    use plicowarden_sdk::{
+        Event, Reply, Request,
+        service::browser::{Approval, Browser, Decision},
+    };
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.request(Request::Browser(Some(Browser::Chrome)));
+    app.apply(Event {
+        ticket: app.pending.unwrap(),
+        result: Ok(Reply::BrowserStatus(Some(Browser::Chrome))),
+    });
+    app.commands.clear();
+    let id = "c8c8daa8-a0e9-4143-b463-666666666666".parse().unwrap();
+    let prompt = |view: &mut Warden| {
+        view.apply(Event {
+            ticket: 0,
+            result: Ok(Reply::BrowserApproval(Approval {
+                id,
+                browser: Browser::Chrome,
+                server: "https://example.test".into(),
+                unlock: true,
+            })),
+        })
+    };
+    prompt(&mut app);
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    assert!(ui.view().commands.is_empty());
+    click(&mut ui, "Deny");
+    assert!(
+        matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account{request,..}) if matches!(**request,Request::BrowserDecision(k,Decision::Deny) if k==id))
+    );
+    ui.update_view(prompt).unwrap();
+    text(&mut ui, "Master password", "synthetic");
+    click(&mut ui, "Approve once");
+    assert!(
+        matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account{request,..}) if matches!(&**request,Request::BrowserDecision(k,Decision::Password(p)) if *k==id && **p=="synthetic"))
+    );
+    ui.update_view(|app| {
+        app.lock();
+        prompt(app);
+    })
+    .unwrap();
+    assert!(!ui.view().authenticated);
+    assert!(
+        !ui.view()
+            .commands
+            .iter()
+            .any(|c| matches!(c, plicowarden::model::HostCommand::Account { .. }))
+    );
+}

@@ -108,6 +108,21 @@ impl DesktopHost {
             },
         );
     }
+    pub fn notify_browser(&self) {
+        let _ = self.native.handle().notify(
+            3,
+            NotificationRequest {
+                title: self.language.message("Bitwarden extension").into(),
+                body: Some(
+                    self.language
+                        .message("Open Plicowarden to review a browser request.")
+                        .into(),
+                ),
+                icon: None,
+                silent: false,
+            },
+        );
+    }
     pub fn notify_sign_in(&self) {
         // Do not expose the account, server, address or fingerprint on a lock screen.
         let _ = self.native.handle().notify(

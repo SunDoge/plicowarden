@@ -1,5 +1,5 @@
 export interface VaultFixture {
-  screen: "chinese" | "health" | "dark" | "send" | "accounts" | "folders" | "transfer" | "bulk" | "ssh-approval" | "login-approval" | "ssh-history" | "vault" | "settings" | "security" | "login" | "editor" | "generator" | "card" | "ssh-key" | "totp" | "fields" | "empty" | "notifications" | "many-folders";
+  screen: "chinese" | "health" | "dark" | "send" | "accounts" | "folders" | "transfer" | "bulk" | "ssh-approval" | "browser-approval" | "login-approval" | "ssh-history" | "vault" | "settings" | "security" | "login" | "editor" | "generator" | "card" | "ssh-key" | "totp" | "fields" | "empty" | "notifications" | "many-folders";
   query: string;
   selected: string;
   filter: string;

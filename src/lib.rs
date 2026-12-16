@@ -74,6 +74,9 @@ impl plico_tree::TreeView for Warden {
         theme
     }
     fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
+        if self.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
+            return false;
+        }
         if key.phase == plico::KeyPhase::Down && !key.synthetic && key.modifiers.primary_shortcut()
         {
             self.notification_open = false;
@@ -440,7 +443,21 @@ impl PreviewConfig {
                 app.details = Some(synthetic_card_details());
             }
             "settings" => app.settings_open = true,
+            "browser-approval" => {
+                use plicowarden_sdk::service::browser::{Approval, Browser};
+                app.authenticated = true;
+                app.account_email = "recipe@example.invalid".into();
+                app.browser = Some(Browser::Chrome);
+                app.browser_approval = Some(Approval {
+                    id: "c8c8daa8-a0e9-4143-b463-666666666666".parse().unwrap(),
+                    browser: Browser::Chrome,
+                    unlock: true,
+                    server: "https://vault.example.invalid/api".into(),
+                });
+            }
             "security" => {
+                app.authenticated = true;
+                app.account_email = "recipe@example.invalid".into();
                 app.settings_open = true;
                 app.settings_tab = "security".into();
             }
