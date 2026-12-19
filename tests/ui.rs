@@ -1225,35 +1225,68 @@ fn overflowing_sidebar_accepts_wheel_scroll() {
 fn large_vault_mounts_only_visible_item_rows() {
     use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
 
-    let mut app = Warden::default();
-    let sample = app.items.clone();
-    for batch in 0..8 {
-        app.items.extend(sample.iter().cloned().map(|mut item| {
-            item.id = format!("{}-{batch}", item.id);
-            item.name = format!("{} {batch}", item.name);
-            item
-        }));
+    const HEIGHT: u32 = 1000;
+    const ROW_PITCH: u32 = 56;
+    const OVERSCAN: u32 = 3;
+
+    fn mounted_rows(ui: &Tester<Warden>) -> Vec<String> {
+        let rows: Vec<_> = ui
+            .nodes()
+            .iter()
+            .filter_map(|node| {
+                node.widget
+                    .as_any()
+                    .downcast_ref::<plico_tree::widgets::ButtonWidget>()
+            })
+            .filter_map(|button| button.label.strip_prefix("Select ").map(str::to_owned))
+            .collect();
+        // Include offscreen rows and allow one pinned selection. Window controls
+        // vary by platform and are independent of list virtualization.
+        let limit = (HEIGHT.div_ceil(ROW_PITCH) + 2 * OVERSCAN + 1) as usize;
+        assert!(
+            (1..=limit).contains(&rows.len()),
+            "mounted {} item rows, limit {limit}",
+            rows.len()
+        );
+        rows
     }
-    let mut ui = Tester::new(app, 1440, 1000).unwrap();
-    assert!(ui.view().visible().len() > 100);
-    assert!(
-        ui.nodes().len() < 500,
-        "the retained tree must stay bounded by the viewport, mounted {} nodes",
-        ui.nodes().len()
-    );
-    assert!(
-        ui.dispatch_event(UiEvent::Wheel(WheelEvent {
-            position: Point { x: 400., y: 400. },
-            delta_x: 0.,
-            delta_y: -600.,
-            delta_mode: WheelDeltaMode::Pixel,
-            phase: GesturePhase::Changed,
-            modifiers: Modifiers::empty(),
-        }))
-        .unwrap()
-        .handled
-    );
-    assert!(ui.nodes().len() < 500);
+    for custom_titlebar in [false, true] {
+        let mut app = Warden::default();
+        let sample = app.items.clone();
+        for batch in 0..8 {
+            app.items.extend(sample.iter().cloned().map(|mut item| {
+                item.id = format!("{}-{batch}", item.id);
+                item.name = format!("{} {batch}", item.name);
+                item
+            }));
+        }
+        app.custom_titlebar = custom_titlebar;
+        assert!(app.visible().len() > 100);
+        let mut ui = Tester::new(app, 1440, HEIGHT).unwrap();
+        let before = mounted_rows(&ui);
+        assert!(
+            ui.dispatch_event(UiEvent::Wheel(WheelEvent {
+                position: Point { x: 400., y: 400. },
+                delta_x: 0.,
+                delta_y: -600.,
+                delta_mode: WheelDeltaMode::Pixel,
+                phase: GesturePhase::Changed,
+                modifiers: Modifiers::empty(),
+            }))
+            .unwrap()
+            .handled
+        );
+        ui.advance(std::time::Duration::from_millis(250)).unwrap();
+        let after = mounted_rows(&ui);
+        assert!(
+            before.iter().any(|name| !after.contains(name)),
+            "scrolling must unmount old rows"
+        );
+        assert!(
+            after.iter().any(|name| !before.contains(name)),
+            "scrolling must mount new rows"
+        );
+    }
 }
 
 #[test]
