@@ -2,8 +2,70 @@ use super::*;
 use crate::model::{Item, Page, Warden};
 use plico_tree::prelude::*;
 
-const ROW: f32 = 37.;
+const ROW: f32 = 30.;
 const GAP: f32 = 2.;
+
+struct NavItem<'a> {
+    label: &'a str,
+    accessible_name: &'a str,
+    count: Option<usize>,
+    depth: usize,
+}
+
+#[component]
+fn nav_item(
+    ui: &mut Ui,
+    item: NavItem<'_>,
+    selected: bool,
+    disabled: bool,
+    icon: impl FnOnce(&mut Ui, bool),
+) -> bool {
+    ui.local(
+        || false,
+        |focused, ui| {
+            let active = selected && *focused;
+            let ink = SelectionInk::new(ui, active);
+            let mut button = quiet_nav(item.accessible_name, selected)
+                .height(ROW)
+                .min_height(ROW)
+                .max_height(ROW)
+                .padding_left(8. + item.depth as f32 * 14.)
+                .padding_right(8.)
+                .padding_y(3.)
+                .gap(8.)
+                .radius(RADIUS)
+                .border(0., EDGE)
+                .justify(Justify::Start)
+                .disabled(disabled)
+                .opacity(if disabled { 0.45 } else { 1. });
+            if selected {
+                button = button.background(ink.fill).hover_background(ink.fill);
+            }
+            let response = effects::lit_button(ui, button, disabled, |ui| {
+                icon(ui, active);
+                text(item.label)
+                    .grow(1.)
+                    .font_size(type_size::BODY)
+                    .ellipsis(true)
+                    .color(ink.title)
+                    .weight(if selected { 600 } else { 400 })
+                    .show(ui);
+                if let Some(count) = item.count {
+                    text(format!("{count}"))
+                        .font_size(type_size::CAPTION)
+                        .color(ink.subtitle)
+                        .weight(if selected { 600 } else { 400 })
+                        .show(ui);
+                }
+            });
+            if *focused != response.focused() {
+                *focused = response.focused();
+                ui.request_rebuild();
+            }
+            response.clicked()
+        },
+    )
+}
 
 #[component]
 fn nav(
@@ -15,26 +77,18 @@ fn nav(
     disabled: bool,
     tint: Color,
 ) -> bool {
-    let button = quiet_nav(ui.msg(label), selected)
-        .height(ROW)
-        .min_height(ROW)
-        .max_height(ROW)
-        .padding_x(8.)
-        .padding_y(3.)
-        .gap(8.)
-        .radius(RADIUS)
-        .border(0., EDGE)
-        .justify(Justify::Start)
-        .disabled(disabled)
-        .opacity(if disabled { 0.45 } else { 1. })
-        .animate_style(plico::Animation::tween(
-            std::time::Duration::from_millis(160),
-            Easing::EaseOut,
-        ));
-    effects::lit_button(ui, button, disabled, |ui| {
+    let label = ui.msg(label);
+    let item = NavItem {
+        label,
+        accessible_name: label,
+        count,
+        depth: 0,
+    };
+    nav_item(ui, item, selected, disabled, |ui, active| {
         column()
-            .width(24.)
-            .height(24.)
+            .width(20.)
+            .height(20.)
+            .shrink(0.)
             .position(plico::Position::Relative)
             .radius(6.)
             .align(Align::Center)
@@ -46,27 +100,21 @@ fn nav(
             })
             .show(ui, |ui| {
                 if name == "folder" {
-                    glyph(ui, name, 18., tint);
+                    glyph(
+                        ui,
+                        name,
+                        18.,
+                        if active {
+                            Color::Literal(0xffffff)
+                        } else {
+                            tint
+                        },
+                    );
                 } else {
                     effects::tint_finish(ui, tint, 6., 0.8);
-                    glyph(ui, name, 16., Color::Literal(0xffffff));
+                    glyph(ui, name, 14., Color::Literal(0xffffff));
                 }
             });
-        column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-            text(ui.msg(label))
-                .font_size(16.)
-                .ellipsis(true)
-                .color(if selected { Color::Accent } else { INK })
-                .weight(if selected { 600 } else { 500 })
-                .show(ui);
-        });
-        if let Some(count) = count {
-            text(format!("{count}"))
-                .font_size(13.5)
-                .color(if selected { Color::Accent } else { MUTED })
-                .weight(if selected { 600 } else { 500 })
-                .show(ui);
-        }
     })
 }
 /// A collapsible sidebar section heading: a chevron and the quiet title.
@@ -94,7 +142,7 @@ fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
             );
 
             text(ui.msg(label))
-                .font_size(13.5)
+                .font_size(type_size::CAPTION)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -215,62 +263,38 @@ fn flatten_folders(
 }
 #[component]
 fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> bool {
-    quiet_nav(row.path.as_str(), selected)
-        .height(ROW)
-        .min_height(ROW)
-        .max_height(ROW)
-        .padding_left(8. + row.depth as f32 * 14.)
-        .padding_right(8.)
-        .padding_y(3.)
-        .gap(8.)
-        .radius(RADIUS)
-        .border(0., EDGE)
-        .justify(Justify::Start)
-        .disabled(disabled)
-        .animate_style(plico::Animation::tween(
-            std::time::Duration::from_millis(160),
-            Easing::EaseOut,
-        ))
-        .show_children(ui, |ui| {
-            // Keep one leading icon lane. A disclosure chevron replaces
-            // the folder glyph for branches instead of inserting a second lane
-            // that indents every real folder relative to "No folder".
-            column()
-                .width(24.)
-                .height(24.)
-                .shrink(0.)
-                .align(Align::Center)
-                .justify(Justify::Center)
-                .show(ui, |ui| {
-                    if row.has_children {
-                        glyph_transition(
-                            ui,
-                            if row.open { "chevron-down" } else { "chevron" },
-                            10.,
-                            if selected { Color::Accent } else { MUTED },
-                        );
-                    } else {
-                        glyph(ui, "folder", 18., Color::Accent);
-                    }
-                });
-            column().grow(1.).width(0.).min_width(0.).show(ui, |ui| {
-                text(&row.name)
-                    .font_size(16.)
-                    .color(if selected { Color::Accent } else { INK })
-                    .weight(if selected { 600 } else { 500 })
-                    .ellipsis(true)
-                    .show(ui);
+    let item = NavItem {
+        label: &row.name,
+        accessible_name: &row.path,
+        count: (row.count > 0).then_some(row.count),
+        depth: row.depth,
+    };
+    nav_item(ui, item, selected, disabled, |ui, active| {
+        // Branches replace the folder with a disclosure in the same lane.
+        column()
+            .width(20.)
+            .height(20.)
+            .shrink(0.)
+            .align(Align::Center)
+            .justify(Justify::Center)
+            .show(ui, |ui| {
+                let ink = if active {
+                    Color::Literal(0xffffff)
+                } else {
+                    Color::Accent
+                };
+                if row.has_children {
+                    glyph_transition(
+                        ui,
+                        if row.open { "chevron-down" } else { "chevron" },
+                        10.,
+                        if selected { ink } else { MUTED },
+                    );
+                } else {
+                    glyph(ui, "folder", 18., ink);
+                }
             });
-            if row.count > 0 {
-                text(format!("{}", row.count))
-                    .font_size(13.5)
-                    .color(if selected { Color::Accent } else { MUTED })
-                    .weight(if selected { 600 } else { 500 })
-                    .show(ui);
-            }
-        })
-        .response
-        .clicked()
+    })
 }
 
 impl Warden {
@@ -291,20 +315,21 @@ impl Warden {
             .height_full()
             .padding(0.)
             .gap(0.)
-            .radius(RADIUS)
-            .corner_smoothing(1.)
+            .radius(if overlay { RADIUS } else { 0. })
             .clip(true)
             .opacity(visibility)
             .translate(-16. * (1. - visibility), 0.)
             .disabled(!interactive)
-            .border(1., EDGE)
+            .border(if overlay { 1. } else { 0. }, EDGE)
             .background(if overlay {
                 Color::Panel
             } else {
-                Color::Control
+                Color::Surface
             });
         if overlay {
             panel = panel.absolute(0., 0.).elevation(Elevation::OVERLAY);
+        } else if self.glass_chrome(ui) {
+            panel = panel.material(self.window_material(ui, false));
         }
         panel.show(ui, |ui| {
             if top_reserved {
@@ -542,7 +567,7 @@ impl Warden {
                                     glyph(ui, "folder", 14., MUTED);
                                     column().grow(1.).show(ui, |ui| {
                                         text(ui.msg("Manage folders"))
-                                            .font_size(16.)
+                                            .font_size(type_size::BODY)
                                             .color(MUTED)
                                             .show(ui);
                                     });
@@ -661,13 +686,13 @@ impl Warden {
                         .gap(10.)
                         .radius(RADIUS)
                         .corner_smoothing(1.)
-                        .border(1., EDGE)
-                        .background(Color::Panel)
+                        .border(0., EDGE)
+                        .background(Color::Rgba(0))
                         .hover_background(Color::ControlHover)
                         .disabled(self.busy)
                         .show_children(ui, |ui| {
                             avatar(&initial)
-                                .size(36.)
+                                .size(30.)
                                 .colors(Color::Selection, Color::Accent)
                                 .show(ui);
                             column()
@@ -677,7 +702,7 @@ impl Warden {
                                 .gap(2.)
                                 .show(ui, |ui| {
                                     text(email)
-                                        .font_size(14.)
+                                        .font_size(type_size::BODY)
                                         .weight(600)
                                         .ellipsis(true)
                                         .show(ui);
@@ -690,7 +715,10 @@ impl Warden {
                                     } else {
                                         "Demo vault".to_owned()
                                     };
-                                    text(ui.msg(&status)).font_size(12.5).color(MUTED).show(ui);
+                                    text(ui.msg(&status))
+                                        .font_size(type_size::CAPTION)
+                                        .color(MUTED)
+                                        .show(ui);
                                 });
                             glyph(ui, "chevron", 12., MUTED);
                         })

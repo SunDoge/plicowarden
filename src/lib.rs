@@ -38,7 +38,7 @@ impl plico_tree::TreeView for Warden {
                 control_hover: 0x313136,
                 control_pressed: 0x3c3c42,
                 border: 0x36363c,
-                selection: 0x323f59,
+                selection: 0x3b3b40,
                 accent: 0x80b1ff,
                 on_accent: 0x071c3a,
                 accent_hover: 0x9dc4ff,
@@ -52,15 +52,15 @@ impl plico_tree::TreeView for Warden {
             // Match a crisp neutral-cool slate hierarchy across every desktop
             // backend; backing scale must not turn Linux text into a larger system.
             theme.foreground = 0x1b1c21;
-            theme.muted = 0x606471;
-            theme.surface = 0xf1f2f5;
+            theme.muted = 0x67676e;
+            theme.surface = 0xf5f5f7;
             theme.panel = 0xffffff;
             theme.control = 0xf7f7f9;
             theme.control_hover = 0xeaecef;
             theme.control_pressed = 0xe1e3e9;
             theme.border = 0xe1e2e7;
-            theme.selection = 0xe4edfe;
-            theme.accent = 0x2163da;
+            theme.selection = 0xdedfe4;
+            theme.accent = 0x0868d7;
             theme.accent_hover = 0x1d4ed8;
             theme.accent_pressed = 0x1e40af;
             theme.focus = 0x93b4f8;
@@ -199,7 +199,7 @@ pub struct PreviewConfig {
     pub query: String,
     pub filter: Option<String>,
     pub selected: Option<String>,
-    /// Legacy preview input retained for old recipes; system transparency preferences now win.
+    /// Render the solid fallback even on desktops that support compositing.
     pub opaque: bool,
     #[serde(alias = "native_titlebar")]
     pub custom_titlebar: bool,
@@ -223,6 +223,7 @@ impl PreviewConfig {
         app.zoom.set(1.);
         app.appearance.language = crate::i18n::Language::English;
         app.custom_titlebar = self.custom_titlebar;
+        app.opaque_window = self.opaque;
         app.query = self.query.clone();
         if let Some(filter) = &self.filter {
             app.filter = filter.clone();

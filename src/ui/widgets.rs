@@ -5,6 +5,45 @@ use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
 
 pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
+// Desktop type roles are in logical points, independent of display scale.
+pub(crate) mod type_size {
+    pub const CAPTION: f32 = 11.;
+    pub const SECONDARY: f32 = 12.;
+    pub const BODY: f32 = 13.;
+    pub const TITLE: f32 = 22.;
+}
+
+/// MyGO's list and sidebar keep their selection when focus leaves the pane.
+/// The inactive fill stays neutral so only one region claims keyboard focus.
+#[derive(Clone, Copy)]
+pub(crate) struct SelectionInk {
+    pub fill: Color,
+    pub title: Color,
+    pub subtitle: Color,
+}
+
+impl SelectionInk {
+    pub fn new(ui: &Ui, active: bool) -> Self {
+        if active {
+            Self {
+                fill: if ui.theme().is_dark() {
+                    Color::Literal(0x3065cc)
+                } else {
+                    Color::Accent
+                },
+                title: Color::Literal(0xffffff),
+                subtitle: Color::Literal(0xf4f7ff),
+            }
+        } else {
+            Self {
+                fill: Color::Selection,
+                title: INK,
+                subtitle: MUTED,
+            }
+        }
+    }
+}
+
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
 pub(crate) const REVEAL_INPUT_PADDING: plico::Edges<f32> = plico::Edges::new(6., 42., 6., 10.);
 
@@ -133,28 +172,6 @@ pub fn surface() -> Flex {
         })
 }
 
-/// Secondary pane shadow for the middle item list: distinct from the quiet
-/// sidebar, slightly calmer than the primary detail canvas.
-#[track_caller]
-pub(crate) fn list_surface() -> Flex {
-    column()
-        .radius(RADIUS)
-        .corner_smoothing(1.)
-        .border(1., EDGE)
-        .background(Color::Panel)
-        .elevation(Elevation {
-            contact: Some(BoxShadow {
-                offset_x: 0.,
-                offset_y: 2.,
-                blur: 8.,
-                spread: -1.,
-                color: Color::Literal(0x0f172a),
-                opacity: 0.05,
-            }),
-            ambient: None,
-        })
-}
-
 /// Inset grouping surface used inside an already-white sheet or modal,
 /// preventing white-on-white double-card noise.
 #[track_caller]
@@ -265,6 +282,18 @@ pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
         .clicked()
 }
 
+/// Scope the interactive material to window chrome. A tool reused inside
+/// a document keeps its quiet face without a backdrop pass per row.
+pub(super) struct ToolbarGlass(pub LiquidGlass);
+
+pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str, height: f32) -> Button<'a> {
+    let base = button_base(ui.msg(label)).height(height).radius(RADIUS);
+    match ui.env::<ToolbarGlass>() {
+        Some(ToolbarGlass(glass)) if glass.enabled => base.radius(height * 0.5).material(*glass),
+        _ => base,
+    }
+}
+
 /// A labeled action with the same height as icon-only toolbar controls.
 #[component]
 pub fn toolbar_action(
@@ -275,7 +304,11 @@ pub fn toolbar_action(
     primary: bool,
     disabled: bool,
 ) -> bool {
-    let bg = if primary { Color::Accent } else { Color::Panel };
+    let bg = if primary {
+        Color::Accent
+    } else {
+        Color::Rgba(0)
+    };
     let hover = if primary {
         Color::AccentHover
     } else {
@@ -283,29 +316,16 @@ pub fn toolbar_action(
     };
     let fg = if primary { Color::OnAccent } else { INK };
     let icon_color = if primary { Color::OnAccent } else { MUTED };
-    let border_w = if primary { 0. } else { 1. };
-    button_base(ui.msg(aria))
-        .height(28.)
+
+    toolbar_button(ui, aria, 28.)
         .min_height(28.)
         .max_height(28.)
         .padding_x(10.)
         .gap(6.)
-        .radius(RADIUS)
         .corner_smoothing(1.)
-        .border(border_w, EDGE)
+        .border(0., EDGE)
         .background(bg)
         .hover_background(hover)
-        .elevation(Elevation {
-            contact: Some(BoxShadow {
-                offset_x: 0.,
-                offset_y: 1.,
-                blur: 2.,
-                spread: 0.,
-                color: Color::Literal(0x0f172a),
-                opacity: if primary { 0.14 } else { 0.05 },
-            }),
-            ambient: None,
-        })
         .align(Align::Center)
         .justify(Justify::Center)
         .shrink(0.)
@@ -313,8 +333,8 @@ pub fn toolbar_action(
         .show_children(ui, |ui| {
             glyph(ui, icon_name, 14., icon_color);
             text(ui.msg(text_label))
-                .font_size(13.5)
-                .weight(600)
+                .font_size(type_size::BODY)
+                .weight(500)
                 .color(fg)
                 .show(ui);
         })
@@ -324,16 +344,14 @@ pub fn toolbar_action(
 
 #[component]
 pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(ui.msg(label))
+    toolbar_button(ui, label, 28.)
         .width(32.)
         .min_width(32.)
         .max_width(32.)
-        .height(28.)
         .min_height(28.)
         .max_height(28.)
         .shrink(0.)
         .padding(6.)
-        .radius(RADIUS)
         .corner_smoothing(1.)
         .disabled(disabled)
         .tooltip(ui.msg(label))
@@ -345,17 +363,15 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
 }
 
 #[component]
-pub(crate) fn footer_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(ui.msg(label))
+pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
+    toolbar_button(ui, label, 26.)
         .width(26.)
-        .height(26.)
         .min_width(26.)
         .min_height(26.)
         .max_width(26.)
         .max_height(26.)
         .shrink(0.)
         .padding(6.)
-        .radius(RADIUS)
         .corner_smoothing(1.)
         .border(0., EDGE)
         .disabled(disabled)
@@ -432,7 +448,7 @@ pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
         .chars()
         .find(|c| c.is_alphanumeric())
         .and_then(|c| c.to_uppercase().next());
-    let radius = (size * 0.24).round();
+    let radius = (size * 0.26).round();
     column()
         .position(plico::Position::Relative)
         .width(size)

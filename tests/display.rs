@@ -280,15 +280,53 @@ fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearan
     assert!(!source.has_anim());
 }
 
-#[test]
-fn official_client_surfaces_ignore_removed_legacy_preferences_and_render() {
-    fn backdrop_shaders(scene: &plico_renderer::Scene) -> usize {
-        scene
+fn backdrop_shaders(scene: &plico_renderer::Scene) -> usize {
+    scene.flattened()
             .commands
             .iter()
             .filter(|command| matches!(command, plico_renderer::PaintCommand::Shader { effect, .. } if effect.reads_backdrop()))
             .count()
+}
+
+#[test]
+fn glass_is_local_to_vault_chrome_and_respects_system_preferences() {
+    assert_eq!(
+        display::window_options(false).background,
+        plico_desktop::WindowBackground::Blurred
+    );
+    for (screen, reduced, contrast, expected) in [
+        // Sidebar, toggle, search, settings, sign in and lock. Sync is disabled.
+        ("vault", false, false, 6),
+        ("vault", true, false, 0),
+        ("vault", false, true, 0),
+        ("login", false, false, 0),
+    ] {
+        let app = plicowarden::PreviewConfig {
+            screen: screen.into(),
+            ..Default::default()
+        }
+        .app();
+        let mut source =
+            Source::with_clock(app, plico::VirtualClock::default()).with_transparent_background();
+        source.handle_event(UiEvent::WindowMetrics(plico_renderer::WindowMetrics {
+            reduced_transparency: reduced,
+            high_contrast: contrast,
+            ..Default::default()
+        }));
+        let mut scene = plico_renderer::Scene::new();
+        source
+            .render_frame(&mut scene, &mut TextContext::new(), (1440, 1000), 1.)
+            .unwrap();
+        assert_eq!(
+            backdrop_shaders(&scene),
+            expected,
+            "{screen}: reduced={reduced}, contrast={contrast}"
+        );
     }
+}
+
+#[test]
+fn opaque_surfaces_ignore_removed_legacy_preferences_and_render() {
     for screen in [
         "vault",
         "login",
@@ -299,6 +337,7 @@ fn official_client_surfaces_ignore_removed_legacy_preferences_and_render() {
         "ssh-approval",
     ] {
         let mut app = plicowarden::PreviewConfig {
+            opaque: true,
             screen: screen.into(),
             ..Default::default()
         }
@@ -334,11 +373,11 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
     let nav = bounds(&source, "All Items");
-    assert!((nav[3] - nav[1] - 37.).abs() < 1.);
+    assert!((nav[3] - nav[1] - 30.).abs() < 1.);
     let check_pair = |source: &ZoomSource, a, b| {
         let first = bounds(source, a);
         let next = bounds(source, b);
-        assert!((first[3] - first[1] - 68.).abs() < 1.);
+        assert!((first[3] - first[1] - 54.).abs() < 1.);
         assert!((next[1] - first[3] - 2.).abs() < 1.);
     };
     check_pair(&source, "Select Figma", "Select GitHub");
@@ -352,7 +391,7 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
 fn vault_rows_adapt_on_resize_and_keep_the_two_pixel_gap() {
     let mut source = source(1.);
     let mut text = TextContext::new();
-    for (w, h, expected) in [(950, 720, 62.), (1440, 1000, 68.), (820, 640, 62.)] {
+    for (w, h, expected) in [(950, 720, 50.), (1440, 1000, 54.), (820, 640, 50.)] {
         source.prepare_layout(&mut text, w, h).unwrap();
         let previous = bounds(&source, "Select Figma");
         let selected = bounds(&source, "Select GitHub");
@@ -423,4 +462,65 @@ fn first_launch_uses_full_layout_and_reopens_at_the_saved_logical_size() {
     assert_eq!(restore().initial_inner_size, (950, 720));
     std::fs::write(&state, b"invalid").unwrap();
     assert_eq!(restore().initial_inner_size, first.initial_inner_size);
+}
+
+#[test]
+fn toolbar_glass_follows_hover_and_press_without_moving_the_hit_target() {
+    use plicowarden_test_support::Tester;
+    use std::time::Duration;
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let settings = |ui: &Tester<Warden>| {
+        ui.snapshot()
+            .nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some("Settings"))
+            .unwrap()
+            .bounds
+    };
+    let b = settings(&ui);
+    let pointer = |phase| {
+        UiEvent::Pointer(PointerEvent {
+            phase,
+            position: Point {
+                x: f64::from((b[0] + b[2]) / 2.),
+                y: f64::from((b[1] + b[3]) / 2.),
+            },
+            button: (phase == PointerPhase::Down).then_some(PointerButton::Primary),
+            buttons: u32::from(phase == PointerPhase::Down),
+            modifiers: Modifiers::empty(),
+            properties: Default::default(),
+        })
+    };
+    // Only the hovered glass control should change its two feedback channels.
+    let feedback = |ui: &Tester<Warden>| {
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .filter_map(|cmd| match cmd {
+                plico_renderer::PaintCommand::Shader { effect, .. } if effect.reads_backdrop() => {
+                    let v = effect.values();
+                    Some([v[16], v[17]])
+                }
+                _ => None,
+            })
+            .filter(|v| *v != [0., 0.])
+            .collect::<Vec<_>>()
+    };
+    assert!(feedback(&ui).is_empty());
+    ui.dispatch_event(pointer(PointerPhase::Move)).unwrap();
+    ui.advance(Duration::from_millis(60)).unwrap();
+    let hover = feedback(&ui);
+    assert_eq!(hover.len(), 1);
+    assert!(hover[0][0] > 0. && hover[0][0] < 1.);
+    assert_eq!(hover[0][1], 0.);
+    ui.dispatch_event(pointer(PointerPhase::Down)).unwrap();
+    ui.advance(Duration::from_millis(75)).unwrap();
+    let pressed = feedback(&ui);
+    assert_eq!(pressed.len(), 1);
+    assert_eq!(pressed[0][0], 1.);
+    assert!(pressed[0][1] > 0. && pressed[0][1] < 1.);
+    ui.advance(Duration::from_millis(80)).unwrap();
+    assert_eq!(feedback(&ui), [[1., 1.]]);
+    assert_eq!(settings(&ui), b);
 }

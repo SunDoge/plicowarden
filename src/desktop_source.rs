@@ -12,7 +12,13 @@ pub struct DesktopSource(TreeSource<Host>);
 
 impl DesktopSource {
     pub fn new(host: Host) -> Self {
-        Self(TreeSource::with_clock(host, plico::SystemClock::default()))
+        let opaque = host.app.opaque_window;
+        let source = TreeSource::with_clock(host, plico::SystemClock::default());
+        Self(if opaque {
+            source
+        } else {
+            source.with_transparent_background()
+        })
     }
 }
 

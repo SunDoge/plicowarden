@@ -331,6 +331,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "serde",
+ "serde_repr",
  "tokio",
  "zbus",
 ]
@@ -5460,7 +5461,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 [[package]]
 name = "plico"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "bitflags 2.13.2",
  "chrono",
@@ -5486,7 +5487,7 @@ dependencies = [
 [[package]]
 name = "plico-app-host"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "plico",
  "plico-dev",
@@ -5497,7 +5498,7 @@ dependencies = [
 [[package]]
 name = "plico-cache"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "lru",
 ]
@@ -5505,7 +5506,7 @@ dependencies = [
 [[package]]
 name = "plico-desktop"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "image",
  "peniko",
@@ -5526,7 +5527,7 @@ dependencies = [
 [[package]]
 name = "plico-dev"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "plico",
  "rmp-serde",
@@ -5537,7 +5538,7 @@ dependencies = [
 [[package]]
 name = "plico-macros"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5548,7 +5549,7 @@ dependencies = [
 [[package]]
 name = "plico-native"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "ashpd",
  "futures-util",
@@ -5563,7 +5564,7 @@ dependencies = [
 [[package]]
 name = "plico-platform"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "bitflags 2.13.2",
  "directories",
@@ -5577,7 +5578,7 @@ dependencies = [
 [[package]]
 name = "plico-renderer"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -5607,11 +5608,12 @@ dependencies = [
 [[package]]
 name = "plico-shell"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "accesskit",
  "accesskit_xplat",
  "arboard",
+ "ashpd",
  "block2 0.6.2",
  "cap-primitives",
  "clipboard-rs",
@@ -5621,6 +5623,7 @@ dependencies = [
  "image",
  "interprocess",
  "kurbo",
+ "libloading",
  "notify",
  "notify-rust",
  "objc2 0.6.5",
@@ -5633,7 +5636,10 @@ dependencies = [
  "peniko",
  "plico-native",
  "plico-renderer",
+ "plico-tree",
  "plico-wgpu",
+ "plico-window",
+ "plico-window-wayland",
  "pollster 1.0.1",
  "raw-window-handle",
  "rfd",
@@ -5646,6 +5652,8 @@ dependencies = [
  "tracing",
  "tray-icon",
  "url",
+ "wayland-client",
+ "wayland-protocols-plasma",
  "webview2-com",
  "windows 0.62.2",
  "windows-numerics",
@@ -5658,7 +5666,7 @@ dependencies = [
 [[package]]
 name = "plico-text"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "cairo-rs",
  "freetype-rs",
@@ -5687,7 +5695,7 @@ dependencies = [
 [[package]]
 name = "plico-tree"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "bitflags 2.13.2",
  "kurbo",
@@ -5707,7 +5715,7 @@ dependencies = [
 [[package]]
 name = "plico-wgpu"
 version = "0.10.0"
-source = "git+https://github.com/SunDoge/plico.git?rev=a5e49af408e85270138c408ae57f120e8fdd390e#a5e49af408e85270138c408ae57f120e8fdd390e"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
 dependencies = [
  "ash",
  "block2 0.6.2",
@@ -5733,10 +5741,51 @@ dependencies = [
  "snafu",
  "swash",
  "tracing",
+ "wayland-client",
+ "wayland-protocols",
  "web-time",
  "wgpu",
  "windows 0.62.2",
  "winit",
+]
+
+[[package]]
+name = "plico-window"
+version = "0.10.0"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
+dependencies = [
+ "peniko",
+ "plico",
+ "plico-renderer",
+ "plico-wgpu",
+ "raw-window-handle",
+ "snafu",
+ "xkeysym",
+]
+
+[[package]]
+name = "plico-window-wayland"
+version = "0.10.0"
+source = "git+https://github.com/SunDoge/plico.git?rev=c8cde97f6ae176f8e1ad477a16292c68ce5fc16e#c8cde97f6ae176f8e1ad477a16292c68ce5fc16e"
+dependencies = [
+ "dpi",
+ "peniko",
+ "plico",
+ "plico-platform",
+ "plico-renderer",
+ "plico-tree",
+ "plico-wgpu",
+ "plico-window",
+ "raw-window-handle",
+ "rustix",
+ "sctk-adwaita",
+ "smithay-client-toolkit",
+ "snafu",
+ "wayland-client",
+ "wayland-cursor",
+ "wayland-protocols",
+ "wayland-protocols-plasma",
+ "xkbcommon",
 ]
 
 [[package]]
@@ -7175,11 +7224,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74dc9ee14b0fdcb535f9556141bacac070c994a977d2240ee455d7438a617f00"
 dependencies = [
  "bitflags 2.13.2",
+ "bytemuck",
  "calloop",
  "calloop-wayland-source",
  "cursor-icon",
  "log",
  "memmap2",
+ "pkg-config",
  "rustix",
  "thiserror 2.0.21",
  "wayland-client",
@@ -7190,6 +7241,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-scanner",
+ "xkbcommon",
  "xkeysym",
 ]
 
@@ -9167,7 +9219,6 @@ dependencies = [
  "winit-core",
  "winit-orbital",
  "winit-uikit",
- "winit-wayland",
  "winit-web",
  "winit-win32",
  "winit-x11",
@@ -9220,7 +9271,6 @@ checksum = "93ef82b1146fc93e6f60755e851152d708ede1f845eb73e8fdefc3192458ccf5"
 dependencies = [
  "block2 0.6.2",
  "dpi",
- "memmap2",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
@@ -9280,34 +9330,6 @@ dependencies = [
  "raw-window-handle",
  "smol_str",
  "tracing",
- "winit-common",
- "winit-core",
-]
-
-[[package]]
-name = "winit-wayland"
-version = "0.31.0-beta.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8352b11bc0d223a37bbbdb55d2250949917c313f3ee07a34da7d614d74fce69e"
-dependencies = [
- "bitflags 2.13.2",
- "calloop",
- "cursor-icon",
- "dpi",
- "foldhash 0.2.0",
- "libc",
- "memmap2",
- "percent-encoding",
- "raw-window-handle",
- "rustix",
- "sctk-adwaita",
- "smithay-client-toolkit",
- "smol_str",
- "tracing",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-plasma",
  "winit-common",
  "winit-core",
 ]
@@ -9509,6 +9531,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 
 [[package]]
+name = "xkbcommon"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d66ca9352cbd4eecbbc40871d8a11b4ac8107cfc528a6e14d7c19c69d0e1ac9"
+dependencies = [
+ "libc",
+ "memmap2",
+ "xkeysym",
+]
+
+[[package]]
 name = "xkbcommon-dl"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9526,6 +9559,9 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "xml-rs"

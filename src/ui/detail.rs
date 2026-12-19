@@ -12,18 +12,18 @@ fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
         .background(Color::Panel)
         .radius(12.)
         .padding_x(16.)
-        .padding_y(14.);
+        .padding_y(10.);
     if ui.theme().is_dark() || ui.display_preferences().high_contrast {
         return card;
     }
     card.elevation(Elevation {
-        contact: Some(BoxShadow {
+        contact: Some(plico::BoxShadow {
             offset_x: 0.,
-            offset_y: 2.,
-            blur: 5.,
+            offset_y: 1.,
+            blur: 3.,
             spread: -1.,
             color: Color::Literal(0x172039),
-            opacity: 0.08,
+            opacity: 0.05,
         }),
         ambient: None,
     })
@@ -93,9 +93,12 @@ fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
         .show(ui, |ui| {
             glyph(ui, icon_name, 16., MUTED);
             column().grow(1.).show(ui, |ui| {
-                text(ui.msg(label)).font_size(15.).color(INK).show(ui);
+                text(ui.msg(label))
+                    .font_size(type_size::BODY)
+                    .color(INK)
+                    .show(ui);
             });
-            text(value).font_size(15.).color(MUTED).show(ui);
+            text(value).font_size(type_size::BODY).color(MUTED).show(ui);
         });
 }
 
@@ -190,27 +193,30 @@ impl Warden {
             .clip(true)
             .padding_x(if compact { 14. } else { 28. })
             .padding_y(20.)
-            .gap(16.)
+            .gap(12.)
             .show(ui, |ui| {
                 row()
                     .width_full()
                     .align(Align::Center)
                     .gap(16.)
                     .show(ui, |ui| {
-                        brand(ui, item, if compact { 54. } else { 72. });
+                        brand(ui, item, if compact { 46. } else { 56. });
                         column()
                             .width(0.)
                             .grow(1.)
                             .min_width(0.)
                             .gap(3.)
                             .show(ui, |ui| {
-                                text(&item.name).font_size(26.).weight(650).show(ui);
+                                text(&item.name)
+                                    .font_size(type_size::TITLE)
+                                    .weight(650)
+                                    .show(ui);
                                 text(if item.site.is_empty() {
                                     ui.msg("Personal vault")
                                 } else {
                                     &item.site
                                 })
-                                .font_size(15.)
+                                .font_size(type_size::BODY)
                                 .color(MUTED)
                                 .show(ui);
                             });
@@ -231,7 +237,7 @@ impl Warden {
                                 .show(ui, |ui| {
                                     glyph(ui, "star", 13., amber);
                                     text(ui.msg("Favorite"))
-                                        .font_size(13.5)
+                                        .font_size(type_size::SECONDARY)
                                         .weight(600)
                                         .color(amber)
                                         .show(ui);
@@ -250,7 +256,7 @@ impl Warden {
                 }
                 credentials_card(ui).gap(5.).show(ui, |ui| {
                     text(ui.msg("Username"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -259,7 +265,10 @@ impl Warden {
                         .align(Align::Center)
                         .justify(Justify::SpaceBetween)
                         .show(ui, |ui| {
-                            text(&item.user).font_size(16.).weight(500).show(ui);
+                            text(&item.user)
+                                .font_size(type_size::BODY)
+                                .weight(500)
+                                .show(ui);
                             let copied_user = effects::is_copied(
                                 ui,
                                 self.copied_feedback.as_ref(),
@@ -278,7 +287,7 @@ impl Warden {
                             .justify(Justify::SpaceBetween)
                             .show(ui, |ui| {
                                 text(ui.msg("Password"))
-                                    .font_size(13.5)
+                                    .font_size(type_size::SECONDARY)
                                     .weight(600)
                                     .color(MUTED)
                                     .show(ui);
@@ -311,7 +320,7 @@ impl Warden {
                     hairline_divider(ui);
                     column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
                         text(ui.msg("One-time code"))
-                            .font_size(13.5)
+                            .font_size(type_size::SECONDARY)
                             .weight(600)
                             .color(MUTED)
                             .show(ui);
@@ -322,7 +331,7 @@ impl Warden {
                             .show(ui, |ui| {
                                 column().grow(1.).show(ui, |ui| {
                                     text("522 · 719")
-                                        .font_size(24.)
+                                        .font_size(type_size::TITLE)
                                         .color(Color::Accent)
                                         .weight(700)
                                         .font_family("monospace")
@@ -332,7 +341,7 @@ impl Warden {
                                 totp_countdown(ui, countdown);
                             });
                         text(ui.msg("Demonstration code"))
-                            .font_size(13.5)
+                            .font_size(type_size::SECONDARY)
                             .color(MUTED)
                             .show(ui);
                     });
@@ -340,7 +349,7 @@ impl Warden {
                 hairline_divider(ui);
                 column().width_full().gap(8.).show(ui, |ui| {
                     text(ui.msg("Website"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -356,7 +365,7 @@ impl Warden {
                                 format!("https://{}", item.site)
                             };
                             column().width_full().grow(1.).show(ui, |ui| {
-                                text(&site).font_size(15.).color(INK).show(ui);
+                                text(&site).font_size(type_size::BODY).color(INK).show(ui);
                             });
                         });
                 });
@@ -376,7 +385,10 @@ impl Warden {
                             .show(ui, |ui| {
                                 glyph(ui, "key", 16., Color::Literal(0x6366f1));
                                 column().grow(1.).show(ui, |ui| {
-                                    text(ui.msg("Passkey")).font_size(15.).color(INK).show(ui);
+                                    text(ui.msg("Passkey"))
+                                        .font_size(type_size::BODY)
+                                        .color(INK)
+                                        .show(ui);
                                 });
                                 if item.has_passkey {
                                     row()
@@ -387,14 +399,14 @@ impl Warden {
                                         .border(1., ui.theme().subtle_border(Color::Accent))
                                         .show(ui, |ui| {
                                             text(ui.msg("1 passkey"))
-                                                .font_size(13.5)
+                                                .font_size(type_size::SECONDARY)
                                                 .weight(600)
                                                 .color(Color::Accent)
                                                 .show(ui);
                                         });
                                 } else {
                                     text(ui.msg("Not configured"))
-                                        .font_size(15.)
+                                        .font_size(type_size::BODY)
                                         .color(MUTED)
                                         .show(ui);
                                 }
@@ -404,12 +416,12 @@ impl Warden {
                 hairline_divider(ui);
                 column().width_full().gap(6.).show(ui, |ui| {
                     text(ui.msg("Notes"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
                     text(ui.msg("Recovery codes are in the “Account recovery” note."))
-                        .font_size(15.)
+                        .font_size(type_size::BODY)
                         .show(ui);
                 });
                 hairline_divider(ui);
@@ -420,12 +432,12 @@ impl Warden {
                         .align(Align::Center)
                         .show(ui, |ui| {
                             text(ui.msg("Attachments"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
                             text(ui.msg("2 files"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .color(MUTED)
                                 .show(ui);
                         });
@@ -446,8 +458,11 @@ impl Warden {
                                 .show(ui, |ui| {
                                     glyph(ui, "note", 18., MUTED);
                                     column().grow(1.).gap(2.).show(ui, |ui| {
-                                        text(name).font_size(15.).weight(500).show(ui);
-                                        text(size).font_size(13.5).color(MUTED).show(ui);
+                                        text(name).font_size(type_size::BODY).weight(500).show(ui);
+                                        text(size)
+                                            .font_size(type_size::SECONDARY)
+                                            .color(MUTED)
+                                            .show(ui);
                                     });
                                     if tool(ui, "eye", &format!("Preview {name}"), false) {
                                         self.preview_notice();
@@ -460,7 +475,7 @@ impl Warden {
             });
         column().padding_x(4.).show(ui, |ui| {
             text(ui.msg("Sample data · no connection to Bitwarden or Vaultwarden"))
-                .font_size(13.5)
+                .font_size(type_size::SECONDARY)
                 .color(MUTED)
                 .show(ui);
         });
@@ -510,7 +525,7 @@ impl Warden {
             .show_children(ui, |ui| {
                 glyph(ui, "edit", 14., INK);
                 text(ui.msg("Edit"))
-                    .font_size(13.5)
+                    .font_size(type_size::SECONDARY)
                     .weight(600)
                     .color(INK)
                     .show(ui);
@@ -620,7 +635,7 @@ impl Warden {
             .clip(true)
             .padding_x(if compact { 14. } else { 28. })
             .padding_y(20.)
-            .gap(16.)
+            .gap(12.)
             .show(ui, |ui| {
                 row()
                     .width_full()
@@ -635,19 +650,22 @@ impl Warden {
                             .align(Align::Center)
                             .gap(16.)
                             .show(ui, |ui| {
-                                brand(ui, item, if compact { 54. } else { 72. });
+                                brand(ui, item, if compact { 46. } else { 56. });
                                 column()
                                     .width(0.)
                                     .grow(1.)
                                     .min_width(0.)
                                     .gap(3.)
                                     .show(ui, |ui| {
-                                        text(&item.name).font_size(26.).weight(650).show(ui);
+                                        text(&item.name)
+                                            .font_size(type_size::TITLE)
+                                            .weight(650)
+                                            .show(ui);
                                         text(details.as_ref().and_then(|d| d.uris.first()).map_or(
                                             ui.msg(kind_label(&item.kind)),
                                             String::as_str,
                                         ))
-                                        .font_size(15.)
+                                        .font_size(type_size::BODY)
                                         .color(MUTED)
                                         .show(ui);
                                     });
@@ -685,7 +703,7 @@ impl Warden {
                                         EDGE,
                                     );
                                     text(ui.msg("Opening…"))
-                                        .font_size(13.5)
+                                        .font_size(type_size::SECONDARY)
                                         .color(MUTED)
                                         .show(ui);
                                 });
@@ -742,7 +760,7 @@ impl Warden {
                         .gap(8.)
                         .show(ui, |ui| {
                             text(ui.msg("Loading details"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .color(MUTED)
                                 .show(ui);
                             skeleton_bone(ui, shade);
@@ -754,7 +772,7 @@ impl Warden {
                         .gap(8.)
                         .show(ui, |ui| {
                             text(ui.msg("Loading fields"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .color(MUTED)
                                 .show(ui);
                             skeleton_bone(ui, shade);
@@ -786,7 +804,7 @@ impl Warden {
                 "Auto-lock after {} minutes of inactivity",
                 self.active_security.auto_lock_minutes
             ))
-            .font_size(13.5)
+            .font_size(type_size::SECONDARY)
             .color(MUTED)
             .show(ui);
         });
@@ -851,7 +869,7 @@ impl Warden {
                                         ui,
                                         |ui| {
                                             text(ui.msg("Card number"))
-                                                .font_size(13.5)
+                                                .font_size(type_size::SECONDARY)
                                                 .weight(600)
                                                 .color(MUTED)
                                                 .show(ui);
@@ -862,7 +880,7 @@ impl Warden {
                                             } else {
                                                 masked.as_str()
                                             })
-                                            .font_size(16.)
+                                            .font_size(type_size::BODY)
                                             .weight(600)
                                             .font_family("monospace")
                                             .ellipsis(true)
@@ -949,11 +967,14 @@ impl Warden {
                             .gap(4.)
                             .show(ui, |ui| {
                                 text(ui.msg("Username"))
-                                    .font_size(13.5)
+                                    .font_size(type_size::SECONDARY)
                                     .weight(600)
                                     .color(MUTED)
                                     .show(ui);
-                                text(username).font_size(16.).weight(500).show(ui);
+                                text(username)
+                                    .font_size(type_size::BODY)
+                                    .weight(500)
+                                    .show(ui);
                             });
                         if tool(ui, "copy", "Copy username", self.busy) {
                             self.request(Request::CopyField {
@@ -974,7 +995,7 @@ impl Warden {
                         .align(Align::Center)
                         .show(ui, |ui| {
                             text(ui.msg("Password"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
@@ -1035,7 +1056,7 @@ impl Warden {
                 }
                 column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
                     text(ui.msg("One-time code"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -1050,7 +1071,7 @@ impl Warden {
                                         .as_ref()
                                         .map_or("— — — — — —", |c| c.code.as_str()),
                                 )
-                                .font_size(24.)
+                                .font_size(type_size::TITLE)
                                 .color(Color::Accent)
                                 .weight(700)
                                 .font_family("monospace")
@@ -1108,7 +1129,7 @@ impl Warden {
             }
         }
         if self.confirm_exposure.as_deref() == Some(id) {
-            text(ui.msg("Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.")).font_size(13.5).color(MUTED).show(ui);
+            text(ui.msg("Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.")).font_size(type_size::SECONDARY).color(MUTED).show(ui);
             row().width_full().gap(6.).wrap(true).show(ui, |ui| {
                 if button(ui.msg("Cancel")).ghost().show(ui).clicked() {
                     self.confirm_exposure = None;
@@ -1141,7 +1162,7 @@ impl Warden {
         hairline_divider(ui);
         column().width_full().gap(10.).show(ui, |ui| {
             text(format!("Passkeys · {}", detail.passkeys.len()))
-                .font_size(13.5)
+                .font_size(type_size::SECONDARY)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -1165,7 +1186,7 @@ impl Warden {
                                 .gap(2.)
                                 .show(ui, |ui| {
                                     text(passkey.rp_name.as_deref().unwrap_or(&passkey.rp_id))
-                                        .font_size(15.)
+                                        .font_size(type_size::BODY)
                                         .weight(600)
                                         .ellipsis(true)
                                         .show(ui);
@@ -1175,13 +1196,13 @@ impl Warden {
                                         .or(passkey.user_name.as_deref())
                                         .unwrap_or("Account name unavailable");
                                     text(account)
-                                        .font_size(13.5)
+                                        .font_size(type_size::SECONDARY)
                                         .color(MUTED)
                                         .ellipsis(true)
                                         .show(ui);
                                 });
                             text(relative_time(unix_seconds(), passkey.created_at))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .color(MUTED)
                                 .show(ui);
                         });
@@ -1197,7 +1218,7 @@ impl Warden {
             for (index, uri) in detail.uris.iter().enumerate() {
                 ui.keyed(index as u64, |ui| {
                     text(ui.msg("Website"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .color(MUTED)
                         .show(ui);
                     row()
@@ -1250,7 +1271,7 @@ impl Warden {
                         .show(ui, |ui| {
                             column().grow(1.).show(ui, |ui| {
                                 text(ui.msg("Public key"))
-                                    .font_size(13.5)
+                                    .font_size(type_size::SECONDARY)
                                     .color(MUTED)
                                     .show(ui);
                             });
@@ -1259,7 +1280,7 @@ impl Warden {
                             }
                         });
                     text(public_key)
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .font_family("monospace")
                         .show(ui);
                 }
@@ -1275,7 +1296,7 @@ impl Warden {
                                 text(ui.msg("Fingerprint")).show(ui);
                             });
                             text(fingerprint)
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .font_family("monospace")
                                 .color(MUTED)
                                 .show(ui);
@@ -1339,11 +1360,11 @@ impl Warden {
                                 .gap(3.)
                                 .show(ui, |ui| {
                                     text(ui.msg(field.label))
-                                        .font_size(13.5)
+                                        .font_size(type_size::SECONDARY)
                                         .color(MUTED)
                                         .show(ui);
                                     text(field.value.as_deref().unwrap_or("••••••••"))
-                                        .font_size(16.)
+                                        .font_size(type_size::BODY)
                                         .show(ui);
                                 });
                             let label = if ui.chinese() {
@@ -1400,7 +1421,7 @@ impl Warden {
                                 index + 1,
                                 relative_time(unix_seconds(), self.previous_passwords[index].0)
                             ))
-                            .font_size(13.5)
+                            .font_size(type_size::SECONDARY)
                             .color(MUTED)
                             .show(ui);
                             text(self.previous_passwords[index].1.as_str()).show(ui);
@@ -1427,7 +1448,7 @@ impl Warden {
                     .show(ui, |ui| {
                         column().grow(1.).show(ui, |ui| {
                             text(ui.msg("Notes"))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
@@ -1436,7 +1457,7 @@ impl Warden {
                             self.copy_text(zeroize::Zeroizing::new(notes.to_owned()));
                         }
                     });
-                text(notes).font_size(15.).show(ui);
+                text(notes).font_size(type_size::BODY).show(ui);
             }
         });
     }
@@ -1446,7 +1467,7 @@ impl Warden {
         hairline_divider(ui);
         column().width_full().gap(10.).show(ui, |ui| {
             text(ui.msg("Custom fields"))
-                .font_size(13.5)
+                .font_size(type_size::SECONDARY)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -1464,7 +1485,7 @@ impl Warden {
                                 .gap(3.)
                                 .show(ui, |ui| {
                                     text(field.name.as_deref().unwrap_or("Custom field"))
-                                        .font_size(13.5)
+                                        .font_size(type_size::SECONDARY)
                                         .color(MUTED)
                                         .ellipsis(true)
                                         .show(ui);
@@ -1480,7 +1501,10 @@ impl Warden {
                                     } else {
                                         field.value.clone().unwrap_or_default()
                                     };
-                                    text(&value).font_size(16.).ellipsis(true).show(ui);
+                                    text(&value)
+                                        .font_size(type_size::BODY)
+                                        .ellipsis(true)
+                                        .show(ui);
                                 });
                             if !field.hidden
                                 && !field.boolean
@@ -1520,7 +1544,7 @@ impl Warden {
                 .show(ui, |ui| {
                     column().grow(1.).show(ui, |ui| {
                         text(ui.msg("Attachments"))
-                            .font_size(13.5)
+                            .font_size(type_size::SECONDARY)
                             .weight(600)
                             .color(MUTED)
                             .show(ui);
@@ -1555,7 +1579,10 @@ impl Warden {
                             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                                 text(&attachment.name).ellipsis(true).show(ui);
                                 if let Some(size) = &attachment.size {
-                                    text(size).font_size(13.5).color(MUTED).show(ui);
+                                    text(size)
+                                        .font_size(type_size::SECONDARY)
+                                        .color(MUTED)
+                                        .show(ui);
                                 }
                             });
                             if button(ui.msg("Download…"))
@@ -1598,7 +1625,7 @@ impl Warden {
                 .justify(Justify::SpaceBetween)
                 .show(ui, |ui| {
                     text(ui.msg("Item ID"))
-                        .font_size(13.5)
+                        .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
                         .show(ui);
@@ -1620,7 +1647,7 @@ impl Warden {
                         .shrink(0.)
                         .show_children(ui, |ui| {
                             text(ui.msg(label))
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .weight(600)
                                 .color(MUTED)
                                 .show(ui);
@@ -1645,7 +1672,7 @@ impl Warden {
                     .show(ui, |ui| {
                         column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                             text(id)
-                                .font_size(13.5)
+                                .font_size(type_size::SECONDARY)
                                 .font_family("monospace")
                                 .color(INK)
                                 .ellipsis(true)

@@ -11,13 +11,13 @@ mod overlays;
 pub(crate) mod sends;
 mod settings;
 mod sidebar;
+mod toolbar;
 mod totp;
 mod widgets;
 
 pub(crate) use widgets::*;
 
 use crate::model::{HostCommand, Item, Page, Warden};
-use plico::BoxShadow;
 use plico_tree::prelude::*;
 use plicowarden_sdk::Request;
 
@@ -56,6 +56,29 @@ struct VaultContentLayout {
 }
 
 impl Warden {
+    fn glass_chrome(&self, ui: &Ui) -> bool {
+        let prefs = ui.display_preferences();
+        !self.opaque_window
+            && !prefs.reduce_transparency
+            && !prefs.high_contrast
+            && !self.router.show(Page::Login)
+    }
+
+    fn window_material(&self, ui: &Ui, interactive: bool) -> LiquidGlass {
+        LiquidGlass {
+            enabled: self.glass_chrome(ui),
+            interactive,
+            frost: if interactive { 0.35 } else { 0.52 },
+            rim: if interactive { 0.5 } else { 0.12 },
+            fallback: if interactive {
+                Color::Panel
+            } else {
+                Color::Surface
+            },
+            ..LiquidGlass::window()
+        }
+    }
+
     #[component]
     pub fn show_ui(&mut self, ui: &mut Ui) {
         self.apply_deferred_snapshot();
@@ -84,8 +107,8 @@ impl Warden {
         let compact = ui.viewport_width() < 1120.;
         let viewport_width = ui.viewport_width();
         // Give names and account subtitles room as the window widens.
-        let navigation_width = (viewport_width * 0.19).round().clamp(208., 300.);
-        let list_width = (viewport_width * 0.26).round().clamp(276., 416.);
+        let navigation_width = (viewport_width * 0.18).round().clamp(204., 244.);
+        let list_width = (viewport_width * 0.25).round().clamp(280., 360.);
         let narrow = viewport_width < 900.;
         let single = viewport_width < 640.;
         let utility_page = self.router.show(Page::Health)
@@ -107,7 +130,11 @@ impl Warden {
             .position(plico::Position::Relative)
             .width_full()
             .height_full()
-            .background(Color::Surface)
+            .background(if self.glass_chrome(ui) {
+                ui.theme().with_alpha(Color::Surface, 0.36)
+            } else {
+                Color::Surface
+            })
             .show(ui, |ui| {
                 if self.router.show(Page::Login) {
                     self.show_account(ui);
@@ -131,92 +158,117 @@ impl Warden {
                 // levels below 100% the header must grow in logical units to keep
                 // the panes clear of them.
                 let header_height = if self.custom_titlebar {
-                    36_f32.max(36. / self.zoom.factor() as f32)
+                    40_f32.max(36. / self.zoom.factor() as f32)
                 } else {
-                    34.
+                    38.
                 };
-                column()
-                    .width_full()
-                    .height_full()
-                    .padding_left(VAULT_EDGE_INSET)
-                    .padding_right(VAULT_EDGE_INSET)
-                    .padding_bottom(VAULT_EDGE_INSET)
-                    .padding_top(4.)
-                    .gap(4.)
-                    .show(ui, |ui| {
-                        self.show_vault_header(ui, header_height, viewport_width, narrow, single);
-                        row()
-                            .position(plico::Position::Relative)
-                            .width_full()
-                            .height(0.)
-                            .grow(1.)
-                            .show(ui, |ui| {
-                                if narrow && self.compact_sidebar {
-                                    self.show_sidebar(
-                                        ui,
-                                        (viewport_width - 16.).max(1.),
-                                        true,
-                                        false,
-                                        false,
-                                        1.,
-                                    );
-                                } else {
-                                    if !narrow {
-                                        let target = if self.sidebar { 1. } else { 0. };
-                                        let visibility = ui.animate_to_keyed(
-                                            "vault.sidebar.visibility",
-                                            target,
-                                            // Match MyGO's sidebar cadence. With the same cubic
-                                            // ease-out curve, 180 ms front-loads about 70% of the
-                                            // travel into the first 60 ms and looks like a jump.
-                                            Animation::tween(
-                                                std::time::Duration::from_millis(250),
-                                                Easing::EaseOut,
-                                            ),
-                                        );
-                                        if visibility > f32::EPSILON {
-                                            // Animate the participating width and slide a fixed-width
-                                            // panel through its clipped viewport. Plico owns
-                                            // retargeting, frame scheduling and the reduced-motion
-                                            // policy.
-                                            let full_extent = navigation_width + 8.;
-                                            let extent = full_extent * visibility;
-                                            column()
-                                                .key("vault-sidebar-slot")
-                                                .position(plico::Position::Relative)
-                                                .width(extent)
-                                                .height_full()
-                                                .shrink(0.)
-                                                .clip(true)
-                                                .show(ui, |ui| {
-                                                    column()
-                                                        .position(plico::Position::Relative)
-                                                        .width(full_extent)
-                                                        .height_full()
-                                                        .shrink(0.)
-                                                        .translate(extent - full_extent, 0.)
-                                                        .show(ui, |ui| {
-                                                            self.show_sidebar(
-                                                                ui,
-                                                                navigation_width,
-                                                                self.sidebar,
-                                                                false,
-                                                                false,
-                                                                1.,
-                                                            );
-                                                        });
-                                                });
-                                        }
-                                    }
-                                    self.show_vault_content(ui, &visible, layout);
-                                }
+                column().width_full().height_full().gap(0.).show(ui, |ui| {
+                    column()
+                        .width_full()
+                        .shrink(0.)
+                        .position(plico::Position::Relative)
+                        .padding_x(VAULT_EDGE_INSET)
+                        .padding_y(3.)
+                        .show(ui, |ui| {
+                            if self.glass_chrome(ui) {
+                                effects::chrome_wash(ui, false);
+                            }
+                            ui.provide(ToolbarGlass(self.window_material(ui, true)), |ui| {
+                                self.show_vault_header(
+                                    ui,
+                                    header_height,
+                                    viewport_width,
+                                    narrow,
+                                    single,
+                                )
                             });
-                    });
-                if !self.settings_open && self.editor.is_none() {
-                    self.show_vault_footer(ui);
-                    if self.sync_progress_open && !self.login_progress.steps.is_empty() {
-                        self.show_sync_progress_float(ui);
-                    }
+                        });
+                    hairline_divider(ui);
+                    row()
+                        .position(plico::Position::Relative)
+                        .width_full()
+                        .height(0.)
+                        .grow(1.)
+                        .show(ui, |ui| {
+                            if narrow && self.compact_sidebar {
+                                if self.glass_chrome(ui) {
+                                    effects::chrome_wash(ui, true);
+                                }
+                                self.show_sidebar(
+                                    ui,
+                                    viewport_width.max(1.),
+                                    true,
+                                    false,
+                                    false,
+                                    1.,
+                                );
+                            } else {
+                                if !narrow {
+                                    let target = if self.sidebar { 1. } else { 0. };
+                                    let visibility = ui.animate_to_keyed(
+                                        "vault.sidebar.visibility",
+                                        target,
+                                        // Match MyGO's sidebar cadence. With the same cubic
+                                        // ease-out curve, 180 ms front-loads about 70% of the
+                                        // travel into the first 60 ms and looks like a jump.
+                                        Animation::tween(
+                                            std::time::Duration::from_millis(250),
+                                            Easing::EaseOut,
+                                        ),
+                                    );
+                                    if visibility > f32::EPSILON {
+                                        // Animate the participating width and slide a fixed-width
+                                        // panel through its clipped viewport. Plico owns
+                                        // retargeting, frame scheduling and the reduced-motion
+                                        // policy.
+                                        let full_extent = navigation_width + 1.;
+                                        let extent = full_extent * visibility;
+                                        column()
+                                            .key("vault-sidebar-slot")
+                                            .position(plico::Position::Relative)
+                                            .width(extent)
+                                            .height_full()
+                                            .shrink(0.)
+                                            .clip(true)
+                                            .show(ui, |ui| {
+                                                column()
+                                                    .position(plico::Position::Relative)
+                                                    .width(full_extent)
+                                                    .height_full()
+                                                    .shrink(0.)
+                                                    .translate(extent - full_extent, 0.)
+                                                    .show(ui, |ui| {
+                                                        if self.glass_chrome(ui) {
+                                                            effects::chrome_wash(ui, true);
+                                                        }
+                                                        box_()
+                                                            .absolute_right(0., 0.)
+                                                            .width(1.)
+                                                            .height_full()
+                                                            .background(EDGE)
+                                                            .show(ui);
+                                                        self.show_sidebar(
+                                                            ui,
+                                                            navigation_width,
+                                                            self.sidebar,
+                                                            false,
+                                                            false,
+                                                            1.,
+                                                        );
+                                                    });
+                                            });
+                                    }
+                                }
+                                self.show_vault_content(ui, &visible, layout);
+                            }
+                        });
+                });
+                if !self.settings_open
+                    && self.editor.is_none()
+                    && self.sync_progress_open
+                    && !self.login_progress.steps.is_empty()
+                {
+                    self.show_sync_progress_float(ui, header_height);
                 }
                 self.show_notifications_panel(ui, header_height);
                 if self.show_settings_modal(ui) {
@@ -239,211 +291,6 @@ impl Warden {
                 self.show_browser_approval(ui);
                 if self.custom_titlebar {
                     self.show_window_controls(ui);
-                }
-            });
-    }
-
-    #[component]
-    fn show_vault_header(
-        &mut self,
-        ui: &mut Ui,
-        header_height: f32,
-        viewport_width: f32,
-        narrow: bool,
-        single: bool,
-    ) {
-        row()
-            .position(plico::Position::Relative)
-            .width_full()
-            .height(header_height)
-            .shrink(0.)
-            .padding_x(4.)
-            .align(Align::Center)
-            .gap(10.)
-            .show(ui, |ui| {
-                if self.custom_titlebar {
-                    column()
-                        .width((72. / self.zoom.factor()) as f32)
-                        .shrink(0.)
-                        .show(ui, |_| {});
-                }
-                if narrow {
-                    if self.compact_sidebar {
-                        if toolbar_tool(ui, "back", "Back", false) {
-                            self.compact_sidebar = false;
-                        }
-                    } else if single && self.compact_detail {
-                        if toolbar_tool(ui, "back", "Back", false) {
-                            self.compact_detail = false;
-                        }
-                    } else if toolbar_tool(ui, "sidebar-open", "Toggle sidebar", false) {
-                        self.compact_sidebar = true;
-                    }
-                } else if toolbar_tool(
-                    ui,
-                    if self.sidebar {
-                        "sidebar-close"
-                    } else {
-                        "sidebar-open"
-                    },
-                    "Toggle sidebar",
-                    false,
-                ) {
-                    self.sidebar = !self.sidebar;
-                }
-                self.show_window_drag_region(ui, true);
-                if viewport_width >= 1000. {
-                    let pill = 340.;
-                    let x = (viewport_width * 0.5 - pill * 0.5 - 8.).max(120.);
-                    let y = (header_height - 28.) * 0.5;
-                    if button_base(ui.msg("Search or run a command"))
-                        .absolute(x, y)
-                        .width(pill)
-                        .height(28.)
-                        .padding_left(10.)
-                        .padding_right(6.)
-                        .gap(8.)
-                        .radius(RADIUS)
-                        .border(1., EDGE)
-                        .background(Color::Panel)
-                        .hover_background(Color::Control)
-                        .justify(Justify::Start)
-                        .align(Align::Center)
-                        .show_children(ui, |ui| {
-                            glyph(ui, "search", 15., MUTED);
-                            column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                                text(ui.msg("Search or run a command"))
-                                    .font_size(13.5)
-                                    .color(MUTED)
-                                    .ellipsis(true)
-                                    .show(ui);
-                            });
-                            row()
-                                .height(18.)
-                                .padding_x(5.)
-                                .radius(4.)
-                                .background(Color::Control)
-                                .border(1., EDGE)
-                                .align(Align::Center)
-                                .justify(Justify::Center)
-                                .show(ui, |ui| {
-                                    text(if cfg!(target_os = "macos") {
-                                        "⌘K"
-                                    } else {
-                                        "Ctrl K"
-                                    })
-                                    .font_size(10.)
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
-                                });
-                        })
-                        .response
-                        .clicked()
-                    {
-                        self.palette_query.clear();
-                        self.palette_index = 0;
-                        self.palette_modal_open = true;
-                        ui.request_rebuild();
-                    }
-                } else if toolbar_tool(ui, "search", "Search or run a command", false) {
-                    self.palette_query.clear();
-                    self.palette_index = 0;
-                    self.palette_modal_open = true;
-                    ui.request_rebuild();
-                }
-                if self.authenticated {
-                    let unread = self.unread_notifications();
-                    let description = if unread > 0 {
-                        format!("Notifications, {unread} unread")
-                    } else {
-                        "Notifications".to_owned()
-                    };
-                    if button(ui.msg("Notifications"))
-                        .width(32.)
-                        .height(28.)
-                        .radius(RADIUS)
-                        .border(0., EDGE)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
-                        .gap(3.)
-                        .background(Color::Rgba(0))
-                        .hover_background(Color::ControlHover)
-                        .tooltip(description)
-                        .show_children(ui, |ui| {
-                            glyph(ui, "bell", 15., if unread > 0 { INK } else { MUTED });
-                            if unread > 0 {
-                                text(format!("{unread}"))
-                                    .font_size(10.)
-                                    .weight(700)
-                                    .color(Color::Danger)
-                                    .show(ui);
-                            }
-                        })
-                        .response
-                        .clicked()
-                    {
-                        self.toggle_notifications();
-                    }
-                }
-                let show_global_actions = !(single && self.compact_detail && !self.compact_sidebar);
-                if show_global_actions {
-                    let actions_disabled = self.busy || self.editor.is_some();
-                    if !narrow {
-                        if toolbar_action(
-                            ui,
-                            "settings",
-                            "Settings",
-                            "Settings",
-                            false,
-                            actions_disabled,
-                        ) {
-                            self.settings_open = true;
-                        }
-                        if self.authenticated {
-                            if toolbar_action(
-                                ui,
-                                "plus",
-                                "New item",
-                                "New item",
-                                true,
-                                actions_disabled,
-                            ) {
-                                self.editor = Some(crate::model::Editor::new());
-                                self.settings_open = false;
-                            }
-                        } else if toolbar_action(
-                            ui,
-                            "login",
-                            "Sign in",
-                            "Connect account",
-                            true,
-                            false,
-                        ) {
-                            self.open_login();
-                            self.notice.clear();
-                        }
-                    } else {
-                        if toolbar_tool(ui, "settings", "Settings", actions_disabled) {
-                            self.settings_open = true;
-                        }
-                        if self.authenticated {
-                            if toolbar_tool(ui, "plus", "New item", actions_disabled) {
-                                self.editor = Some(crate::model::Editor::new());
-                                self.settings_open = false;
-                            }
-                        } else if toolbar_action(
-                            ui,
-                            "login",
-                            "Sign in",
-                            "Connect account",
-                            true,
-                            false,
-                        ) {
-                            self.open_login();
-                            self.notice.clear();
-                        }
-                    }
                 }
             });
     }
@@ -482,13 +329,13 @@ impl Warden {
         let detail_mode = active_pane == ActivePane::Vault && !visible.is_empty();
         let detail_key = crate::model::business_key(&presented_id);
         let list_width = if single {
-            (viewport_width - 16.).max(1.)
+            viewport_width.max(1.)
         } else if narrow {
             300.
         } else {
             list_width
         };
-        let list_extent = list_width + if hide_detail { 0. } else { 8. };
+        let list_extent = list_width + if hide_detail { 0. } else { 1. };
         let detail_progress = if detail_mode && !ui.display_preferences().reduce_motion {
             self.detail_transition_started_at.map_or(1., |started| {
                 let raw = ui.now().saturating_sub(started).as_secs_f64() / 0.16;
@@ -542,6 +389,7 @@ impl Warden {
         );
         column()
             .key("vault-content-slot")
+            .background(Color::Surface)
             .width(0.)
             .grow(1.)
             .min_width(0.)
@@ -589,6 +437,7 @@ impl Warden {
                                         .height_full()
                                         .shrink(0.)
                                         .padding_right(gap)
+                                        .background(EDGE)
                                         .translate(extent - list_extent, 0.)
                                         .show(ui, |ui| {
                                             self.show_item_list(
@@ -775,235 +624,9 @@ impl Warden {
                 .key(pane_key)
                 .width_full()
                 .height_full()
-                .padding_bottom(56.)
+                .padding_bottom(12.)
                 .gap(12.)
                 .show(ui, content);
-        }
-    }
-
-    #[component]
-    fn show_window_controls(&mut self, ui: &mut Ui) {
-        use plico_renderer::WindowCommand;
-        // Window chrome stays at OS point size regardless of content zoom.
-        let unit = (1. / self.zoom.factor()) as f32;
-        row()
-            .absolute(16. * unit, 10. * unit)
-            .gap(0.)
-            .height(24. * unit)
-            .show(ui, |ui| {
-                for (label, name, color, ink, command) in [
-                    (
-                        "Close window",
-                        "close",
-                        0xff5f57,
-                        0x78211c,
-                        WindowCommand::Close,
-                    ),
-                    (
-                        "Minimize window",
-                        "minus",
-                        0xfebc2e,
-                        0x795600,
-                        WindowCommand::Minimize,
-                    ),
-                    (
-                        "Maximize or restore window",
-                        "expand",
-                        0x28c840,
-                        0x075e16,
-                        WindowCommand::ToggleMaximized,
-                    ),
-                ] {
-                    ui.keyed(crate::model::business_key(label), |ui| {
-                        if button_base(ui.msg(label))
-                            .width(20. * unit)
-                            .min_width(20. * unit)
-                            .height(24. * unit)
-                            .padding(0.)
-                            .border(0., EDGE)
-                            .align(Align::Center)
-                            .justify(Justify::Center)
-                            .show_children(ui, |ui| {
-                                column()
-                                    .width(12. * unit)
-                                    .height(12. * unit)
-                                    .radius(6. * unit)
-                                    .corner_smoothing(0.)
-                                    .background(Color::Literal(color))
-                                    .align(Align::Center)
-                                    .justify(Justify::Center)
-                                    .show(ui, |ui| {
-                                        glyph(ui, name, 8. * unit, Color::Literal(ink));
-                                    });
-                            })
-                            .response
-                            .clicked()
-                        {
-                            self.commands.push(HostCommand::Window(command));
-                        }
-                    });
-                }
-            });
-    }
-
-    #[component]
-    fn show_window_drag_region(&mut self, ui: &mut Ui, title: bool) {
-        if !self.custom_titlebar {
-            text("Plicowarden").weight(700).color(INK).show(ui);
-            column().grow(1.).show(ui, |_| {});
-            return;
-        }
-        button_base(ui.msg("Move window"))
-            .keep_pointer_focus()
-            .track_press()
-            .width(0.)
-            .grow(1.)
-            .min_width(32.)
-            .height_full()
-            .border(0., EDGE)
-            .justify(Justify::Start)
-            .align(Align::Center)
-            .padding(0.)
-            .show_children(ui, |ui| {
-                let pressed = ui.current_pressed();
-                if pressed && !self.titlebar_pressed {
-                    self.commands.push(HostCommand::Window(
-                        plico_renderer::WindowCommand::StartDragging,
-                    ));
-                }
-                self.titlebar_pressed = pressed;
-                if title {
-                    column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                        text("Plicowarden")
-                            .weight(700)
-                            .color(INK)
-                            .ellipsis(true)
-                            .show(ui);
-                    });
-                }
-            });
-    }
-
-    /// Triwarden keeps Sync and Lock in a floating capsule at the window's
-    /// lower right, clear of the scrolling detail column.
-    #[component]
-    fn show_vault_footer(&mut self, ui: &mut Ui) {
-        row()
-            .absolute_bottom_right(VAULT_EDGE_INSET, 14.)
-            .height(34.)
-            .padding_x(6.)
-            .gap(4.)
-            .radius(17.)
-            .corner_smoothing(1.)
-            .background(Color::Panel)
-            .border(1., EDGE)
-            .elevation(Elevation {
-                contact: Some(BoxShadow {
-                    offset_x: 0.,
-                    offset_y: 4.,
-                    blur: 14.,
-                    spread: -1.,
-                    color: Color::Literal(0x0f172a),
-                    opacity: 0.14,
-                }),
-                ambient: None,
-            })
-            .align(Align::Center)
-            .show(ui, |ui| {
-                let syncing = self.login_progress.steps.iter().any(|step| {
-                    matches!(
-                        step.state,
-                        crate::login_progress::StepState::Loading
-                            | crate::login_progress::StepState::Waiting
-                    )
-                });
-                let sync_clicked = button_base(ui.msg("Sync"))
-                    .width(26.)
-                    .height(26.)
-                    .min_width(26.)
-                    .min_height(26.)
-                    .max_width(26.)
-                    .max_height(26.)
-                    .shrink(0.)
-                    .padding(5.)
-                    .radius(13.)
-                    .corner_smoothing(1.)
-                    .border(0., EDGE)
-                    .disabled(!self.authenticated || (self.busy && !syncing))
-                    .show_children(ui, |ui| {
-                        if syncing {
-                            spinner(ui, 16.);
-                        } else {
-                            glyph(ui, "sync", 14., ICON);
-                        }
-                    })
-                    .response
-                    .clicked();
-                if sync_clicked {
-                    self.sync_progress_open = !self.sync_progress_open;
-                    if !syncing {
-                        self.request(Request::Sync);
-                    }
-                }
-                vertical_divider(ui, 14.);
-                if footer_tool(ui, "lock", "Lock vault", false) {
-                    self.lock();
-                }
-            });
-    }
-
-    /// The sync progress card floats above the footer; it never takes part in
-    /// the vault's layout, so entering the vault leaves no reserved block.
-    #[component]
-    fn show_sync_progress_float(&mut self, ui: &mut Ui) {
-        let mut close = false;
-        scroll()
-            .absolute_bottom_right(VAULT_EDGE_INSET, 54.)
-            .width(330.)
-            .max_height(260.)
-            .fit_content()
-            .padding(14.)
-            .gap(8.)
-            .radius(RADIUS)
-            .corner_smoothing(1.)
-            .background(Color::Panel)
-            .elevation(Elevation::OVERLAY)
-            .show(ui, |ui| {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(8.)
-                    .show(ui, |ui| {
-                        column().width(0.).grow(1.).show(ui, |ui| {
-                            text(ui.msg("Sync progress"))
-                                .font_size(13.)
-                                .weight(650)
-                                .show(ui);
-                        });
-                        if button_base(ui.msg("Close sync progress"))
-                            .width(24.)
-                            .height(24.)
-                            .min_width(24.)
-                            .min_height(24.)
-                            .max_width(24.)
-                            .max_height(24.)
-                            .shrink(0.)
-                            .padding(5.)
-                            .radius(RADIUS)
-                            .border(0., EDGE)
-                            .show_children(ui, |ui| {
-                                glyph(ui, "close", 12., MUTED);
-                            })
-                            .response
-                            .clicked()
-                        {
-                            close = true;
-                        }
-                    });
-                self.show_progress_steps(ui);
-            });
-        if close {
-            self.sync_progress_open = false;
         }
     }
 }

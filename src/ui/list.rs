@@ -129,7 +129,7 @@ impl Warden {
     #[component]
     pub(super) fn show_empty_vault(&mut self, ui: &mut Ui) {
         text(ui.msg("Your vault is empty"))
-            .font_size(16.)
+            .font_size(type_size::BODY)
             .weight(650)
             .show(ui);
         if self.authenticated {
@@ -230,7 +230,8 @@ impl Warden {
         width: f32,
         hide_detail: bool,
     ) {
-        list_surface()
+        column()
+            .background(Color::Panel)
             .width(width)
             .shrink(0.)
             .height_full()
@@ -439,7 +440,7 @@ impl Warden {
             .flatten();
         let sort_by_type = self.sort_by_type;
         let tight = ui.viewport_size()[1] < 780.;
-        let row_height = if tight { 62. } else { 68. };
+        let row_height = if tight { 50. } else { 54. };
         let row_pitch = row_height + ROW_GAP;
         let rows = each(visible).key(|item| item.id.as_str()).reveal(reveal);
         let rows = if sort_by_type {
@@ -448,220 +449,234 @@ impl Warden {
         } else {
             rows.item_height(row_pitch)
         };
-        rows.show_indexed(ui, |ui, index, item| {
-            let group_start = sort_by_type && (index == 0 || visible[index - 1].kind != item.kind);
-            column()
-                .width_full()
-                .shrink(0.)
-                .padding_x(6.)
-                .show(ui, |ui| {
+        // Keep selection when focus moves to the detail pane or search field.
+        // Only the active source list uses the accent (MyGO list_focus_look).
+        ui.local(
+            || false,
+            |focus, ui| {
+                let active = *focus;
+                let mut focused_row = false;
+                rows.show_indexed(ui, |ui, index, item| {
+                    let group_start =
+                        sort_by_type && (index == 0 || visible[index - 1].kind != item.kind);
                     if group_start {
-                        row()
-                            .width_full()
-                            .height(26.)
-                            .shrink(0.)
-                            .padding_x(8.)
-                            .align(Align::Center)
-                            .show(ui, |ui| {
-                                let label_size = ui.theme().metrics.label_size;
-                                text(ui.msg(kind_group_label(&item.kind)))
-                                    .font_size(f32::from(label_size))
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
-                            });
-                    }
-                    let selected = self.selected == item.id;
-                    let highlight = if ui.theme().is_dark() {
-                        Color::Literal(0x3065cc)
-                    } else {
-                        Color::Accent
-                    };
-                    let primary = if selected {
-                        Color::Literal(0xffffff)
-                    } else {
-                        INK
-                    };
-                    let secondary = if selected {
-                        Color::Literal(0xf4f7ff)
-                    } else {
-                        MUTED
-                    };
-                    let quick_copy = selected
-                        && self.authenticated
-                        && !self.bulk_mode
-                        && !item.deleted
-                        && item.kind == "login";
-                    let mut clicked = false;
-                    let can_act = self.authenticated && !self.busy && self.editor.is_none();
-                    let menu_items = item_context_menu(ui, item, can_act);
-                    let (_, ctx_command) = context_menu(&item.name).focusable(false).show(
-                        ui,
-                        row()
-                            .width_full()
-                            .height(row_pitch)
-                            .shrink(0.)
-                            .gap(6.)
-                            .align(Align::Center),
-                        &menu_items,
-                        |ui| {
-                            if self.bulk_mode {
-                                let checked = self.bulk_selected.contains(&item.id);
-                                if button_base(format!("Toggle bulk selection for {}", item.name))
-                                    .width(22.)
-                                    .height(22.)
-                                    .radius(RADIUS)
-                                    .padding(2.)
-                                    .border(1., Color::Border)
-                                    .selected(checked)
-                                    .background(if checked {
-                                        Color::Accent
-                                    } else {
-                                        Color::Control
-                                    })
-                                    .disabled(self.busy)
-                                    .show_children(ui, |ui| {
-                                        if checked {
-                                            glyph(ui, "check", 16., Color::OnAccent);
-                                        }
-                                    })
-                                    .response
-                                    .clicked()
-                                {
-                                    if checked {
-                                        self.bulk_selected.remove(&item.id);
-                                    } else if self.bulk_selected.len() < 500 {
-                                        self.bulk_selected.insert(item.id.clone());
-                                    }
-                                }
-                            }
-                            let select_button = button(format!("Select {}", item.name))
-                                .focus_ring_offset(-2.)
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .height(row_height)
-                                .padding_x(10.)
-                                .padding_y(6.)
-                                .gap(12.)
+                        // Variable-height groups need a shared root. Ordinary rows
+                        // are already a single context-menu target.
+                        column().width_full().shrink(0.).show(ui, |ui| {
+                            row()
+                                .width_full()
+                                .height(26.)
+                                .shrink(0.)
+                                .padding_x(14.)
                                 .align(Align::Center)
-                                .justify(Justify::Start)
-                                .radius(RADIUS)
-                                .corner_smoothing(1.)
-                                .border(0., EDGE)
-                                .background(if selected { highlight } else { Color::Rgba(0) })
-                                .hover_background(if selected {
-                                    highlight
-                                } else {
-                                    Color::ControlHover
-                                })
-                                .disabled(self.busy || self.editor.is_some());
-                            clicked = effects::lit_button(
-                                ui,
-                                select_button,
-                                self.busy || self.editor.is_some(),
-                                |ui| {
-                                    effects::row_finish(ui, selected, highlight);
-                                    brand(ui, item, if tight { 40. } else { 44. });
-                                    column().width(0.).grow(1.).min_width(0.).gap(3.).show(
-                                        ui,
-                                        |ui| {
-                                            text(&item.name)
-                                                .font_size(16.)
-                                                .weight(600)
-                                                .color(primary)
-                                                .ellipsis(true)
-                                                .show(ui);
-                                            if !item.user.is_empty() {
-                                                text(&item.user)
-                                                    .font_size(14.5)
-                                                    .color(secondary)
-                                                    .ellipsis(true)
-                                                    .show(ui);
-                                            }
-                                        },
-                                    );
-                                    if !quick_copy
-                                        && (item.favorite || item.has_totp || item.has_passkey)
-                                    {
-                                        row()
-                                            .shrink(0.)
-                                            .gap(4.)
-                                            .align(Align::Center)
-                                            .padding_x(2.)
-                                            .show(ui, |ui| {
-                                                for (show, name, color) in [
-                                                    (
-                                                        item.favorite,
-                                                        "star",
-                                                        if selected {
-                                                            primary
-                                                        } else {
-                                                            Color::Literal(0xeda514)
-                                                        },
-                                                    ),
-                                                    (item.has_totp, "clock", secondary),
-                                                    (item.has_passkey, "key", secondary),
-                                                ] {
-                                                    if show {
-                                                        ui.keyed(name, |ui| {
-                                                            glyph(ui, name, 14., color)
-                                                        });
-                                                    }
-                                                }
-                                            });
-                                    }
-                                },
-                            );
-                            if quick_copy {
-                                row().height(row_height).align(Align::Center).gap(0.).show(
-                                    ui,
-                                    |ui| {
-                                        for (field, icon_name, label, available) in [
-                                            (
-                                                "username",
-                                                "person",
-                                                "Copy selected username",
-                                                !item.user.is_empty(),
-                                            ),
-                                            ("password", "key", "Copy selected password", true),
-                                            (
-                                                "totp",
-                                                "clock",
-                                                "Copy selected verification code",
-                                                item.has_totp,
-                                            ),
-                                        ] {
-                                            if available
-                                                && ui.keyed(field, |ui| {
-                                                    tool(
-                                                        ui,
-                                                        icon_name,
-                                                        label,
-                                                        self.busy || self.editor.is_some(),
-                                                    )
-                                                })
-                                            {
-                                                self.copy_selected_login_field(field);
-                                            }
-                                        }
-                                    },
-                                );
-                            }
-                        },
-                    );
-                    if clicked {
-                        self.select(&item.id);
-                        if ui.viewport_width() < 640. {
-                            self.compact_detail = true;
-                            ui.request_rebuild();
-                        }
-                    }
-                    if let Some(command) = ctx_command {
-                        self.apply_list_command(ui, item.id.clone(), command);
+                                .show(ui, |ui| {
+                                    text(ui.msg(kind_group_label(&item.kind)))
+                                        .font_size(type_size::SECONDARY)
+                                        .weight(600)
+                                        .color(MUTED)
+                                        .show(ui);
+                                });
+                            focused_row |= self.show_item_row(ui, item, row_height, active);
+                        });
+                    } else {
+                        focused_row |= self.show_item_row(ui, item, row_height, active);
                     }
                 });
-        });
+                if active != focused_row {
+                    *focus = focused_row;
+                    ui.request_rebuild();
+                }
+            },
+        );
+    }
+
+    #[component]
+    fn show_item_row(&mut self, ui: &mut Ui, item: &Item, row_height: f32, active: bool) -> bool {
+        let selected = self.selected == item.id;
+        let SelectionInk {
+            fill: highlight,
+            title: primary,
+            subtitle: secondary,
+        } = SelectionInk::new(ui, selected && active);
+        let quick_copy = selected
+            && self.authenticated
+            && !self.bulk_mode
+            && !item.deleted
+            && item.kind == "login";
+        let mut clicked = false;
+        let mut focused = false;
+        let can_act = self.authenticated && !self.busy && self.editor.is_none();
+        let menu_items = item_context_menu(ui, item, can_act);
+        let (_, ctx_command) = context_menu(&item.name).focusable(false).show(
+            ui,
+            row()
+                .width_full()
+                .height(row_height + ROW_GAP)
+                .padding_x(6.)
+                .shrink(0.)
+                .gap(6.)
+                .align(Align::Center),
+            &menu_items,
+            |ui| {
+                if self.bulk_mode {
+                    let checked = self.bulk_selected.contains(&item.id);
+                    if button_base(format!("Toggle bulk selection for {}", item.name))
+                        .width(22.)
+                        .height(22.)
+                        .radius(RADIUS)
+                        .padding(2.)
+                        .border(1., Color::Border)
+                        .selected(checked)
+                        .background(if checked {
+                            Color::Accent
+                        } else {
+                            Color::Control
+                        })
+                        .disabled(self.busy)
+                        .show_children(ui, |ui| {
+                            if checked {
+                                glyph(ui, "check", 16., Color::OnAccent);
+                            }
+                        })
+                        .response
+                        .clicked()
+                    {
+                        if checked {
+                            self.bulk_selected.remove(&item.id);
+                        } else if self.bulk_selected.len() < 500 {
+                            self.bulk_selected.insert(item.id.clone());
+                        }
+                    }
+                }
+                let select_button = button(format!("Select {}", item.name))
+                    .focus_ring_offset(-2.)
+                    .width(0.)
+                    .grow(1.)
+                    .min_width(0.)
+                    .height(row_height)
+                    .padding_x(10.)
+                    .padding_y(6.)
+                    .gap(10.)
+                    .align(Align::Center)
+                    .justify(Justify::Start)
+                    .radius(RADIUS)
+                    .corner_smoothing(1.)
+                    .border(0., EDGE)
+                    .background(if selected { highlight } else { Color::Rgba(0) })
+                    .hover_background(if selected {
+                        highlight
+                    } else {
+                        Color::ControlHover
+                    })
+                    .disabled(self.busy || self.editor.is_some());
+                let response = effects::lit_button(
+                    ui,
+                    select_button,
+                    self.busy || self.editor.is_some(),
+                    |ui| {
+                        if !selected || active {
+                            effects::row_finish(ui, selected, highlight);
+                        }
+                        brand(ui, item, row_height - 18.);
+                        column()
+                            .width(0.)
+                            .grow(1.)
+                            .min_width(0.)
+                            .gap(2.)
+                            .show(ui, |ui| {
+                                text(&item.name)
+                                    .font_size(type_size::BODY)
+                                    .weight(600)
+                                    .color(primary)
+                                    .ellipsis(true)
+                                    .show(ui);
+                                if !item.user.is_empty() {
+                                    text(&item.user)
+                                        .font_size(type_size::SECONDARY)
+                                        .color(secondary)
+                                        .ellipsis(true)
+                                        .show(ui);
+                                }
+                            });
+                        if !quick_copy && (item.favorite || item.has_totp || item.has_passkey) {
+                            row()
+                                .shrink(0.)
+                                .gap(4.)
+                                .align(Align::Center)
+                                .padding_x(2.)
+                                .show(ui, |ui| {
+                                    for (show, name, color) in [
+                                        (
+                                            item.favorite,
+                                            "star",
+                                            if selected {
+                                                primary
+                                            } else {
+                                                Color::Literal(0xeda514)
+                                            },
+                                        ),
+                                        (item.has_totp, "clock", secondary),
+                                        (item.has_passkey, "key", secondary),
+                                    ] {
+                                        if show {
+                                            ui.keyed(name, |ui| glyph(ui, name, 14., color));
+                                        }
+                                    }
+                                });
+                        }
+                    },
+                );
+                clicked = response.clicked();
+                focused = response.focused();
+                if quick_copy {
+                    row()
+                        .height(row_height)
+                        .align(Align::Center)
+                        .gap(0.)
+                        .show(ui, |ui| {
+                            for (field, icon_name, label, available) in [
+                                (
+                                    "username",
+                                    "person",
+                                    "Copy selected username",
+                                    !item.user.is_empty(),
+                                ),
+                                ("password", "key", "Copy selected password", true),
+                                (
+                                    "totp",
+                                    "clock",
+                                    "Copy selected verification code",
+                                    item.has_totp,
+                                ),
+                            ] {
+                                if available
+                                    && ui.keyed(field, |ui| {
+                                        tool(
+                                            ui,
+                                            icon_name,
+                                            label,
+                                            self.busy || self.editor.is_some(),
+                                        )
+                                    })
+                                {
+                                    self.copy_selected_login_field(field);
+                                }
+                            }
+                        });
+                }
+            },
+        );
+        if clicked {
+            self.select(&item.id);
+            if ui.viewport_width() < 640. {
+                self.compact_detail = true;
+                ui.request_rebuild();
+            }
+        }
+        if let Some(command) = ctx_command {
+            self.apply_list_command(ui, item.id.clone(), command);
+        }
+        focused
     }
 
     fn apply_list_command(&mut self, ui: &mut Ui, id: String, command: &str) {
