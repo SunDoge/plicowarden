@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6](https://github.com/SunDoge/plicowarden/compare/v0.1.5...v0.1.6) - 2026-12-19
+
+### Added
+
+- *(packaging)* support per-user and all-users NSIS installation
+- *(ui)* unify vault panes and add adaptive glass window chrome
+- *(pin)* support opt-in PIN unlock across restarts
+- *(browser)* approve Bitwarden extension unlocks from the desktop
+- *(ui)* add pointer lighting and remember window geometry
+- *(packaging)* offer BLAKE3 checksums alongside SHA-256
+- *(vault)* expand SDK tools and refine the desktop UI on Plico 0.10
+- *(send)* share encrypted text and files with Bitwarden Send
+
+### Fixed
+
+- *(pin)* verify the master password first and require matching PINs before saving
+
+### Other
+
+- *(ui)* verify virtualized rows independently of window chrome
+- *(deps)* update Plico to c8cde97f for nested fragment reuse
+- *(ui)* capture vault chrome and list focus across desktop sizes
+- *(packaging)* restore SHA-256-only release checksums
+- package desktop releases with Anvix and mise
+- *(deps)* update Plico to 0.9.1
+
 ## [0.1.5](https://github.com/SunDoge/plicowarden/compare/v0.1.4...v0.1.5) - 2026-12-14
 
 ### Added
