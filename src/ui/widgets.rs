@@ -30,8 +30,48 @@ pub(crate) fn unix_seconds() -> i64 {
         .unwrap_or(0)
 }
 
-pub(crate) fn relative_time(now: i64, at: i64) -> String {
-    let seconds = (now - at).max(0);
+pub(crate) fn settings_card() -> Flex {
+    plico_ui::settings_group().padding(12.).gap(8.)
+}
+
+pub(crate) fn minutes_label(ui: &Ui, value: u32) -> String {
+    if ui.chinese() {
+        format!("{value} 分钟")
+    } else if value == 1 {
+        "1 minute".into()
+    } else {
+        format!("{value} minutes")
+    }
+}
+
+pub(crate) fn idle_lock_label(ui: &Ui, minutes: u32) -> String {
+    let duration = minutes_label(ui, minutes);
+    if ui.chinese() {
+        format!("闲置 {duration}后自动锁定")
+    } else {
+        format!("Auto-lock after {duration} of inactivity")
+    }
+}
+
+pub(crate) fn synced_label(ui: &Ui, at: i64) -> String {
+    let time = relative_time(ui, unix_seconds(), at);
+    if ui.chinese() {
+        format!("{time}同步")
+    } else {
+        format!("Synced {time}")
+    }
+}
+
+pub(crate) fn relative_time(ui: &Ui, now: i64, at: i64) -> String {
+    let seconds = now.saturating_sub(at).max(0);
+    if ui.chinese() {
+        return match seconds {
+            0..=59 => "刚刚".into(),
+            60..=3599 => format!("{} 分钟前", seconds / 60),
+            3600..=86399 => format!("{} 小时前", seconds / 3600),
+            _ => format!("{} 天前", seconds / 86400),
+        };
+    }
     match seconds {
         0..=59 => "Just now".into(),
         60..=3599 => format!("{} min", seconds / 60),

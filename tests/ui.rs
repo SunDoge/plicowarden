@@ -161,6 +161,81 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
 }
 
 #[test]
+fn settings_tabs_reset_scroll_and_keep_the_header_close_to_the_sheet_edge() {
+    use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
+
+    let mut ui = Tester::new(Warden::default(), 768, 504).unwrap();
+    click(&mut ui, "Settings");
+    let dialog = ui
+        .snapshot()
+        .exposed_nodes()
+        .iter()
+        .find(|n| n.role == plico_renderer::SemanticRole::Dialog)
+        .unwrap()
+        .bounds;
+    let pane = |ui: &Tester<Warden>| {
+        ui.nodes()
+            .into_iter()
+            .find(|node| {
+                node.rect[0] > dialog[0]
+                    && node.rect[2] <= dialog[2]
+                    && node.rect[2] - node.rect[0] > 400.
+                    && node.scroll().is_some_and(|port| port.max_scroll() > 0.)
+            })
+            .map(|node| (node.rect, node.scroll().unwrap().offset()))
+            .expect("scrolling settings pane")
+    };
+    let initial = pane(&ui);
+    assert!((40. ..=46.).contains(&(initial.0[1] - dialog[1])));
+    assert!(dialog[2] - initial.0[2] <= 2.);
+    click(&mut ui, "Statistics");
+    let (rect, _) = pane(&ui);
+    ui.dispatch_event(UiEvent::Wheel(WheelEvent {
+        position: Point {
+            x: f64::from(rect[0] + 50.),
+            y: f64::from(rect[1] + 80.),
+        },
+        delta_x: 0.,
+        delta_y: 300.,
+        delta_mode: WheelDeltaMode::Pixel,
+        phase: GesturePhase::Changed,
+        modifiers: Modifiers::empty(),
+    }))
+    .unwrap();
+    assert!(pane(&ui).1 > 0.);
+    click(&mut ui, "Appearance");
+    assert_eq!(pane(&ui), initial);
+}
+
+#[test]
+fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
+    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
+    click(&mut ui, "Settings");
+    click(&mut ui, "简体中文");
+    for (tab, labels) in [
+        ("安全", ["5 分钟", "30 秒"]),
+        ("SSH 代理", ["权限", "历史记录"]),
+        ("账户", ["示例密码库", "暂无"]),
+        ("统计", ["两步验证码", "已固定，方便快速访问"]),
+    ] {
+        click(&mut ui, tab);
+        let snapshot = ui.snapshot();
+        for label in labels {
+            assert!(
+                snapshot
+                    .exposed_nodes()
+                    .iter()
+                    .any(|node| node.label.as_deref() == Some(label)
+                        || node.value.as_deref() == Some(label)),
+                "{tab} missing {label}"
+            );
+        }
+    }
+    assert_eq!(ui.view().security.auto_lock_minutes, 5);
+    assert_eq!(ui.view().security.clipboard_seconds, 30);
+}
+
+#[test]
 fn settings_sheet_keeps_the_same_bounds_across_tabs() {
     let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
     click(&mut ui, "Settings");

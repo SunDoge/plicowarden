@@ -619,10 +619,7 @@ impl Warden {
                                         let status = if self.offline {
                                             "Cached vault".to_owned()
                                         } else if let Some(synced) = self.last_sync_at {
-                                            format!(
-                                                "Synced {}",
-                                                relative_time(unix_seconds(), synced)
-                                            )
+                                            synced_label(ui, synced)
                                         } else if self.authenticated {
                                             "Encrypted vault".to_owned()
                                         } else {

@@ -32,6 +32,7 @@ impl Language {
             return source;
         }
         match source {
+            "2FA codes" => "两步验证码",
             "1 passkey" => "1 个通行密钥",
             "2 files" => "2 个文件",
             "API URL" => "API 地址",

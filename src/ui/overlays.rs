@@ -56,7 +56,7 @@ fn notification_row(
                                 .show(ui);
                         });
                         TextRole::Caption
-                            .text(relative_time(unix_seconds(), notification.at))
+                            .text(relative_time(ui, unix_seconds(), notification.at))
                             .color(MUTED)
                             .show(ui);
                     });

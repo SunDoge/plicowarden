@@ -757,10 +757,7 @@ impl Warden {
                 self.show_item_id_section(ui, &item.id);
             }
             TextRole::Callout
-                .text(format!(
-                    "Auto-lock after {} minutes of inactivity",
-                    self.active_security.auto_lock_minutes
-                ))
+                .text(idle_lock_label(ui, self.active_security.auto_lock_minutes))
                 .color(MUTED)
                 .show(ui);
         });
@@ -1137,7 +1134,7 @@ impl Warden {
                                         .show(ui);
                                 });
                             TextRole::Callout
-                                .text(relative_time(unix_seconds(), passkey.created_at))
+                                .text(relative_time(ui, unix_seconds(), passkey.created_at))
                                 .color(MUTED)
                                 .show(ui);
                         });
@@ -1351,12 +1348,15 @@ impl Warden {
                 if self.reveal_history {
                     for index in 0..self.previous_passwords.len() {
                         ui.keyed(index as u64, |ui| {
+                            let number = index + 1;
+                            let when =
+                                relative_time(ui, unix_seconds(), self.previous_passwords[index].0);
                             TextRole::Callout
-                                .text(format!(
-                                    "Previous password {} · last used {}",
-                                    index + 1,
-                                    relative_time(unix_seconds(), self.previous_passwords[index].0)
-                                ))
+                                .text(if ui.chinese() {
+                                    format!("历史密码 {number} · 上次使用：{when}")
+                                } else {
+                                    format!("Previous password {number} · last used {when}")
+                                })
                                 .color(MUTED)
                                 .show(ui);
                             text(self.previous_passwords[index].1.as_str()).show(ui);

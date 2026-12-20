@@ -66,7 +66,7 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
                                 .show(ui);
                         });
                     TextRole::Caption
-                        .text(relative_time(now, record.at))
+                        .text(relative_time(ui, now, record.at))
                         .color(MUTED)
                         .show(ui);
                 });
@@ -99,6 +99,41 @@ fn settings_nav(ui: &mut Ui, icon_name: &str, label: &str, selected: bool) -> bo
         .clicked()
 }
 
+#[component]
+fn metric_card(ui: &mut Ui, icon_name: &str, label: &str, value: &str, hint: &str, tint: Color) {
+    inset_card()
+        .width(0.)
+        .grow(1.)
+        .min_width(0.)
+        .padding(12.)
+        .gap(6.)
+        .show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(6.)
+                .show(ui, |ui| {
+                    glyph(ui, icon_name, 14., tint);
+                    TextRole::Subheadline
+                        .text(ui.msg(label))
+                        .weight(600)
+                        .color(MUTED)
+                        .show(ui);
+                });
+            TextRole::Title1
+                .emphasized()
+                .text(value)
+                .font_family("monospace")
+                .color(INK)
+                .show(ui);
+            TextRole::Subheadline
+                .text(hint)
+                .color(MUTED)
+                .ellipsis(true)
+                .show(ui);
+        });
+}
+
 impl Warden {
     /// Settings opens over the vault as a compact sheet with its own section
     /// sidebar, like Triwarden's System Settings layout, instead of replacing
@@ -110,116 +145,128 @@ impl Warden {
         // The sheet belongs to the window, not to the selected tab. Keep its
         // frame stable and let the right pane scroll so switching sections
         // never moves the dialog or the controls under the pointer.
-        let height = (viewport_height - 160.).clamp(420., 520.);
+        let height = (viewport_height - 120.).clamp(440., 558.);
+        // The sheet supplies its own title bar and scrolling pane. Leave only
+        // the modal's hairline border outside the clipped content.
+        let border = 1.;
+        let radius = 12.;
         // Settings is a full sheet of controls; an enter animation over that
         // much content reads as a stutter. It opens and closes in one step,
         // like a system settings window.
         let response = modal(ui.msg("Settings"), self.settings_open)
             .width(width)
+            .padding(border)
+            .radius(radius)
             .motion(plico::Motion::None)
             .show(ui, |ui| {
-                column().width_full().height(height).gap(0.).show(ui, |ui| {
-                    row()
-                        .width_full()
-                        .height(44.)
-                        .shrink(0.)
-                        .padding_x(8.)
-                        .align(Align::Center)
-                        .gap(12.)
-                        .show(ui, |ui| {
-                            TextRole::Title3
-                                .emphasized()
-                                .text(ui.msg("Settings"))
-                                .color(INK)
-                                .show(ui);
-                            spacer().show(ui);
-                            if button(ui.msg("Close settings"))
-                                .icon(icons::get("close"))
-                                .ghost()
-                                .show(ui)
-                                .clicked()
-                            {
-                                self.settings_open = false;
-                            }
-                        });
-                    hairline_divider(ui);
-                    row()
-                        .width_full()
-                        .height(0.)
-                        .grow(1.)
-                        .gap(0.)
-                        .show(ui, |ui| {
-                            column()
-                                .width(178.)
-                                .shrink(0.)
-                                .height_full()
-                                .padding_x(8.)
-                                .padding_y(12.)
-                                .gap(2.)
-                                .background(Color::Surface)
-                                .show(ui, |ui| {
-                                    for (icon_name, label, tab) in [
-                                        ("sliders", "Appearance", "appearance"),
-                                        ("shield", "Security", "security"),
-                                        ("terminal", "SSH agent", "ssh"),
-                                        ("person", "Account", "account"),
-                                        ("grid", "Statistics", "stats"),
-                                        ("globe", "About", "about"),
-                                    ] {
-                                        ui.keyed(tab, |ui| {
-                                            if settings_nav(
-                                                ui,
-                                                icon_name,
-                                                label,
-                                                self.settings_tab == tab,
-                                            ) {
-                                                self.settings_tab = tab.into();
-                                                ui.request_rebuild();
-                                            }
-                                        });
-                                    }
-                                });
-                            column()
-                                .width(1.)
-                                .height_full()
-                                .shrink(0.)
-                                .background(EDGE)
-                                .show(ui, |_| {});
-                            scroll()
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .height_full()
-                                .padding(20.)
-                                .gap(14.)
-                                .show(ui, |ui| {
-                                    let title = match self.settings_tab.as_str() {
-                                        "security" => "Security",
-                                        "ssh" => "SSH agent",
-                                        "account" => "Account",
-                                        "stats" => "Statistics",
-                                        "about" => "About",
-                                        _ => "Appearance",
-                                    };
-                                    TextRole::Title2.emphasized().text(ui.msg(title)).show(ui);
-                                    match self.settings_tab.as_str() {
-                                        "account" => self.show_account_settings(ui),
-                                        "security" => self.show_security_settings(ui),
-                                        "ssh" => {
-                                            TextRole::Body.text(ui.msg(
+                column()
+                    .width_full()
+                    .height(height)
+                    .radius(radius - border)
+                    .clip(true)
+                    .show(ui, |ui| {
+                        row()
+                            .width_full()
+                            .height(42.)
+                            .shrink(0.)
+                            .padding_x(14.)
+                            .align(Align::Center)
+                            .gap(12.)
+                            .show(ui, |ui| {
+                                TextRole::Title3
+                                    .emphasized()
+                                    .text(ui.msg("Settings"))
+                                    .color(INK)
+                                    .show(ui);
+                                spacer().show(ui);
+                                if button(ui.msg("Close settings"))
+                                    .icon(icons::get("close"))
+                                    .ghost()
+                                    .show(ui)
+                                    .clicked()
+                                {
+                                    self.settings_open = false;
+                                }
+                            });
+                        hairline_divider(ui);
+                        row()
+                            .width_full()
+                            .height(0.)
+                            .grow(1.)
+                            .gap(0.)
+                            .show(ui, |ui| {
+                                column()
+                                    .width(178.)
+                                    .shrink(0.)
+                                    .height_full()
+                                    .padding_x(8.)
+                                    .padding_y(8.)
+                                    .gap(2.)
+                                    .background(Color::Surface)
+                                    .show(ui, |ui| {
+                                        for (icon_name, label, tab) in [
+                                            ("sliders", "Appearance", "appearance"),
+                                            ("shield", "Security", "security"),
+                                            ("terminal", "SSH agent", "ssh"),
+                                            ("person", "Account", "account"),
+                                            ("grid", "Statistics", "stats"),
+                                            ("globe", "About", "about"),
+                                        ] {
+                                            ui.keyed(tab, |ui| {
+                                                if settings_nav(
+                                                    ui,
+                                                    icon_name,
+                                                    label,
+                                                    self.settings_tab == tab,
+                                                ) {
+                                                    self.settings_tab = tab.into();
+                                                    ui.request_rebuild();
+                                                }
+                                            });
+                                        }
+                                    });
+                                column()
+                                    .width(1.)
+                                    .height_full()
+                                    .shrink(0.)
+                                    .background(EDGE)
+                                    .show(ui, |_| {});
+                                scroll()
+                                    .key(&self.settings_tab)
+                                    .width(0.)
+                                    .grow(1.)
+                                    .min_width(0.)
+                                    .height_full()
+                                    .padding(14.)
+                                    .gap(10.)
+                                    .show(ui, |ui| {
+                                        let title = match self.settings_tab.as_str() {
+                                            "security" => "Security",
+                                            "ssh" => "SSH agent",
+                                            "account" => "Account",
+                                            "stats" => "Statistics",
+                                            "about" => "About",
+                                            _ => "Appearance",
+                                        };
+                                        TextRole::Title2.emphasized().text(ui.msg(title)).show(ui);
+                                        match self.settings_tab.as_str() {
+                                            "account" => self.show_account_settings(ui),
+                                            "security" => self.show_security_settings(ui),
+                                            "ssh" => {
+                                                TextRole::Body.text(ui.msg(
                                                 "Sign with vault SSH keys from OpenSSH and Git.",
                                             ))
                                             .color(MUTED)
                                             .show(ui);
-                                            self.show_ssh_settings(ui);
+                                                self.show_ssh_settings(ui);
+                                            }
+                                            "stats" => self.show_stats_settings(ui),
+                                            "about" => self.show_about_settings(ui),
+                                            _ => self.show_appearance_settings(ui),
                                         }
-                                        "stats" => self.show_stats_settings(ui),
-                                        "about" => self.show_about_settings(ui),
-                                        _ => self.show_appearance_settings(ui),
-                                    }
-                                });
-                        });
-                });
+                                    });
+                            });
+                    });
             });
         response.dismissed()
     }
@@ -232,7 +279,7 @@ impl Warden {
             self.account_email.clone()
         };
         let initial = account_initial(&email);
-        plico_ui::settings_group().gap(14.).show(ui, |ui| {
+        settings_card().gap(14.).show(ui, |ui| {
             row()
                 .width_full()
                 .align(Align::Center)
@@ -297,7 +344,7 @@ impl Warden {
                 }
             });
         });
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             TextRole::Body
                 .text(ui.msg("Connection"))
                 .weight(650)
@@ -311,24 +358,24 @@ impl Warden {
             };
             let synced = self
                 .last_sync_at
-                .map(|at| format!("Synced {}", relative_time(unix_seconds(), at)))
-                .unwrap_or_else(|| "Not yet".to_owned());
+                .map(|at| synced_label(ui, at))
+                .unwrap_or_else(|| ui.msg("Not yet").to_owned());
             for (label, value) in [
                 ("Server", server.as_str()),
                 (
                     "Region",
                     match self.region.as_str() {
                         "eu" => "Bitwarden EU",
-                        "self-hosted" => "Self-hosted",
+                        "self-hosted" => ui.msg("Self-hosted"),
                         _ => "Bitwarden US",
                     },
                 ),
                 (
                     "Status",
                     if self.authenticated {
-                        "Unlocked"
+                        ui.msg("Unlocked")
                     } else {
-                        "Demo vault"
+                        ui.msg("Demo vault")
                     },
                 ),
                 ("Last sync", synced.as_str()),
@@ -354,13 +401,10 @@ impl Warden {
                 .color(MUTED)
                 .show(ui);
         });
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             TextRole::Body.text(ui.msg("Session")).weight(650).show(ui);
             TextRole::Callout
-                .text(format!(
-                    "Auto-lock after {} minutes while the app is idle.",
-                    self.active_security.auto_lock_minutes
-                ))
+                .text(idle_lock_label(ui, self.active_security.auto_lock_minutes))
                 .color(MUTED)
                 .show(ui);
             row().width_full().gap(10.).wrap(true).show(ui, |ui| {
@@ -380,7 +424,7 @@ impl Warden {
     #[component]
     fn show_appearance_settings(&mut self, ui: &mut Ui) {
         use crate::appearance::ThemeMode;
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             plico_ui::choice_row(ui.msg("Theme"), &mut self.appearance.theme, &[
                 (ui.msg("System"), ThemeMode::System),
                 (ui.msg("Light"), ThemeMode::Light),
@@ -390,7 +434,7 @@ impl Warden {
             checkbox(ui.msg("Show website icons"), &mut self.appearance.site_icons).show(ui);
             TextRole::Callout.text(ui.msg("Fetches site icons from your server’s icon service. Turn off to show initials instead.")).color(MUTED).show(ui);
         });
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             use crate::i18n::Language;
             plico_ui::choice_row(
                 ui.msg("Language"),
@@ -436,7 +480,7 @@ impl Warden {
         });
         let current_percent = (self.zoom.factor() * 100.).round().clamp(50., 300.) as i32;
         let mut next_percent = current_percent;
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             column().width_full().gap(10.).show(ui, |ui| {
                 row()
                     .width_full()
@@ -577,7 +621,12 @@ impl Warden {
             .justify(Justify::End)
             .gap(12.)
             .show(ui, |ui| {
-                if segmented(&mut self.ssh_view, &["Permissions", "History"]).show(ui) {
+                if segmented(
+                    &mut self.ssh_view,
+                    &[ui.msg("Permissions"), ui.msg("History")],
+                )
+                .show(ui)
+                {
                     ui.request_rebuild();
                 }
             });
@@ -586,7 +635,7 @@ impl Warden {
             return;
         }
         let enabled = self.ssh_socket.is_some();
-        surface().padding(16.).gap(12.).show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             row()
                 .width_full()
                 .gap(12.)
@@ -684,7 +733,7 @@ impl Warden {
                     .show(ui);
             }
         });
-        surface().padding(20.).gap(6.).show(ui, |ui| {
+        settings_card().gap(6.).show(ui, |ui| {
             TextRole::Body.text(ui.msg("Nothing has lasting access")).weight(650)
                 .show(ui);
             TextRole::Callout.text(ui.msg("Every signature is approved once. No app receives standing access, so there are no grants to end here."))
@@ -838,83 +887,76 @@ impl Warden {
             .color(MUTED)
             .show(ui);
 
+        let metrics = [
+            (
+                "grid",
+                "Active items",
+                active.to_string(),
+                if ui.chinese() {
+                    format!("归档 {archived} · 回收站 {trashed}")
+                } else {
+                    format!("{archived} archived · {trashed} trash")
+                },
+                Color::Accent,
+            ),
+            (
+                "star",
+                "Favorites",
+                favorites.to_string(),
+                ui.msg("Pinned for quick access").to_owned(),
+                Color::Literal(0xd97706),
+            ),
+            (
+                "clock",
+                "2FA codes",
+                totp.to_string(),
+                if logins > 0 && ui.chinese() {
+                    format!("占登录信息的 {totp_coverage}%")
+                } else if logins > 0 {
+                    format!("{totp_coverage}% of logins")
+                } else {
+                    ui.msg("No login items").to_owned()
+                },
+                Color::Literal(0x0284c7),
+            ),
+            (
+                "folder",
+                "Folders",
+                folders.to_string(),
+                if ui.chinese() {
+                    format!("{unfiled} 个未分类")
+                } else {
+                    format!("{unfiled} unfiled")
+                },
+                Color::Literal(0x475569),
+            ),
+        ];
+        // Wrap in pairs so a narrow sheet never leaves a single oversized card.
         row()
             .width_full()
             .gap(10.)
             .wrap(true)
             .align(Align::Stretch)
             .show(ui, |ui| {
-                for (icon_name, label, value, hint, tint) in [
-                    (
-                        "grid",
-                        "Active items",
-                        active.to_string(),
-                        format!("{archived} archived · {trashed} trash"),
-                        Color::Accent,
-                    ),
-                    (
-                        "star",
-                        "Favorites",
-                        favorites.to_string(),
-                        "Pinned for quick access".to_owned(),
-                        Color::Literal(0xd97706),
-                    ),
-                    (
-                        "clock",
-                        "2FA codes",
-                        totp.to_string(),
-                        if logins > 0 {
-                            format!("{totp_coverage}% of logins")
-                        } else {
-                            "No login items".to_owned()
-                        },
-                        Color::Literal(0x0284c7),
-                    ),
-                    (
-                        "folder",
-                        "Folders",
-                        folders.to_string(),
-                        format!("{unfiled} unfiled"),
-                        Color::Literal(0x475569),
-                    ),
-                ] {
-                    ui.keyed(label, |ui| {
-                        inset_card()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(126.)
-                            .padding(12.)
-                            .gap(6.)
-                            .show(ui, |ui| {
-                                row()
-                                    .width_full()
-                                    .align(Align::Center)
-                                    .gap(6.)
-                                    .show(ui, |ui| {
-                                        glyph(ui, icon_name, 14., tint);
-                                        TextRole::Subheadline
-                                            .text(ui.msg(label))
-                                            .weight(600)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    });
-                                TextRole::Title1
-                                    .emphasized()
-                                    .text(&value)
-                                    .font_family("monospace")
-                                    .color(INK)
-                                    .show(ui);
-                                TextRole::Subheadline
-                                    .text(&hint)
-                                    .color(MUTED)
-                                    .ellipsis(true)
-                                    .show(ui);
-                            });
-                    });
+                for pair in metrics.chunks(2) {
+                    row()
+                        .key(pair[0].1)
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(262.)
+                        .gap(10.)
+                        .align(Align::Stretch)
+                        .show(ui, |ui| {
+                            for (icon_name, label, value, hint, tint) in pair {
+                                ui.keyed(label, |ui| {
+                                    metric_card(ui, icon_name, label, value, hint, *tint);
+                                });
+                            }
+                        });
                 }
             });
 
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             TextRole::Body
                 .text(ui.msg("Item breakdown"))
                 .weight(650)
@@ -1000,14 +1042,16 @@ impl Warden {
             }
         });
 
-        plico_ui::settings_group().gap(8.).show(ui, |ui| {
+        settings_card().gap(8.).show(ui, |ui| {
             TextRole::Body
                 .text(ui.msg("Security & organization"))
                 .weight(650)
                 .color(INK)
                 .show(ui);
             let ssh_summary = if self.ssh_history.is_empty() {
-                "No requests".to_owned()
+                ui.msg("No requests").to_owned()
+            } else if ui.chinese() {
+                format!("允许 {ssh_allowed} · 未允许 {ssh_blocked}")
             } else {
                 format!("{ssh_allowed} allowed · {ssh_blocked} not allowed")
             };
@@ -1044,7 +1088,7 @@ impl Warden {
         let repository = env!("CARGO_PKG_REPOSITORY");
         let platform = format!("{} · {}", std::env::consts::OS, std::env::consts::ARCH);
 
-        plico_ui::settings_group().show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             row()
                 .width_full()
                 .align(Align::Center)
@@ -1096,7 +1140,7 @@ impl Warden {
                 });
         });
 
-        plico_ui::settings_group().gap(8.).show(ui, |ui| {
+        settings_card().gap(8.).show(ui, |ui| {
             TextRole::Body
                 .text(ui.msg("Build & runtime"))
                 .weight(650)
@@ -1134,11 +1178,11 @@ impl Warden {
         });
 
         if self.flight_status != Status::Unavailable {
-            plico_ui::settings_group().gap(8.).show(ui, |ui| {
+            settings_card().gap(8.).show(ui, |ui| {
                 self.show_flight_recorder(ui);
             });
         }
-        plico_ui::settings_group().gap(6.).show(ui, |ui| {
+        settings_card().gap(6.).show(ui, |ui| {
             TextRole::Body.text(ui.msg("Privacy & architecture")).weight(650)
                 .color(INK)
                 .show(ui);
