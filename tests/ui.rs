@@ -2374,3 +2374,81 @@ fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
     ui.update_view(|app| app.query = "alpha".into()).unwrap();
     assert_eq!(headings(&ui), ["A"]);
 }
+
+#[test]
+fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
+    use plicowarden_sdk::{Event, Reply, Request, service::DetailField};
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.selected = "github".into();
+    let mut detail = cached_detail("github", "GitHub");
+    for hidden in [false, true] {
+        detail.fields.push(DetailField {
+            name: Some("Synthetic field".into()),
+            value: None,
+            hidden,
+            boolean: false,
+        });
+    }
+    app.details = Some(detail);
+    let mut ui = Tester::new(app, 1440, 1200).unwrap();
+    for action in ["hide", "select", "lock"] {
+        click(&mut ui, "Show field value");
+        assert!(
+            matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account { request,.. }) if matches!(request.as_ref(),Request::RevealCustomField{id,index:1} if id=="github"))
+        );
+        ui.update_view(|app| {
+            app.apply(Event {
+                ticket: app.pending.unwrap(),
+                result: Ok(Reply::CustomFieldRevealed {
+                    id: "github".into(),
+                    index: 1,
+                    value: zeroize::Zeroizing::new("synthetic token".into()),
+                }),
+            })
+        })
+        .unwrap();
+        assert!(
+            ui.view().details.as_ref().unwrap().fields[1]
+                .value
+                .is_none()
+        );
+        assert!(ui.text_evidence().contains("synthetic token"));
+        match action {
+            "hide" => click(&mut ui, "Hide field value"),
+            "select" => ui
+                .update_view(|app| {
+                    app.select("linear");
+                    app.select("github");
+                })
+                .unwrap(),
+            _ => ui.update_view(|app| app.lock()).unwrap(),
+        }
+        assert!(!ui.text_evidence().contains("synthetic token"));
+    }
+}
+
+#[test]
+fn hidden_custom_field_editor_toggles_without_changing_value() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    let mut editor = plicowarden::model::Editor::new();
+    editor.custom.push(plicowarden_sdk::FieldView {
+        name: Some("API token".into()),
+        value: Some("synthetic-token".into()),
+        r#type: plicowarden_sdk::FieldType::Hidden,
+        linked_id: None,
+    });
+    editor.custom_keys.push(1);
+    editor.next_custom_key = 2;
+    app.editor = Some(editor);
+    let mut ui = Tester::new(app, 1800, 1600).unwrap();
+    click(&mut ui, "Show field value");
+    click(&mut ui, "Hide field value");
+    assert_eq!(
+        ui.view().editor.as_ref().unwrap().custom[0]
+            .value
+            .as_deref(),
+        Some("synthetic-token")
+    );
+}

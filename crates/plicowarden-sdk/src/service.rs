@@ -1315,6 +1315,24 @@ impl VaultService {
             .ok_or_else(|| "This item has no password.".into())
     }
 
+    pub(crate) async fn reveal_custom_field(
+        &self,
+        id: &str,
+        index: usize,
+    ) -> Result<Zeroizing<String>, String> {
+        let mut view = self.decrypt_one(id).await?;
+        if !view.view_password {
+            return Err("This item does not allow password viewing.".into());
+        }
+        let field = view
+            .fields
+            .as_mut()
+            .and_then(|fields| fields.get_mut(index))
+            .filter(|field| field.r#type == FieldType::Hidden)
+            .ok_or("Hidden field not found.")?;
+        Ok(Zeroizing::new(field.value.take().unwrap_or_default()))
+    }
+
     pub async fn reveal_card_number(&self, id: &str) -> Result<Zeroizing<String>, String> {
         let view = self.decrypt_one(id).await?;
         if !view.view_password {
@@ -2065,6 +2083,12 @@ mod tests {
         let item_id = uuid::Uuid::new_v4().to_string();
         view.id = Some(item_id.parse().unwrap());
         view.name = "Protected fixture".into();
+        view.fields = Some(vec![crate::FieldView {
+            name: Some("Synthetic token".into()),
+            value: Some("fixture-value".into()),
+            r#type: FieldType::Hidden,
+            linked_id: None,
+        }]);
         view.reprompt = CipherRepromptType::Password;
         let cipher = client.vault().ciphers().encrypt(view).await.unwrap().cipher;
         let mut service = VaultService {
@@ -2110,7 +2134,23 @@ mod tests {
             crate::execute(&mut service, confirm(password))
                 .await
                 .unwrap(),
-            crate::Reply::Details(_)
+            crate::Reply::Details(detail) if detail.fields[0].value.is_none()
+        ));
+        let reveal = || crate::Request::RevealCustomField {
+            id: item_id.clone(),
+            index: 0,
+        };
+        assert!(matches!(
+            crate::execute(&mut service, reveal()).await.unwrap(),
+            crate::Reply::RepromptRequired { .. }
+        ));
+        let confirmed = crate::Request::ConfirmItem {
+            operation: Box::new(reveal()),
+            password: Zeroizing::new(password.into()),
+        };
+        assert!(matches!(
+            crate::execute(&mut service, confirmed).await.unwrap(),
+            crate::Reply::CustomFieldRevealed { value, .. } if *value == "fixture-value"
         ));
         assert!(service.reprompt_items.is_empty());
         assert!(service.decrypt_one(&item_id).await.is_err());

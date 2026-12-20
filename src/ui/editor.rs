@@ -381,9 +381,23 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                                 buffer.set(Zeroizing::new(value.clone()));
                                 buffer
                             });
-                            buffer_input(ui, "Field value", buffer, |input| {
-                                input.width(180.).grow(1.)
+                            let mut visible = draft.visible_custom_key == Some(key);
+                            column().width(180.).grow(1.).show(ui, |ui| {
+                                reveal_password_input(
+                                    ui,
+                                    "Field value",
+                                    buffer,
+                                    &mut visible,
+                                    ("Show field value", "Hide field value"),
+                                    false,
+                                    |input| input.height(36.),
+                                );
                             });
+                            if visible {
+                                draft.visible_custom_key = Some(key);
+                            } else if draft.visible_custom_key == Some(key) {
+                                draft.visible_custom_key = None;
+                            }
                             *value = buffer.with_value(str::to_owned);
                         } else {
                             text_input(ui.msg("Field value"), value)
@@ -403,6 +417,9 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                             .and_then(|n| plicowarden_sdk::FieldType::try_from(n).ok())
                         {
                             if field.r#type != kind {
+                                if draft.visible_custom_key == Some(key) {
+                                    draft.visible_custom_key = None;
+                                }
                                 draft.custom_buffers.remove(&key);
                             }
                             field.r#type = kind;
@@ -421,6 +438,9 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
         if let Some(index) = remove {
             draft.custom.remove(index);
             let key = draft.custom_keys.remove(index);
+            if draft.visible_custom_key == Some(key) {
+                draft.visible_custom_key = None;
+            }
             if let Some(buffer) = draft.custom_buffers.remove(&key) {
                 buffer.clear();
             }

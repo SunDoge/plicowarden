@@ -1456,13 +1456,18 @@ impl Warden {
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
-            for (index, field) in detail.fields.iter().cloned().enumerate() {
+            for (index, field) in detail.fields.iter().enumerate() {
                 ui.keyed(index as u64, |ui| {
                     row()
                         .width_full()
                         .align(Align::Center)
                         .gap(8.)
                         .show(ui, |ui| {
+                            let shown = self
+                                .shown_custom_field
+                                .as_ref()
+                                .filter(|(i, _)| *i == index && detail.id == self.selected)
+                                .map(|(_, value)| value.as_str());
                             column()
                                 .width(0.)
                                 .grow(1.)
@@ -1475,24 +1480,39 @@ impl Warden {
                                         .ellipsis(true)
                                         .show(ui);
                                     let value = if field.hidden {
-                                        "••••••••••••".to_owned()
+                                        shown.unwrap_or("••••••••••••")
                                     } else if field.boolean {
                                         field
                                             .value
                                             .as_deref()
                                             .map(|v| if v == "true" { "Yes" } else { "No" })
                                             .unwrap_or("No")
-                                            .to_owned()
                                     } else {
-                                        field.value.clone().unwrap_or_default()
+                                        field.value.as_deref().unwrap_or_default()
                                     };
-                                    text(&value)
+                                    text(value)
                                         .font_size(type_size::BODY)
-                                        .ellipsis(true)
+                                        .ellipsis(shown.is_none())
                                         .show(ui);
                                 });
-                            if !field.hidden
-                                && !field.boolean
+                            if field.hidden {
+                                let visible = shown.is_some();
+                                let (icon, label) = if visible {
+                                    ("eye-off", "Hide field value")
+                                } else {
+                                    ("eye", "Show field value")
+                                };
+                                if tool(ui, icon, label, self.busy || detail.id != self.selected) {
+                                    self.shown_custom_field = None;
+                                    if !visible {
+                                        self.request(Request::RevealCustomField {
+                                            id: detail.id.clone(),
+                                            index,
+                                        });
+                                    }
+                                    ui.request_rebuild();
+                                }
+                            } else if !field.boolean
                                 && let Some(value) = field.value.as_deref()
                                 && tool(
                                     ui,

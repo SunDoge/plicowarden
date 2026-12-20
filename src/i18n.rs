@@ -666,6 +666,8 @@ impl Language {
             }
             "Show" => "显示",
             "Show all items" => "显示所有条目",
+            "Show field value" => "显示字段值",
+            "Hide field value" => "隐藏字段值",
             "Show card number" => "显示卡号",
             "Show item ID" => "显示条目 ID",
             "Show item IDs" => "显示条目 ID",
