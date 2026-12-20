@@ -7,7 +7,7 @@ use crate::{
 use plico_tree::prelude::*;
 use plicowarden_sdk::{
     Request,
-    ssh_agent::{AccessRecord, Outcome},
+    ssh_agent::{self, AccessRecord, Outcome},
 };
 
 /// One SSH history record: who asked and which key on the left, a quiet
@@ -652,7 +652,7 @@ impl Warden {
                                 .weight(600)
                                 .show(ui);
                             text(if enabled {
-                                "Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds."
+                                ui.msg("Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds.")
                             } else {
                                 ui.msg("Enable the agent to let local tools ask this vault to sign.")
                             })
@@ -669,7 +669,11 @@ impl Warden {
                     .radius(RADIUS)
                     .background(Color::Control)
                     .show(ui, |ui| {
-                        text(ui.msg("Socket · set SSH_AUTH_SOCK to this path"))
+                        text(ui.msg(if cfg!(windows) {
+                            "Windows OpenSSH named pipe"
+                        } else {
+                            "Socket · set SSH_AUTH_SOCK to this path"
+                        }))
                             .font_size(12.)
                             .color(MUTED)
                             .show(ui);
@@ -681,7 +685,8 @@ impl Warden {
                                 column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                                     text(&socket).font_size(12.).ellipsis(true).show(ui);
                                 });
-                                if tool(ui, "copy", "Copy socket path", self.busy) {
+                                let copy_label = if cfg!(windows) { "Copy pipe path" } else { "Copy socket path" };
+                                if tool(ui, "copy", copy_label, self.busy) {
                                     self.copy_text(zeroize::Zeroizing::new(socket.clone()));
                                 }
                             });
@@ -693,7 +698,7 @@ impl Warden {
                 ui.msg("Enable SSH agent")
             })
             .icon(icons::get(if enabled { "power" } else { "terminal" }))
-            .disabled(self.busy || (!self.authenticated && !enabled) || !cfg!(unix))
+            .disabled(self.busy || (!self.authenticated && !enabled) || !ssh_agent::SUPPORTED)
             .show(ui)
             .clicked()
             {
@@ -703,8 +708,19 @@ impl Warden {
                 .font_size(12.)
                 .color(MUTED)
                 .show(ui);
-            if !cfg!(unix) {
-                text(ui.msg("SSH agent currently requires a Unix socket; Windows support is pending."))
+            if cfg!(windows) {
+                let hint = if enabled {
+                    "Use Windows OpenSSH. Run ssh-add -L in PowerShell to list public keys."
+                } else {
+                    "Windows OpenSSH shares one pipe. Stop any other SSH agent before enabling this one."
+                };
+                text(ui.msg(hint)).font_size(12.).color(MUTED).show(ui);
+            }
+            if !self.error.is_empty() {
+                text(ui.msg(&self.error)).font_size(12.).color(Color::Danger).show(ui);
+            }
+            if !ssh_agent::SUPPORTED {
+                text(ui.msg("SSH agent is unavailable on this platform."))
                     .font_size(12.)
                     .color(MUTED)
                     .show(ui);

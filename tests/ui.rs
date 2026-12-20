@@ -598,6 +598,42 @@ fn generator_mode_controls_produce_values_through_real_buttons() {
     );
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn ssh_settings_enable_and_disable_the_platform_agent() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request};
+    let mut app = PreviewConfig {
+        screen: "settings".into(),
+        ..Default::default()
+    }
+    .app();
+    app.authenticated = true;
+    app.settings_tab = "ssh".into();
+    let mut ui = Tester::new(app, 1200, 800).unwrap();
+    click(&mut ui, "Enable SSH agent");
+    assert!(
+        matches!(ui.view().commands.last(), Some(HostCommand::Account{request,..}) if matches!(**request,Request::SshAgent(true)))
+    );
+    let path = if cfg!(windows) {
+        r"\\.\pipe\plicowarden-preview"
+    } else {
+        "/synthetic/agent.sock"
+    };
+    ui.update_view(|app| {
+        app.apply(Event {
+            ticket: app.pending.unwrap(),
+            result: Ok(Reply::SshStatus(Some(path.into()))),
+        })
+    })
+    .unwrap();
+    assert_eq!(ui.view().ssh_socket.as_deref(), Some(path));
+    click(&mut ui, "Disable SSH agent");
+    assert!(
+        matches!(ui.view().commands.last(), Some(HostCommand::Account{request,..}) if matches!(**request,Request::SshAgent(false)))
+    );
+}
+
 #[test]
 fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
     let app = PreviewConfig {

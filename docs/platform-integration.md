@@ -81,10 +81,10 @@ was removed, OpenSSH exited with failure and no signature was written. Opening
 the window from the tray showed the locked vault. The test emitted the D-Bus
 signals directly and used an opaque window for Xvfb.
 
-## Unix SSH agent
+## SSH agent
 
-After connecting an account, enable the SSH agent in Settings and export the
-shown socket as `SSH_AUTH_SOCK`. Plicowarden asks for explicit approval for every
+Unlock a connected account and open **Settings → SSH agent → Enable SSH agent**.
+Plicowarden asks for explicit approval for every
 signature. Dismissal, denial, timeout, locking, disconnecting or exiting rejects
 pending requests; there is no standing application permission.
 
@@ -95,14 +95,40 @@ metadata and outcomes, never key listings or signatures.
 Eligible keys must be active vault SSH items without master-password reprompt
 and with password-view permission. Ed25519, supported ECDSA and RSA SHA-2 are
 accepted; RSA SHA-1 and RSA keys below 2048 bits are rejected. Imported keys,
-FIDO operations, destination constraints and Windows named pipes are not
-supported.
+FIDO operations and destination constraints are unsupported.
 
 Private keys are decrypted only in the service worker for an approved request;
 the UI receives public request metadata. A locked buffer protects OpenSSH input,
 but the application does not claim that all SDK or parser allocations are
 memory-locked.
 
+### Windows OpenSSH
+
+Plicowarden listens on `\\.\pipe\openssh-ssh-agent` while enabled. It accepts
+local connections from the current Windows logon session and shows the client
+PID when requesting approval. The PID identifies the direct pipe client, which
+may be a forwarding tool. Approve only signing requests you initiated.
+
+Only one agent can own the standard pipe. If the pipe is busy, close the other
+agent or stop **OpenSSH Authentication Agent** in Windows Services if you
+intend to switch agents. This can affect other applications. Plicowarden never
+changes the service configuration. After enabling the agent, verify the public
+keys in PowerShell with `& "$env:WINDIR\System32\OpenSSH\ssh-add.exe" -L`.
+
+For Git for Windows, use the native OpenSSH tools. For example, to select them
+for just the current repository, run these commands in PowerShell.
+
+```powershell
+git config --local core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"
+git config --local gpg.ssh.program "C:/Windows/System32/OpenSSH/ssh-keygen.exe"
+```
+
+Adjust the drive and directory for a nonstandard Windows installation.
+This integration does not provide a WSL socket or a Pageant bridge.
+
+### macOS and Linux
+
+Export the path shown in Settings as `SSH_AUTH_SOCK`.
 The socket directory must be owned by the current user without group/other
 permissions; the socket uses mode 0600 and existing paths are never overwritten.
 `PLICOWARDEN_SSH_AUTH_SOCK`, when set, must point inside such a private absolute

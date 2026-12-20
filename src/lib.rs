@@ -216,6 +216,14 @@ impl Default for PreviewConfig {
         }
     }
 }
+fn synthetic_agent_path() -> &'static str {
+    if cfg!(windows) {
+        r"\\.\pipe\plicowarden-preview"
+    } else {
+        "/synthetic/plicowarden/agent.sock"
+    }
+}
+
 impl PreviewConfig {
     pub fn app(&self) -> Warden {
         let mut app = Warden::default();
@@ -265,7 +273,7 @@ impl PreviewConfig {
                 app.account_email = "recipe@example.invalid".into();
                 app.settings_open = true;
                 app.settings_tab = "ssh".into();
-                app.ssh_socket = Some("/synthetic/plicowarden/agent.sock".into());
+                app.ssh_socket = Some(synthetic_agent_path().into());
                 app.apply(plicowarden_sdk::Event {
                     ticket: 0,
                     result: Ok(plicowarden_sdk::Reply::SshApproval(
@@ -305,7 +313,7 @@ impl PreviewConfig {
                 app.settings_open = true;
                 app.settings_tab = "ssh".into();
                 app.ssh_view = crate::model::SSH_HISTORY;
-                app.ssh_socket = Some("/synthetic/plicowarden/agent.sock".into());
+                app.ssh_socket = Some(synthetic_agent_path().into());
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|elapsed| elapsed.as_secs() as i64)
@@ -386,7 +394,7 @@ impl PreviewConfig {
             "notifications" => {
                 app.authenticated = true;
                 app.account_email = "recipe@example.invalid".into();
-                app.ssh_socket = Some("/synthetic/plicowarden/agent.sock".into());
+                app.ssh_socket = Some(synthetic_agent_path().into());
                 app.push_notification(
                     crate::model::NotificationKind::Error,
                     "Background sync failed",

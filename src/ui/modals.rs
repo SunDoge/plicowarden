@@ -448,7 +448,7 @@ impl Warden {
                     text(&approval.name).font_size(18.).weight(600).show(ui);
                     text(&approval.fingerprint).font_size(13.).show(ui);
                     if let Some(pid) = approval.process_id {
-                        text(format!("Local socket peer PID: {pid}"))
+                        text(format!("{} {pid}", ui.msg("Local client PID")))
                             .color(MUTED)
                             .show(ui);
                     }

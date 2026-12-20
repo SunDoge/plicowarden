@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 use plicowarden_sdk::ssh_agent::{
     self, Broker, Gate, KeyIdentity, Outcome, RunningAgent, VaultKeys,
     ssh_key::{Algorithm, HashAlg, PrivateKey, Signature},
@@ -58,25 +58,60 @@ fn broker() -> (Gate, Broker) {
     gate.set(1, true);
     (gate.clone(), Broker::new(gate))
 }
-async fn client(agent: &RunningAgent) -> Client<tokio::net::UnixStream> {
-    Client::new(tokio::net::UnixStream::connect(&agent.path).await.unwrap())
+#[cfg(unix)]
+type Transport = tokio::net::UnixStream;
+#[cfg(windows)]
+type Transport = tokio::net::windows::named_pipe::NamedPipeClient;
+
+fn test_path(_directory: &tempfile::TempDir) -> std::path::PathBuf {
+    #[cfg(unix)]
+    {
+        _directory.path().join("private/agent.sock")
+    }
+    #[cfg(windows)]
+    {
+        format!(r"\\.\pipe\plicowarden-test-{}", uuid::Uuid::new_v4()).into()
+    }
+}
+async fn connect(agent: &RunningAgent) -> Transport {
+    #[cfg(unix)]
+    {
+        Transport::connect(&agent.path).await.unwrap()
+    }
+    #[cfg(windows)]
+    {
+        use tokio::net::windows::named_pipe::ClientOptions;
+        use windows_sys::Win32::Foundation::ERROR_PIPE_BUSY;
+        for _ in 0..100 {
+            match ClientOptions::new().open(&agent.path) {
+                Ok(pipe) => return pipe,
+                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
+                Err(e) => panic!("cannot connect to test pipe: {e}"),
+            }
+        }
+        panic!("timed out connecting to test pipe")
+    }
+}
+async fn client(agent: &RunningAgent) -> Client<Transport> {
+    Client::new(connect(agent).await)
 }
 #[tokio::test]
 async fn protocol_list_and_sign_require_explicit_approval() {
     let vault = SyntheticVault::new();
     let (_gate, mut broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private").join("agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
     let mut client = client(&agent).await;
     let listing = tokio::spawn(async move {
         let result = client.request_identities().await;
         (client, result)
     });
-    let call = broker.incoming.recv().await.unwrap();
+    let call = tokio::time::timeout(Duration::from_secs(5), broker.incoming.recv())
+        .await
+        .expect("agent did not forward the request")
+        .unwrap();
     assert!(broker.receive(call, &vault).await.is_none());
     let (mut client, list) = listing.await.unwrap();
     assert_eq!(
@@ -85,8 +120,13 @@ async fn protocol_list_and_sign_require_explicit_approval() {
     );
     let request = vault.request();
     let signing = tokio::spawn(async move { client.sign(request).await });
-    let call = broker.incoming.recv().await.unwrap();
+    let call = tokio::time::timeout(Duration::from_secs(5), broker.incoming.recv())
+        .await
+        .expect("agent did not forward the request")
+        .unwrap();
     let approval = broker.receive(call, &vault).await.unwrap();
+    #[cfg(windows)]
+    assert_eq!(approval.process_id, Some(std::process::id()));
     assert_eq!(vault.signs.load(Ordering::SeqCst), 0);
     assert_eq!(
         approval.fingerprint,
@@ -110,16 +150,15 @@ async fn denial_and_lock_reject_signing_and_stale_approvals() {
     let vault = SyntheticVault::new();
     let (gate, mut broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private").join("agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
     for lock in [false, true] {
         let mut client = client(&agent).await;
         let request = vault.request();
         let signing = tokio::spawn(async move { client.sign(request).await });
-        let call = broker.incoming.recv().await.unwrap();
+        let call = tokio::time::timeout(Duration::from_secs(5), broker.incoming.recv())
+            .await
+            .expect("agent did not forward the request")
+            .unwrap();
         let approval = broker.receive(call, &vault).await.unwrap();
         if lock {
             gate.set(2, false);
@@ -140,6 +179,39 @@ async fn denial_and_lock_reject_signing_and_stale_approvals() {
     assert_eq!(vault.signs.load(Ordering::SeqCst), 0);
     assert!(broker.expire().is_empty());
 }
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_pipe_is_local_exclusive_and_rejects_locked_requests() {
+    assert_eq!(
+        RunningAgent::default_path().unwrap(),
+        std::path::Path::new(r"\\.\pipe\openssh-ssh-agent")
+    );
+    let mut broker = Broker::new(Gate::new(1));
+    let directory = tempfile::tempdir().unwrap();
+    let path = test_path(&directory);
+    assert!(RunningAgent::bind(directory.path(), broker.endpoint.clone()).is_err());
+    let agent = RunningAgent::bind(&path, broker.endpoint.clone()).unwrap();
+    assert!(RunningAgent::bind(&path, broker.endpoint.clone()).is_err());
+    let mut first = client(&agent).await;
+    let mut second = client(&agent).await;
+    assert!(first.request_identities().await.is_err());
+    assert!(second.request_identities().await.is_err());
+    assert!(broker.incoming.try_recv().is_err());
+    drop((first, second, agent));
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            tokio::task::yield_now().await;
+            if let Ok(rebound) = RunningAgent::bind(&path, broker.endpoint.clone()) {
+                drop(rebound);
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn locked_agent_does_not_query_vault_and_socket_is_private() {
     use std::os::unix::fs::PermissionsExt;
@@ -163,30 +235,23 @@ async fn oversized_packet_is_closed_and_unsupported_import_fails() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (_, broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private").join("agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
-    let mut socket = tokio::net::UnixStream::connect(&agent.path).await.unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
+    let mut socket = connect(&agent).await;
     socket.write_u32(u32::MAX).await.unwrap();
     assert!(socket.read_u8().await.is_err());
-    let mut socket = tokio::net::UnixStream::connect(&agent.path).await.unwrap();
+    let mut socket = connect(&agent).await;
     socket.write_u32(1).await.unwrap();
     socket.write_u8(17).await.unwrap();
     assert_eq!(socket.read_u32().await.unwrap(), 1);
     assert_eq!(socket.read_u8().await.unwrap(), 5); // SSH_AGENT_FAILURE
 }
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn openssh_ssh_add_lists_synthetic_vault_key() {
     let vault = SyntheticVault::new();
     let (_, mut broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private").join("agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
     let path = agent.path.clone();
     let command = tokio::task::spawn_blocking(move || {
         std::process::Command::new("ssh-add")
@@ -257,16 +322,13 @@ async fn expired_approval_cannot_sign_even_if_allow_arrives_later() {
     assert_eq!(vault.signs.load(Ordering::SeqCst), 0);
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn openssh_keygen_signs_and_verifies_through_agent() {
     let vault = SyntheticVault::new();
     let (_, mut broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private").join("agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
     let public = directory.path().join("synthetic.pub");
     let input = directory.path().join("payload");
     std::fs::write(&public, vault.key.public_key().to_openssh().unwrap()).unwrap();
@@ -323,15 +385,14 @@ async fn revocation_cancels_an_approved_request_before_the_worker_can_sign() {
     let vault = SyntheticVault::new();
     let (gate, mut broker) = broker();
     let directory = tempfile::tempdir().unwrap();
-    let agent = RunningAgent::bind(
-        &directory.path().join("private/agent.sock"),
-        broker.endpoint.clone(),
-    )
-    .unwrap();
+    let agent = RunningAgent::bind(&test_path(&directory), broker.endpoint.clone()).unwrap();
     let mut client = client(&agent).await;
     let request = vault.request();
     let signing = tokio::spawn(async move { client.sign(request).await });
-    let call = broker.incoming.recv().await.unwrap();
+    let call = tokio::time::timeout(Duration::from_secs(5), broker.incoming.recv())
+        .await
+        .expect("agent did not forward the request")
+        .unwrap();
     let approval = broker.receive(call, &vault).await.unwrap();
     gate.revoke();
     broker.decide(approval.id, true, &vault).await;
