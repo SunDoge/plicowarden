@@ -82,8 +82,7 @@ impl Warden {
                                 .radius(4.)
                                 .background(Color::Control)
                                 .border(1., EDGE)
-                                .align(Align::Center)
-                                .justify(Justify::Center)
+                                .center()
                                 .show(ui, |ui| {
                                     text(if cfg!(target_os = "macos") {
                                         "⌘K"
@@ -120,8 +119,7 @@ impl Warden {
                     if toolbar_button(ui, "Notifications", 28.)
                         .width(32.)
                         .border(0., EDGE)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .gap(3.)
                         .background(Color::Rgba(0))
                         .hover_background(Color::ControlHover)
@@ -214,6 +212,10 @@ impl Warden {
         use plico_renderer::WindowCommand;
         // Window chrome stays at OS point size regardless of content zoom.
         let unit = (1. / self.zoom.factor()) as f32;
+        let fade = plico::Animation::tween(
+            std::time::Duration::from_millis(140),
+            plico::Easing::EaseOut,
+        );
         ui.local(
             || false,
             |show_symbols, ui| {
@@ -254,18 +256,20 @@ impl Warden {
                                     .height(24. * unit)
                                     .padding(0.)
                                     .border(0., EDGE)
-                                    .align(Align::Center)
-                                    .justify(Justify::Center)
+                                    .center()
                                     .show_children(ui, |ui| {
+                                        let tint = if self.window_active || *show_symbols {
+                                            Color::Literal(color)
+                                        } else {
+                                            EDGE
+                                        };
                                         column()
-                                            .width(12. * unit)
-                                            .height(12. * unit)
+                                            .size(12. * unit, 12. * unit)
                                             .radius(6. * unit)
                                             .corner_smoothing(0.)
-                                            .background(Color::Literal(color))
-                                            .align(Align::Center)
-                                            .justify(Justify::Center)
-                                            .show(ui, |ui| {
+                                            .background(tint)
+                                            .center()
+                                            .show_animated(ui, fade, |ui| {
                                                 if *show_symbols {
                                                     glyph(ui, name, 8. * unit, Color::Literal(ink));
                                                 }
@@ -404,8 +408,7 @@ impl Warden {
                                 .show(ui);
                         });
                         if button_base(ui.msg("Close sync progress"))
-                            .width(24.)
-                            .height(24.)
+                            .size(24., 24.)
                             .min_width(24.)
                             .min_height(24.)
                             .max_width(24.)

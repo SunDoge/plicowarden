@@ -87,8 +87,7 @@ pub(crate) fn lit_button(
 fn material(ui: &mut Ui, asset: &'static ShaderAsset, radius: f32, values: &[f32], follows: bool) {
     let surface = shader(asset)
         .absolute(0., 0.)
-        .width_full()
-        .height_full()
+        .size_full()
         .radius(radius)
         .clip(true)
         .corner_smoothing(1.)
@@ -540,14 +539,29 @@ static ENTROPY_FORGE: ShaderAsset = ShaderAsset::new(
     }"#,
 );
 
-/// Full-bleed midnight aurora & cryptographic orbital field for the login/lock brand pane.
+static UNLOCK_FIELD: ShaderAsset = ShaderAsset::new(include_str!("effects/unlock.wgsl"));
+
+#[component]
+pub(crate) fn unlock_field(ui: &mut Ui) {
+    let prefs = ui.display_preferences();
+    if prefs.high_contrast || prefs.reduce_transparency {
+        return;
+    }
+    let _ = shader(&UNLOCK_FIELD)
+        .absolute(0., 0.)
+        .size_full()
+        .values(&[f32::from(ui.theme().is_dark())])
+        .animated(!prefs.reduce_motion)
+        .show(ui);
+}
+
+/// Full-bleed midnight aurora & cryptographic orbital field for the login brand pane.
 #[component]
 pub(crate) fn login_vault_field(ui: &mut Ui) {
     let reduced_motion = ui.display_preferences().reduce_motion;
     let _ = shader(&LOGIN_VAULT_FIELD)
         .absolute(0., 0.)
-        .width_full()
-        .height_full()
+        .size_full()
         .animated(!reduced_motion)
         .show(ui);
 }
@@ -668,8 +682,7 @@ pub(crate) fn payment_card_visual(
                 );
             }
             column()
-                .width_full()
-                .height_full()
+                .size_full()
                 .padding(20.)
                 .justify(Justify::SpaceBetween)
                 .show(ui, |ui| {
@@ -854,14 +867,12 @@ pub(crate) fn totp_ring(ui: &mut Ui, countdown: super::detail::Countdown) {
     let running = remaining > 0 && !ui.display_preferences().reduce_motion;
     let (fraction, rate) = countdown_uniforms(ui, countdown, running);
     column()
-        .width(size)
-        .height(size)
+        .size(size, size)
         .shrink(0.)
         .position(plico::Position::Relative)
         .show(ui, |ui| {
             let _ = shader(&TOTP_RING)
-                .width(size)
-                .height(size)
+                .size(size, size)
                 .shrink(0.)
                 .radius(size * 0.5)
                 .values(&[
@@ -882,10 +893,8 @@ pub(crate) fn totp_ring(ui: &mut Ui, countdown: super::detail::Countdown) {
                 .show(ui);
             column()
                 .absolute(0., 0.)
-                .width(size)
-                .height(size)
-                .align(Align::Center)
-                .justify(Justify::Center)
+                .size(size, size)
+                .center()
                 .font_size(11.)
                 .show(ui, |ui| {
                     let label = remaining.to_string();
@@ -925,8 +934,7 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
     button_base(ui.msg(label))
-        .width(32.)
-        .height(32.)
+        .size(32., 32.)
         .padding(0.)
         .radius(RADIUS)
         .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
@@ -943,8 +951,7 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
         } else {
             Color::ControlHover
         })
-        .align(Align::Center)
-        .justify(Justify::Center)
+        .center()
         .disabled(disabled)
         .show_children(ui, |ui| {
             glyph_transition(
@@ -1016,8 +1023,7 @@ pub(crate) fn entropy_forge_backdrop(ui: &mut Ui, bits: f32, value: &str) {
     );
     let _ = shader(&ENTROPY_FORGE)
         .absolute(0., 0.)
-        .width_full()
-        .height_full()
+        .size_full()
         .radius(RADIUS)
         .values(&[accent[0], accent[1], accent[2], pulse, strength, seed])
         .animated(false)

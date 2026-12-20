@@ -468,7 +468,10 @@ impl PreviewConfig {
                 app.settings_open = true;
                 app.settings_tab = "security".into();
             }
-            "locked" => {
+            "locked" | "locked-dark" => {
+                if self.screen == "locked-dark" {
+                    app.appearance.theme = appearance::ThemeMode::Dark;
+                }
                 app.email = "alex@example.invalid".into();
                 app.region = "us".into();
                 let config = app.account_configuration();

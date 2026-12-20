@@ -65,12 +65,10 @@ fn login_server_identity(ui: &mut Ui, target: &str, description: &str, disabled:
                 .gap(10.)
                 .show(ui, |ui| {
                     column()
-                        .width(30.)
-                        .height(30.)
+                        .size(30., 30.)
                         .shrink(0.)
                         .radius(RADIUS)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .background(Color::Panel)
                         .border(1., EDGE)
                         .show(ui, |ui| {
@@ -124,8 +122,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
         .show(ui, |ui| {
             effects::login_vault_field(ui);
             column()
-                .width(52.)
-                .height(52.)
+                .size(52., 52.)
                 .radius(14.)
                 .corner_smoothing(1.)
                 .background(Color::Literal(0x162447))
@@ -141,8 +138,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
                     }),
                     ambient: None,
                 })
-                .align(Align::Center)
-                .justify(Justify::Center)
+                .center()
                 .show(ui, |ui| {
                     glyph(ui, "shield", 24., Color::Literal(0x93c5fd));
                 });
@@ -172,14 +168,12 @@ fn login_brand(ui: &mut Ui, width: f32) {
                     ui.keyed(label, |ui| {
                         row().gap(12.).align(Align::Center).show(ui, |ui| {
                             column()
-                                .width(30.)
-                                .height(30.)
+                                .size(30., 30.)
                                 .shrink(0.)
                                 .radius(8.)
                                 .background(Color::Literal(0x131d36))
                                 .border(1., Color::Literal(0x273b66))
-                                .align(Align::Center)
-                                .justify(Justify::Center)
+                                .center()
                                 .show(ui, |ui| {
                                     glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
                                 });
@@ -283,8 +277,10 @@ impl Warden {
         self.sync_persisted_login_identity(ui);
         let locked = self.lock_screen && self.factors.is_empty();
         let split = !locked && ui.viewport_width() >= 900.;
-        row().width_full().height_full().show(ui, |ui| {
-            if split {
+        row().size_full().show(ui, |ui| {
+            if locked {
+                effects::unlock_field(ui);
+            } else if split {
                 login_brand(ui, ui.viewport_width() * 0.44);
                 column()
                     .width(1.)
@@ -307,8 +303,7 @@ impl Warden {
                     column()
                         .width_full()
                         .min_height(height)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .padding(24.)
                         .padding_top(if split { 40. } else { top as f32 })
                         .gap(20.)
@@ -388,25 +383,21 @@ impl Warden {
             .show(ui, |ui| {
                 if locked {
                     column()
-                        .width(52.)
-                        .height(52.)
+                        .size(52., 52.)
                         .radius(12.)
                         .background(Color::Control)
                         .border(1., EDGE)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .show(ui, |ui| {
                             glyph(ui, "lock", 24., INK);
                         });
                 } else if self.login_password_step || !split {
                     column()
-                        .width(44.)
-                        .height(44.)
+                        .size(44., 44.)
                         .radius(12.)
                         .background(Color::Selection)
                         .border(1., ui.theme().subtle_border(Color::Accent))
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .show(ui, |ui| {
                             glyph(
                                 ui,

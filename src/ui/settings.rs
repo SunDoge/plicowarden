@@ -251,13 +251,11 @@ impl Warden {
                 .gap(12.)
                 .show(ui, |ui| {
                     column()
-                        .width(40.)
-                        .height(40.)
+                        .size(40., 40.)
                         .radius(20.)
                         .shrink(0.)
                         .background(Color::Selection)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .show(ui, |ui| {
                             text(format!("{initial}"))
                                 .font_size(16.)
@@ -635,13 +633,11 @@ impl Warden {
                 .align(Align::Center)
                 .show(ui, |ui| {
                     column()
-                        .width(34.)
-                        .height(34.)
+                        .size(34., 34.)
                         .shrink(0.)
                         .radius(RADIUS)
                         .background(Color::Control)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .show(ui, |ui| {
                             glyph(ui, "key", 16., if enabled { INK } else { MUTED });
                         });
@@ -1092,15 +1088,13 @@ impl Warden {
                 .gap(12.)
                 .show(ui, |ui| {
                     column()
-                        .width(44.)
-                        .height(44.)
+                        .size(44., 44.)
                         .shrink(0.)
                         .radius(12.)
                         .corner_smoothing(1.)
                         .background(Color::Literal(0x0f172a))
                         .border(1., Color::Literal(0x3b82f6))
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .show(ui, |ui| {
                             glyph(ui, "shield", 22., Color::Literal(0x93c5fd));
                         });

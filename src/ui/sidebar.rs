@@ -86,13 +86,11 @@ fn nav(
     };
     nav_item(ui, item, selected, disabled, |ui, active| {
         column()
-            .width(20.)
-            .height(20.)
+            .size(20., 20.)
             .shrink(0.)
             .position(plico::Position::Relative)
             .radius(6.)
-            .align(Align::Center)
-            .justify(Justify::Center)
+            .center()
             .background(if name == "folder" {
                 Color::Rgba(0)
             } else {
@@ -119,7 +117,10 @@ fn nav(
 }
 /// A collapsible sidebar section heading: a chevron and the quiet title.
 #[component]
-fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
+fn sidebar_section(ui: &mut Ui, label: &str, open: bool, top_inset: f32) -> bool {
+    if top_inset > 0. {
+        column().height(top_inset - GAP).shrink(0.).show(ui, |_| {});
+    }
     button_base(ui.msg(label))
         .width_full()
         .height(ROW)
@@ -142,7 +143,7 @@ fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
             );
 
             text(ui.msg(label))
-                .font_size(type_size::CAPTION)
+                .font_size(type_size::BODY - 1.)
                 .weight(600)
                 .color(MUTED)
                 .show(ui);
@@ -271,29 +272,23 @@ fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> b
     };
     nav_item(ui, item, selected, disabled, |ui, active| {
         // Branches replace the folder with a disclosure in the same lane.
-        column()
-            .width(20.)
-            .height(20.)
-            .shrink(0.)
-            .align(Align::Center)
-            .justify(Justify::Center)
-            .show(ui, |ui| {
-                let ink = if active {
-                    Color::Literal(0xffffff)
-                } else {
-                    Color::Accent
-                };
-                if row.has_children {
-                    glyph_transition(
-                        ui,
-                        if row.open { "chevron-down" } else { "chevron" },
-                        10.,
-                        if selected { ink } else { MUTED },
-                    );
-                } else {
-                    glyph(ui, "folder", 18., ink);
-                }
-            });
+        column().size(20., 20.).shrink(0.).center().show(ui, |ui| {
+            let ink = if active {
+                Color::Literal(0xffffff)
+            } else {
+                Color::Accent
+            };
+            if row.has_children {
+                glyph_transition(
+                    ui,
+                    if row.open { "chevron-down" } else { "chevron" },
+                    10.,
+                    if selected { ink } else { MUTED },
+                );
+            } else {
+                glyph(ui, "folder", 18., ink);
+            }
+        });
     })
 }
 
@@ -388,7 +383,7 @@ impl Warden {
                     })
                     .collect::<Vec<_>>();
                     let items_height = sidebar_rows_height(7 + extra.len());
-                    if sidebar_section(ui, "Items", self.sidebar_items_open) {
+                    if sidebar_section(ui, "Items", self.sidebar_items_open, 0.) {
                         self.sidebar_items_open = !self.sidebar_items_open;
                         ui.request_rebuild();
                     }
@@ -487,7 +482,7 @@ impl Warden {
                         &mut folder_rows,
                     );
                     let folders_height = sidebar_rows_height(1 + folder_rows.len() + 1);
-                    if sidebar_section(ui, "Folders", self.sidebar_folders_open) {
+                    if sidebar_section(ui, "Folders", self.sidebar_folders_open, 10.) {
                         self.sidebar_folders_open = !self.sidebar_folders_open;
                         ui.request_rebuild();
                     }
@@ -579,7 +574,7 @@ impl Warden {
                             }
                         });
                     let utilities_height = sidebar_rows_height(6);
-                    if sidebar_section(ui, "Utilities", self.sidebar_utilities_open) {
+                    if sidebar_section(ui, "Utilities", self.sidebar_utilities_open, 10.) {
                         self.sidebar_utilities_open = !self.sidebar_utilities_open;
                         ui.request_rebuild();
                     }

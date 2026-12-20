@@ -65,8 +65,7 @@ fn totp_code_row(
         } else {
             Color::ControlHover
         })
-        .align(Align::Center)
-        .justify(Justify::Center)
+        .center()
         .shrink(0.)
         .show_children(ui, |ui| {
             glyph_transition(
@@ -139,15 +138,13 @@ impl Warden {
                             .gap(12.)
                             .show(ui, |ui| {
                                 column()
-                                    .width(40.)
-                                    .height(40.)
+                                    .size(40., 40.)
                                     .shrink(0.)
                                     .radius(10.)
                                     .corner_smoothing(1.)
                                     .background(Color::Literal(0xe0f2fe))
                                     .border(1., Color::Literal(0xbae6fd))
-                                    .align(Align::Center)
-                                    .justify(Justify::Center)
+                                    .center()
                                     .show(ui, |ui| {
                                         glyph(ui, "clock", 20., Color::Literal(0x0284c7));
                                     });
@@ -216,13 +213,11 @@ impl Warden {
                         .gap(10.)
                         .show(ui, |ui| {
                             column()
-                                .width(44.)
-                                .height(44.)
+                                .size(44., 44.)
                                 .radius(22.)
                                 .background(Color::Control)
                                 .border(1., EDGE)
-                                .align(Align::Center)
-                                .justify(Justify::Center)
+                                .center()
                                 .show(ui, |ui| {
                                     glyph(ui, "clock", 18., MUTED);
                                 });
@@ -345,8 +340,7 @@ impl Warden {
                                                                 .hover_background(
                                                                     Color::ControlHover,
                                                                 )
-                                                                .align(Align::Center)
-                                                                .justify(Justify::Center)
+                                                                .center()
                                                                 .shrink(0.)
                                                                 .show_children(ui, |ui| {
                                                                     text(ui.msg("Open"))
@@ -433,8 +427,7 @@ impl Warden {
                                                                         .hover_background(
                                                                             Color::ControlHover,
                                                                         )
-                                                                        .align(Align::Center)
-                                                                        .justify(Justify::Center)
+                                                                        .center()
                                                                         .shrink(0.)
                                                                         .show_children(ui, |ui| {
                                                                             glyph(

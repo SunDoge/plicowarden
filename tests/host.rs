@@ -108,9 +108,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
 #[test]
 fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
     use plico_desktop::EffectPayload;
-    use plico_renderer::{
-        Modifiers, Point, PointerButton, PointerEvent, PointerPhase, UiEvent, WindowCommand,
-    };
+    use plico_renderer::{Modifiers, Point, PointerPhase, UiEvent, WindowCommand};
     let mut app = Warden::default();
     app.custom_titlebar = true;
     let mut ui = Tester::new(Host::new(app, false), 1440, 1000).unwrap();
@@ -132,15 +130,8 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
         y: f64::from((bounds[1] + bounds[3]) / 2.),
     };
     for phase in [PointerPhase::Down, PointerPhase::Up, PointerPhase::Down] {
-        ui.dispatch_event(UiEvent::Pointer(PointerEvent {
-            phase,
-            position,
-            button: Some(PointerButton::Primary),
-            buttons: if phase == PointerPhase::Down { 1 } else { 0 },
-            modifiers: Modifiers::empty(),
-            properties: Default::default(),
-        }))
-        .unwrap();
+        ui.dispatch_event(UiEvent::mouse_drag(phase, position, Modifiers::empty()))
+            .unwrap();
         if phase == PointerPhase::Down {
             assert_ne!(
                 ui.snapshot().focus,

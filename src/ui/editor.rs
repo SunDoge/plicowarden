@@ -140,189 +140,176 @@ impl Warden {
         };
         let mut cancel = false;
         let mut save = false;
-        surface()
-            .width_full()
-            .height_full()
-            .gap(0.)
-            .clip(true)
-            .show(ui, |ui| {
-                row()
-                    .width_full()
-                    .padding_x(24.)
-                    .padding_y(16.)
-                    .justify(Justify::SpaceBetween)
-                    .align(Align::Center)
-                    .gap(12.)
-                    .shrink(0.)
-                    .show(ui, |ui| {
-                        column().gap(3.).width(0.).grow(1.).show(ui, |ui| {
-                            text(if draft.id.is_none() {
-                                ui.msg("New item")
-                            } else {
-                                ui.msg("Edit item")
-                            })
-                            .font_size(20.)
-                            .weight(700)
+        surface().size_full().gap(0.).clip(true).show(ui, |ui| {
+            row()
+                .width_full()
+                .padding_x(24.)
+                .padding_y(16.)
+                .justify(Justify::SpaceBetween)
+                .align(Align::Center)
+                .gap(12.)
+                .shrink(0.)
+                .show(ui, |ui| {
+                    column().gap(3.).width(0.).grow(1.).show(ui, |ui| {
+                        text(if draft.id.is_none() {
+                            ui.msg("New item")
+                        } else {
+                            ui.msg("Edit item")
+                        })
+                        .font_size(20.)
+                        .weight(700)
+                        .show(ui);
+                        text(ui.msg("Changes are encrypted before they leave this device."))
+                            .font_size(12.)
+                            .color(MUTED)
                             .show(ui);
-                            text(ui.msg("Changes are encrypted before they leave this device."))
-                                .font_size(12.)
-                                .color(MUTED)
-                                .show(ui);
-                        });
-                        if button(ui.msg("Cancel editing"))
-                            .icon(icons::get("close"))
-                            .ghost()
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                        {
-                            cancel = true;
-                        }
                     });
-                hairline_divider(ui);
-                scroll()
-                    .width_full()
-                    .height(0.)
-                    .grow(1.)
-                    .min_height(0.)
-                    .padding_x(24.)
-                    .padding_y(20.)
-                    .gap(16.)
-                    .show(ui, |ui| {
-                        inset_card().padding(16.).gap(12.).show(ui, |ui| {
-                            text(ui.msg("Item"))
-                                .font_size(12.)
-                                .weight(650)
-                                .color(INK)
-                                .show(ui);
-                            if draft.id.is_none() {
-                                let before = draft.kind.clone();
-                                column().width_full().gap(6.).show(ui, |ui| {
-                                    text(ui.msg("Item type"))
-                                        .font_size(12.)
-                                        .weight(600)
-                                        .color(MUTED)
-                                        .show(ui);
-                                    let entries = labeled_entries(
-                                        ui,
-                                        &[
-                                            ("login", "Login"),
-                                            ("note", "Secure note"),
-                                            ("card", "Card"),
-                                            ("identity", "Identity"),
-                                            ("ssh-key", "SSH key"),
-                                        ],
-                                    );
-                                    picker(ui, "Item type", &mut draft.kind, &entries);
-                                });
-                                if before != draft.kind {
-                                    draft.fields.retain(|k, _| k == "name" || k == "notes");
-                                    draft.password_visible = false;
-                                }
-                            }
-                            ui.keyed("name", |ui| {
-                                edit_field(ui, &mut draft, "name", "Item name");
-                            });
+                    if button(ui.msg("Cancel editing"))
+                        .icon(icons::get("close"))
+                        .ghost()
+                        .disabled(self.busy)
+                        .show(ui)
+                        .clicked()
+                    {
+                        cancel = true;
+                    }
+                });
+            hairline_divider(ui);
+            scroll()
+                .width_full()
+                .height(0.)
+                .grow(1.)
+                .min_height(0.)
+                .padding_x(24.)
+                .padding_y(20.)
+                .gap(16.)
+                .show(ui, |ui| {
+                    inset_card().padding(16.).gap(12.).show(ui, |ui| {
+                        text(ui.msg("Item"))
+                            .font_size(12.)
+                            .weight(650)
+                            .color(INK)
+                            .show(ui);
+                        if draft.id.is_none() {
+                            let before = draft.kind.clone();
                             column().width_full().gap(6.).show(ui, |ui| {
-                                text(ui.msg("Folder"))
+                                text(ui.msg("Item type"))
                                     .font_size(12.)
                                     .weight(600)
                                     .color(MUTED)
                                     .show(ui);
-                                let mut folders = vec![(String::new(), ui.msg("No folder").into())];
-                                folders.extend(
-                                    self.folders.iter().map(|f| (f.id.clone(), f.name.clone())),
+                                let entries = labeled_entries(
+                                    ui,
+                                    &[
+                                        ("login", "Login"),
+                                        ("note", "Secure note"),
+                                        ("card", "Card"),
+                                        ("identity", "Identity"),
+                                        ("ssh-key", "SSH key"),
+                                    ],
                                 );
-                                picker(ui, "Folder", &mut draft.folder, &folders);
+                                picker(ui, "Item type", &mut draft.kind, &entries);
                             });
-                            row()
-                                .gap(18.)
-                                .width_full()
-                                .wrap(true)
-                                .align(Align::Center)
-                                .padding_top(2.)
-                                .show(ui, |ui| {
-                                    checkbox(ui.msg("Favorite"), &mut draft.favorite).show(ui);
-                                    checkbox(
-                                        ui.msg(
-                                            "Require master password to open or change this item",
-                                        ),
-                                        &mut draft.reprompt,
-                                    )
-                                    .disabled(self.busy)
-                                    .show(ui);
-                                });
+                            if before != draft.kind {
+                                draft.fields.retain(|k, _| k == "name" || k == "notes");
+                                draft.password_visible = false;
+                            }
+                        }
+                        ui.keyed("name", |ui| {
+                            edit_field(ui, &mut draft, "name", "Item name");
                         });
-                        inset_card().padding(16.).gap(12.).show(ui, |ui| {
-                            text(ui.msg("Fields"))
+                        column().width_full().gap(6.).show(ui, |ui| {
+                            text(ui.msg("Folder"))
                                 .font_size(12.)
-                                .weight(650)
-                                .color(INK)
+                                .weight(600)
+                                .color(MUTED)
                                 .show(ui);
-                            for &(key, label) in kind_fields(&draft.kind) {
-                                let show_generate =
-                                    draft.kind == "login" && key == "password" && !self.busy;
-                                let generate = ui.keyed(key, |ui| {
-                                    edit_field_with_action(
-                                        ui,
-                                        &mut draft,
-                                        key,
-                                        label,
-                                        show_generate,
-                                    )
-                                });
-                                if generate {
-                                    match crate::generator::generate(24, true) {
-                                        Ok(value) => {
-                                            draft.buffer("password", true, false).set(value);
-                                        }
-                                        Err(error) => self.error = error.to_string(),
+                            let mut folders = vec![(String::new(), ui.msg("No folder").into())];
+                            folders.extend(
+                                self.folders.iter().map(|f| (f.id.clone(), f.name.clone())),
+                            );
+                            picker(ui, "Folder", &mut draft.folder, &folders);
+                        });
+                        row()
+                            .gap(18.)
+                            .width_full()
+                            .wrap(true)
+                            .align(Align::Center)
+                            .padding_top(2.)
+                            .show(ui, |ui| {
+                                checkbox(ui.msg("Favorite"), &mut draft.favorite).show(ui);
+                                checkbox(
+                                    ui.msg("Require master password to open or change this item"),
+                                    &mut draft.reprompt,
+                                )
+                                .disabled(self.busy)
+                                .show(ui);
+                            });
+                    });
+                    inset_card().padding(16.).gap(12.).show(ui, |ui| {
+                        text(ui.msg("Fields"))
+                            .font_size(12.)
+                            .weight(650)
+                            .color(INK)
+                            .show(ui);
+                        for &(key, label) in kind_fields(&draft.kind) {
+                            let show_generate =
+                                draft.kind == "login" && key == "password" && !self.busy;
+                            let generate = ui.keyed(key, |ui| {
+                                edit_field_with_action(ui, &mut draft, key, label, show_generate)
+                            });
+                            if generate {
+                                match crate::generator::generate(24, true) {
+                                    Ok(value) => {
+                                        draft.buffer("password", true, false).set(value);
                                     }
+                                    Err(error) => self.error = error.to_string(),
                                 }
                             }
-                        });
-                        inset_card().padding(16.).gap(8.).show(ui, |ui| {
-                            text(ui.msg("Notes"))
-                                .font_size(12.)
-                                .weight(650)
-                                .color(INK)
-                                .show(ui);
-                            ui.keyed("notes", |ui| {
-                                edit_field(ui, &mut draft, "notes", "");
-                            });
-                        });
-                        show_custom_fields_card(ui, &mut draft);
-                    });
-                hairline_divider(ui);
-                row()
-                    .width_full()
-                    .padding_x(24.)
-                    .padding_y(12.)
-                    .shrink(0.)
-                    .background(Color::Panel)
-                    .justify(Justify::SpaceBetween)
-                    .align(Align::Center)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        let empty = draft
-                            .fields
-                            .get("name")
-                            .is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
-                        text(if self.busy { ui.msg("Saving…") } else { "" })
-                            .font_size(12.)
-                            .color(MUTED)
-                            .show(ui);
-                        if button(ui.msg("Save item"))
-                            .icon(icons::get("save"))
-                            .primary()
-                            .disabled(self.busy || empty || !self.authenticated)
-                            .show(ui)
-                            .clicked()
-                        {
-                            save = true;
                         }
                     });
-            });
+                    inset_card().padding(16.).gap(8.).show(ui, |ui| {
+                        text(ui.msg("Notes"))
+                            .font_size(12.)
+                            .weight(650)
+                            .color(INK)
+                            .show(ui);
+                        ui.keyed("notes", |ui| {
+                            edit_field(ui, &mut draft, "notes", "");
+                        });
+                    });
+                    show_custom_fields_card(ui, &mut draft);
+                });
+            hairline_divider(ui);
+            row()
+                .width_full()
+                .padding_x(24.)
+                .padding_y(12.)
+                .shrink(0.)
+                .background(Color::Panel)
+                .justify(Justify::SpaceBetween)
+                .align(Align::Center)
+                .gap(10.)
+                .show(ui, |ui| {
+                    let empty = draft
+                        .fields
+                        .get("name")
+                        .is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
+                    text(if self.busy { ui.msg("Saving…") } else { "" })
+                        .font_size(12.)
+                        .color(MUTED)
+                        .show(ui);
+                    if button(ui.msg("Save item"))
+                        .icon(icons::get("save"))
+                        .primary()
+                        .disabled(self.busy || empty || !self.authenticated)
+                        .show(ui)
+                        .clicked()
+                    {
+                        save = true;
+                    }
+                });
+        });
         if !cancel {
             self.editor = Some(draft);
         }

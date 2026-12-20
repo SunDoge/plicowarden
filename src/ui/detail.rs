@@ -6,13 +6,25 @@ use crate::{
 use plico_tree::prelude::*;
 use plicowarden_sdk::{Request, service::ItemDetails};
 
+fn detail_content(compact: bool) -> plico_tree::widgets::Flex {
+    column()
+        .width_full()
+        .shrink(0.)
+        .position(plico::Position::Relative)
+        .clip(true)
+        .padding_x(if compact { 16. } else { 28. })
+        .padding_y(if compact { 16. } else { 24. })
+        .gap(if compact { 12. } else { 14. })
+}
+
 #[track_caller]
 fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
     let card = inset_card()
         .background(Color::Panel)
         .radius(12.)
         .padding_x(16.)
-        .padding_y(10.);
+        .padding_y(12.)
+        .gap(10.);
     if ui.theme().is_dark() || ui.display_preferences().high_contrast {
         return card;
     }
@@ -27,6 +39,26 @@ fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
         }),
         ambient: None,
     })
+}
+
+#[component]
+fn username_field(ui: &mut Ui, username: &str) {
+    column()
+        .width(0.)
+        .grow(1.)
+        .min_width(0.)
+        .gap(4.)
+        .show(ui, |ui| {
+            text(ui.msg("Username"))
+                .font_size(type_size::SECONDARY)
+                .weight(600)
+                .color(MUTED)
+                .show(ui);
+            text(username)
+                .font_size(type_size::BODY)
+                .weight(500)
+                .show(ui);
+        });
 }
 
 fn kind_label(kind: &str) -> &str {
@@ -186,169 +218,121 @@ impl Warden {
             self.show_live_detail(ui, item, compact);
             return;
         }
-        column()
-            .width_full()
-            .shrink(0.)
-            .position(plico::Position::Relative)
-            .clip(true)
-            .padding_x(if compact { 14. } else { 28. })
-            .padding_y(20.)
-            .gap(12.)
-            .show(ui, |ui| {
+        detail_content(compact).show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(16.)
+                .show(ui, |ui| {
+                    brand(ui, item, if compact { 46. } else { 56. });
+                    column()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(0.)
+                        .gap(3.)
+                        .show(ui, |ui| {
+                            text(&item.name)
+                                .font_size(type_size::TITLE)
+                                .weight(650)
+                                .show(ui);
+                            text(if item.site.is_empty() {
+                                ui.msg("Personal vault")
+                            } else {
+                                &item.site
+                            })
+                            .font_size(type_size::BODY)
+                            .color(MUTED)
+                            .show(ui);
+                        });
+                    if item.favorite {
+                        let amber = if ui.theme().is_dark() {
+                            Color::Literal(0xffcb74)
+                        } else {
+                            Color::Literal(0xb45309)
+                        };
+                        row()
+                            .padding_x(8.)
+                            .padding_y(4.)
+                            .radius(RADIUS)
+                            .background(ui.theme().subtle(amber))
+                            .border(1., ui.theme().subtle_border(amber))
+                            .align(Align::Center)
+                            .gap(5.)
+                            .show(ui, |ui| {
+                                glyph(ui, "star", 13., amber);
+                                text(ui.msg("Favorite"))
+                                    .font_size(type_size::SECONDARY)
+                                    .weight(600)
+                                    .color(amber)
+                                    .show(ui);
+                            });
+                    }
+                });
+            hairline_divider(ui);
+            if item.kind == "card" {
+                effects::payment_card_visual(
+                    ui,
+                    &item.name,
+                    "•••• •••••• •1004",
+                    "DEMO USER",
+                    "08/29",
+                );
+            }
+            credentials_card(ui).show(ui, |ui| {
                 row()
                     .width_full()
                     .align(Align::Center)
-                    .gap(16.)
+                    .gap(10.)
                     .show(ui, |ui| {
-                        brand(ui, item, if compact { 46. } else { 56. });
-                        column()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(0.)
-                            .gap(3.)
-                            .show(ui, |ui| {
-                                text(&item.name)
-                                    .font_size(type_size::TITLE)
-                                    .weight(650)
-                                    .show(ui);
-                                text(if item.site.is_empty() {
-                                    ui.msg("Personal vault")
-                                } else {
-                                    &item.site
-                                })
-                                .font_size(type_size::BODY)
-                                .color(MUTED)
-                                .show(ui);
-                            });
-                        if item.favorite {
-                            let amber = if ui.theme().is_dark() {
-                                Color::Literal(0xffcb74)
-                            } else {
-                                Color::Literal(0xb45309)
-                            };
-                            row()
-                                .padding_x(8.)
-                                .padding_y(4.)
-                                .radius(RADIUS)
-                                .background(ui.theme().subtle(amber))
-                                .border(1., ui.theme().subtle_border(amber))
-                                .align(Align::Center)
-                                .gap(5.)
-                                .show(ui, |ui| {
-                                    glyph(ui, "star", 13., amber);
-                                    text(ui.msg("Favorite"))
-                                        .font_size(type_size::SECONDARY)
-                                        .weight(600)
-                                        .color(amber)
-                                        .show(ui);
-                                });
+                        username_field(ui, &item.user);
+                        let copied_user =
+                            effects::is_copied(ui, self.copied_feedback.as_ref(), "demo-username");
+                        if effects::copy_tool(ui, "Copy username", copied_user, false) {
+                            self.mark_copied("demo-username");
+                            self.preview_notice();
                         }
                     });
                 hairline_divider(ui);
-                if item.kind == "card" {
-                    effects::payment_card_visual(
-                        ui,
-                        &item.name,
-                        "•••• •••••• •1004",
-                        "DEMO USER",
-                        "08/29",
-                    );
-                }
-                credentials_card(ui).gap(5.).show(ui, |ui| {
-                    text(ui.msg("Username"))
-                        .font_size(type_size::SECONDARY)
-                        .weight(600)
-                        .color(MUTED)
-                        .show(ui);
+                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
                     row()
                         .width_full()
                         .align(Align::Center)
                         .justify(Justify::SpaceBetween)
                         .show(ui, |ui| {
-                            text(&item.user)
-                                .font_size(type_size::BODY)
-                                .weight(500)
+                            text(ui.msg("Password"))
+                                .font_size(type_size::SECONDARY)
+                                .weight(600)
+                                .color(MUTED)
                                 .show(ui);
-                            let copied_user = effects::is_copied(
+                            if tool(
                                 ui,
-                                self.copied_feedback.as_ref(),
-                                "demo-username",
-                            );
-                            if effects::copy_tool(ui, "Copy username", copied_user, false) {
-                                self.mark_copied("demo-username");
-                                self.preview_notice();
+                                if self.reveal { "eye-off" } else { "eye" },
+                                if self.reveal {
+                                    "Hide password"
+                                } else {
+                                    "Show password"
+                                },
+                                false,
+                            ) {
+                                self.reveal = !self.reveal;
                             }
                         });
-                    hairline_divider(ui);
-                    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                        row()
-                            .width_full()
-                            .align(Align::Center)
-                            .justify(Justify::SpaceBetween)
-                            .show(ui, |ui| {
-                                text(ui.msg("Password"))
-                                    .font_size(type_size::SECONDARY)
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
-                                if tool(
-                                    ui,
-                                    if self.reveal { "eye-off" } else { "eye" },
-                                    if self.reveal {
-                                        "Hide password"
-                                    } else {
-                                        "Show password"
-                                    },
-                                    false,
-                                ) {
-                                    self.reveal = !self.reveal;
-                                }
-                            });
-                        let displayed_password = if self.reveal {
-                            effects::cipher_scramble(ui, "sample-only-7X!", true)
-                        } else {
-                            effects::cipher_scramble(ui, "", false);
-                            "••••••••••••••••".to_owned()
-                        };
-                        text(&displayed_password)
-                            .font_size(17.)
-                            .weight(600)
-                            .font_family("monospace")
-                            .show(ui);
-                        effects::strength_meter(ui, 98., "Strong · unique");
-                    });
-                    hairline_divider(ui);
-                    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                        text(ui.msg("One-time code"))
-                            .font_size(type_size::SECONDARY)
-                            .weight(600)
-                            .color(MUTED)
-                            .show(ui);
-                        row()
-                            .width_full()
-                            .align(Align::Center)
-                            .gap(10.)
-                            .show(ui, |ui| {
-                                column().grow(1.).show(ui, |ui| {
-                                    text("522 · 719")
-                                        .font_size(type_size::TITLE)
-                                        .color(Color::Accent)
-                                        .weight(700)
-                                        .font_family("monospace")
-                                        .show(ui);
-                                });
-                                let countdown = demo_totp_remaining(ui, 30);
-                                totp_countdown(ui, countdown);
-                            });
-                        text(ui.msg("Demonstration code"))
-                            .font_size(type_size::SECONDARY)
-                            .color(MUTED)
-                            .show(ui);
-                    });
+                    let displayed_password = if self.reveal {
+                        effects::cipher_scramble(ui, "sample-only-7X!", true)
+                    } else {
+                        effects::cipher_scramble(ui, "", false);
+                        "••••••••••••••••".to_owned()
+                    };
+                    text(&displayed_password)
+                        .font_size(17.)
+                        .weight(600)
+                        .font_family("monospace")
+                        .show(ui);
+                    effects::strength_meter(ui, 98., "Strong · unique");
                 });
                 hairline_divider(ui);
-                column().width_full().gap(8.).show(ui, |ui| {
-                    text(ui.msg("Website"))
+                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
+                    text(ui.msg("One-time code"))
                         .font_size(type_size::SECONDARY)
                         .weight(600)
                         .color(MUTED)
@@ -358,122 +342,149 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            glyph(ui, "external", 16., Color::Accent);
-                            let site = if item.site.is_empty() {
-                                ui.msg("No website").into()
-                            } else {
-                                format!("https://{}", item.site)
-                            };
-                            column().width_full().grow(1.).show(ui, |ui| {
-                                text(&site).font_size(type_size::BODY).color(INK).show(ui);
+                            column().grow(1.).show(ui, |ui| {
+                                text("522 · 719")
+                                    .font_size(type_size::TITLE)
+                                    .color(Color::Accent)
+                                    .weight(700)
+                                    .font_family("monospace")
+                                    .show(ui);
                             });
+                            let countdown = demo_totp_remaining(ui, 30);
+                            totp_countdown(ui, countdown);
                         });
+                    text(ui.msg("Demonstration code"))
+                        .font_size(type_size::SECONDARY)
+                        .color(MUTED)
+                        .show(ui);
                 });
-                hairline_divider(ui);
-                inset_card()
-                    .background(Color::Panel)
-                    .padding_x(14.)
-                    .padding_y(8.)
-                    .gap(2.)
+            });
+            hairline_divider(ui);
+            column().width_full().gap(8.).show(ui, |ui| {
+                text(ui.msg("Website"))
+                    .font_size(type_size::SECONDARY)
+                    .weight(600)
+                    .color(MUTED)
+                    .show(ui);
+                row()
+                    .width_full()
+                    .align(Align::Center)
+                    .gap(10.)
                     .show(ui, |ui| {
-                        meta(ui, "person", "Vault", ui.msg("My vault"));
+                        glyph(ui, "external", 16., Color::Accent);
+                        let site = if item.site.is_empty() {
+                            ui.msg("No website").into()
+                        } else {
+                            format!("https://{}", item.site)
+                        };
+                        column().width_full().grow(1.).show(ui, |ui| {
+                            text(&site).font_size(type_size::BODY).color(INK).show(ui);
+                        });
+                    });
+            });
+            hairline_divider(ui);
+            inset_card()
+                .background(Color::Panel)
+                .padding_x(14.)
+                .padding_y(8.)
+                .gap(2.)
+                .show(ui, |ui| {
+                    meta(ui, "person", "Vault", ui.msg("My vault"));
+                    row()
+                        .width_full()
+                        .align(Align::Center)
+                        .gap(10.)
+                        .padding_y(4.)
+                        .show(ui, |ui| {
+                            glyph(ui, "key", 16., Color::Literal(0x6366f1));
+                            column().grow(1.).show(ui, |ui| {
+                                text(ui.msg("Passkey"))
+                                    .font_size(type_size::BODY)
+                                    .color(INK)
+                                    .show(ui);
+                            });
+                            if item.has_passkey {
+                                row()
+                                    .padding_x(7.)
+                                    .padding_y(2.)
+                                    .radius(4.)
+                                    .background(ui.theme().subtle(Color::Accent))
+                                    .border(1., ui.theme().subtle_border(Color::Accent))
+                                    .show(ui, |ui| {
+                                        text(ui.msg("1 passkey"))
+                                            .font_size(type_size::SECONDARY)
+                                            .weight(600)
+                                            .color(Color::Accent)
+                                            .show(ui);
+                                    });
+                            } else {
+                                text(ui.msg("Not configured"))
+                                    .font_size(type_size::BODY)
+                                    .color(MUTED)
+                                    .show(ui);
+                            }
+                        });
+                    self.health.show_findings(ui, &item.id);
+                });
+            hairline_divider(ui);
+            column().width_full().gap(6.).show(ui, |ui| {
+                text(ui.msg("Notes"))
+                    .font_size(type_size::SECONDARY)
+                    .weight(600)
+                    .color(MUTED)
+                    .show(ui);
+                text(ui.msg("Recovery codes are in the “Account recovery” note."))
+                    .font_size(type_size::BODY)
+                    .show(ui);
+            });
+            hairline_divider(ui);
+            column().width_full().gap(8.).show(ui, |ui| {
+                row()
+                    .width_full()
+                    .justify(Justify::SpaceBetween)
+                    .align(Align::Center)
+                    .show(ui, |ui| {
+                        text(ui.msg("Attachments"))
+                            .font_size(type_size::SECONDARY)
+                            .weight(600)
+                            .color(MUTED)
+                            .show(ui);
+                        text(ui.msg("2 files"))
+                            .font_size(type_size::SECONDARY)
+                            .color(MUTED)
+                            .show(ui);
+                    });
+                for (name, size) in [
+                    ("recovery-codes.txt", "912 bytes"),
+                    ("backup-2fa.pdf", "48 KB"),
+                ] {
+                    ui.keyed(name, |ui| {
                         row()
                             .width_full()
                             .align(Align::Center)
-                            .gap(10.)
-                            .padding_y(4.)
+                            .gap(12.)
+                            .padding_x(10.)
+                            .padding_y(8.)
+                            .radius(RADIUS)
+                            .background(Color::Control)
+                            .border(1., EDGE)
                             .show(ui, |ui| {
-                                glyph(ui, "key", 16., Color::Literal(0x6366f1));
-                                column().grow(1.).show(ui, |ui| {
-                                    text(ui.msg("Passkey"))
-                                        .font_size(type_size::BODY)
-                                        .color(INK)
-                                        .show(ui);
-                                });
-                                if item.has_passkey {
-                                    row()
-                                        .padding_x(7.)
-                                        .padding_y(2.)
-                                        .radius(4.)
-                                        .background(ui.theme().subtle(Color::Accent))
-                                        .border(1., ui.theme().subtle_border(Color::Accent))
-                                        .show(ui, |ui| {
-                                            text(ui.msg("1 passkey"))
-                                                .font_size(type_size::SECONDARY)
-                                                .weight(600)
-                                                .color(Color::Accent)
-                                                .show(ui);
-                                        });
-                                } else {
-                                    text(ui.msg("Not configured"))
-                                        .font_size(type_size::BODY)
+                                glyph(ui, "note", 18., MUTED);
+                                column().grow(1.).gap(2.).show(ui, |ui| {
+                                    text(name).font_size(type_size::BODY).weight(500).show(ui);
+                                    text(size)
+                                        .font_size(type_size::SECONDARY)
                                         .color(MUTED)
                                         .show(ui);
+                                });
+                                if tool(ui, "eye", &format!("Preview {name}"), false) {
+                                    self.preview_notice();
                                 }
                             });
-                        self.health.show_findings(ui, &item.id);
                     });
-                hairline_divider(ui);
-                column().width_full().gap(6.).show(ui, |ui| {
-                    text(ui.msg("Notes"))
-                        .font_size(type_size::SECONDARY)
-                        .weight(600)
-                        .color(MUTED)
-                        .show(ui);
-                    text(ui.msg("Recovery codes are in the “Account recovery” note."))
-                        .font_size(type_size::BODY)
-                        .show(ui);
-                });
-                hairline_divider(ui);
-                column().width_full().gap(8.).show(ui, |ui| {
-                    row()
-                        .width_full()
-                        .justify(Justify::SpaceBetween)
-                        .align(Align::Center)
-                        .show(ui, |ui| {
-                            text(ui.msg("Attachments"))
-                                .font_size(type_size::SECONDARY)
-                                .weight(600)
-                                .color(MUTED)
-                                .show(ui);
-                            text(ui.msg("2 files"))
-                                .font_size(type_size::SECONDARY)
-                                .color(MUTED)
-                                .show(ui);
-                        });
-                    for (name, size) in [
-                        ("recovery-codes.txt", "912 bytes"),
-                        ("backup-2fa.pdf", "48 KB"),
-                    ] {
-                        ui.keyed(name, |ui| {
-                            row()
-                                .width_full()
-                                .align(Align::Center)
-                                .gap(12.)
-                                .padding_x(10.)
-                                .padding_y(8.)
-                                .radius(RADIUS)
-                                .background(Color::Control)
-                                .border(1., EDGE)
-                                .show(ui, |ui| {
-                                    glyph(ui, "note", 18., MUTED);
-                                    column().grow(1.).gap(2.).show(ui, |ui| {
-                                        text(name).font_size(type_size::BODY).weight(500).show(ui);
-                                        text(size)
-                                            .font_size(type_size::SECONDARY)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    });
-                                    if tool(ui, "eye", &format!("Preview {name}"), false) {
-                                        self.preview_notice();
-                                    }
-                                });
-                        });
-                    }
-                });
-                self.show_item_id_section(ui, &item.id);
+                }
             });
-        column().padding_x(4.).show(ui, |ui| {
+            self.show_item_id_section(ui, &item.id);
             text(ui.msg("Sample data · no connection to Bitwarden or Vaultwarden"))
                 .font_size(type_size::SECONDARY)
                 .color(MUTED)
@@ -518,8 +529,7 @@ impl Warden {
             .border(1., EDGE)
             .background(Color::Panel)
             .hover_background(Color::ControlHover)
-            .align(Align::Center)
-            .justify(Justify::Center)
+            .center()
             .shrink(0.)
             .disabled(self.busy || !editable)
             .show_children(ui, |ui| {
@@ -571,13 +581,11 @@ impl Warden {
                 ] {
                     if ui.keyed(action, |ui| {
                         button_base(ui.msg(label))
-                            .width(26.)
-                            .height(26.)
+                            .size(26., 26.)
                             .padding(0.)
                             .radius(5.)
                             .border(0., EDGE)
-                            .justify(Justify::Center)
-                            .align(Align::Center)
+                            .center()
                             .background(Color::Rgba(0))
                             .hover_background(Color::ControlHover)
                             .disabled(self.busy || !editable)
@@ -628,178 +636,169 @@ impl Warden {
     fn show_live_detail(&mut self, ui: &mut Ui, item: &Item, compact: bool) {
         let details = self.details.take();
         let editable = details.as_ref().is_some_and(|d| d.editable);
-        column()
-            .width_full()
-            .shrink(0.)
-            .position(plico::Position::Relative)
-            .clip(true)
-            .padding_x(if compact { 14. } else { 28. })
-            .padding_y(20.)
-            .gap(12.)
-            .show(ui, |ui| {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(16.)
-                    .wrap(true)
-                    .show(ui, |ui| {
-                        row()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(200.)
-                            .align(Align::Center)
-                            .gap(16.)
-                            .show(ui, |ui| {
-                                brand(ui, item, if compact { 46. } else { 56. });
-                                column()
-                                    .width(0.)
-                                    .grow(1.)
-                                    .min_width(0.)
-                                    .gap(3.)
-                                    .show(ui, |ui| {
-                                        text(&item.name)
-                                            .font_size(type_size::TITLE)
-                                            .weight(650)
-                                            .show(ui);
-                                        text(details.as_ref().and_then(|d| d.uris.first()).map_or(
-                                            ui.msg(kind_label(&item.kind)),
-                                            String::as_str,
-                                        ))
-                                        .font_size(type_size::BODY)
-                                        .color(MUTED)
-                                        .show(ui);
-                                    });
-                            });
-                        let loading_visible = self.detail_ticket.is_some()
-                            && self.selected != item.id
-                            && self.detail_loading_started_at.is_some_and(|started| {
-                                let reveal_at =
-                                    started.saturating_add(std::time::Duration::from_millis(180));
-                                if ui.now() < reveal_at {
-                                    ui.request_rebuild_at(reveal_at);
-                                    false
-                                } else {
-                                    true
-                                }
-                            });
-                        if loading_visible {
-                            let progress = loop_progress(
-                                ui,
-                                "detail-switch-progress",
-                                std::time::Duration::from_millis(900),
-                                plico::Easing::Linear,
-                            );
-                            row()
-                                .shrink(0.)
-                                .align(Align::Center)
-                                .gap(8.)
-                                .show(ui, |ui| {
-                                    progress_ring_sized(
-                                        ui,
-                                        progress.max(0.08),
-                                        20.,
-                                        2.,
-                                        Color::Accent,
-                                        EDGE,
-                                    );
-                                    text(ui.msg("Opening…"))
-                                        .font_size(type_size::SECONDARY)
-                                        .color(MUTED)
-                                        .show(ui);
-                                });
-                        } else {
-                            row()
-                                .shrink(0.)
-                                .align(Align::Center)
-                                .gap(4.)
-                                .show(ui, |ui| {
-                                    self.show_item_actions(ui, item, editable);
-                                });
-                        }
-                    });
-                // While details round-trip, keep the pane's shape: same-sized
-                // placeholder cards pulse in place of the real fields, so switching items never
-                // collapses and re-expands the layout. Screen readers get one Loading status.
-                if details.is_none()
-                    && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
-                {
-                    hairline_divider(ui);
-                    inset_card()
-                        .background(Color::Panel)
-                        .padding(16.)
-                        .gap(8.)
+        detail_content(compact).show(ui, |ui| {
+            row()
+                .width_full()
+                .align(Align::Center)
+                .gap(16.)
+                .wrap(true)
+                .show(ui, |ui| {
+                    row()
+                        .width(0.)
+                        .grow(1.)
+                        .min_width(200.)
+                        .align(Align::Center)
+                        .gap(16.)
                         .show(ui, |ui| {
-                            text(ui.msg("This item is protected by your master password."))
-                                .color(MUTED)
-                                .show(ui);
-                            if button(ui.msg("Confirm master password"))
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
-                            {
-                                self.require_item_confirmation(
-                                    Box::new(Request::Details(item.id.clone())),
-                                    None,
-                                );
+                            brand(ui, item, if compact { 46. } else { 56. });
+                            column()
+                                .width(0.)
+                                .grow(1.)
+                                .min_width(0.)
+                                .gap(3.)
+                                .show(ui, |ui| {
+                                    text(&item.name)
+                                        .font_size(type_size::TITLE)
+                                        .weight(650)
+                                        .show(ui);
+                                    text(
+                                        details
+                                            .as_ref()
+                                            .and_then(|d| d.uris.first())
+                                            .map_or(ui.msg(kind_label(&item.kind)), String::as_str),
+                                    )
+                                    .font_size(type_size::BODY)
+                                    .color(MUTED)
+                                    .show(ui);
+                                });
+                        });
+                    let loading_visible = self.detail_ticket.is_some()
+                        && self.selected != item.id
+                        && self.detail_loading_started_at.is_some_and(|started| {
+                            let reveal_at =
+                                started.saturating_add(std::time::Duration::from_millis(180));
+                            if ui.now() < reveal_at {
+                                ui.request_rebuild_at(reveal_at);
+                                false
+                            } else {
+                                true
                             }
                         });
-                }
-                if details.is_none() && self.detail_ticket.is_some() {
-                    hairline_divider(ui);
-                    let pulse = loop_progress(
-                        ui,
-                        "detail-pulse",
-                        std::time::Duration::from_millis(1200),
-                        plico::Easing::EaseInOut,
-                    );
-                    let shade = 0.55 + 0.45 * pulse;
-                    inset_card()
-                        .background(Color::Panel)
-                        .padding_x(14.)
-                        .padding_y(12.)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            text(ui.msg("Loading details"))
-                                .font_size(type_size::SECONDARY)
-                                .color(MUTED)
-                                .show(ui);
-                            skeleton_bone(ui, shade);
-                        });
-                    inset_card()
-                        .background(Color::Panel)
-                        .padding_x(14.)
-                        .padding_y(12.)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            text(ui.msg("Loading fields"))
-                                .font_size(type_size::SECONDARY)
-                                .color(MUTED)
-                                .show(ui);
-                            skeleton_bone(ui, shade);
-                            skeleton_bone(ui, shade);
-                        });
-                }
-                if let Some(detail) = &details {
-                    hairline_divider(ui);
-                    if detail.kind == "card" {
-                        self.show_live_card_section(ui, item, detail);
+                    if loading_visible {
+                        let progress = loop_progress(
+                            ui,
+                            "detail-switch-progress",
+                            std::time::Duration::from_millis(900),
+                            plico::Easing::Linear,
+                        );
+                        row()
+                            .shrink(0.)
+                            .align(Align::Center)
+                            .gap(8.)
+                            .show(ui, |ui| {
+                                progress_ring_sized(
+                                    ui,
+                                    progress.max(0.08),
+                                    20.,
+                                    2.,
+                                    Color::Accent,
+                                    EDGE,
+                                );
+                                text(ui.msg("Opening…"))
+                                    .font_size(type_size::SECONDARY)
+                                    .color(MUTED)
+                                    .show(ui);
+                            });
+                    } else {
+                        row()
+                            .shrink(0.)
+                            .align(Align::Center)
+                            .gap(4.)
+                            .show(ui, |ui| {
+                                self.show_item_actions(ui, item, editable);
+                            });
                     }
-                    self.show_live_credentials_section(ui, item, detail);
-                    self.health.show_findings(ui, &item.id);
-                    self.show_live_passkeys_section(ui, detail);
-                    self.show_live_metadata_section(ui, item, detail);
-                    if !detail.fields.is_empty() {
-                        self.show_live_custom_fields(ui, detail);
-                    }
-                    let can_change_attachments = detail.editable && !detail.deleted;
-                    if !detail.attachments.is_empty() || can_change_attachments {
-                        self.show_live_attachments(ui, item, detail, can_change_attachments);
-                    }
-                    self.show_item_id_section(ui, &item.id);
+                });
+            // While details round-trip, keep the pane's shape: same-sized
+            // placeholder cards pulse in place of the real fields, so switching items never
+            // collapses and re-expands the layout. Screen readers get one Loading status.
+            if details.is_none()
+                && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
+            {
+                hairline_divider(ui);
+                inset_card()
+                    .background(Color::Panel)
+                    .padding(16.)
+                    .gap(8.)
+                    .show(ui, |ui| {
+                        text(ui.msg("This item is protected by your master password."))
+                            .color(MUTED)
+                            .show(ui);
+                        if button(ui.msg("Confirm master password"))
+                            .disabled(self.busy)
+                            .show(ui)
+                            .clicked()
+                        {
+                            self.require_item_confirmation(
+                                Box::new(Request::Details(item.id.clone())),
+                                None,
+                            );
+                        }
+                    });
+            }
+            if details.is_none() && self.detail_ticket.is_some() {
+                hairline_divider(ui);
+                let pulse = loop_progress(
+                    ui,
+                    "detail-pulse",
+                    std::time::Duration::from_millis(1200),
+                    plico::Easing::EaseInOut,
+                );
+                let shade = 0.55 + 0.45 * pulse;
+                inset_card()
+                    .background(Color::Panel)
+                    .padding_x(14.)
+                    .padding_y(12.)
+                    .gap(8.)
+                    .show(ui, |ui| {
+                        text(ui.msg("Loading details"))
+                            .font_size(type_size::SECONDARY)
+                            .color(MUTED)
+                            .show(ui);
+                        skeleton_bone(ui, shade);
+                    });
+                inset_card()
+                    .background(Color::Panel)
+                    .padding_x(14.)
+                    .padding_y(12.)
+                    .gap(8.)
+                    .show(ui, |ui| {
+                        text(ui.msg("Loading fields"))
+                            .font_size(type_size::SECONDARY)
+                            .color(MUTED)
+                            .show(ui);
+                        skeleton_bone(ui, shade);
+                        skeleton_bone(ui, shade);
+                    });
+            }
+            if let Some(detail) = &details {
+                hairline_divider(ui);
+                if detail.kind == "card" {
+                    self.show_live_card_section(ui, item, detail);
                 }
-            });
-        self.details = details;
-        column().padding_x(4.).width_full().show(ui, |ui| {
+                self.show_live_credentials_section(ui, item, detail);
+                self.health.show_findings(ui, &item.id);
+                self.show_live_passkeys_section(ui, detail);
+                self.show_live_metadata_section(ui, item, detail);
+                if !detail.fields.is_empty() {
+                    self.show_live_custom_fields(ui, detail);
+                }
+                let can_change_attachments = detail.editable && !detail.deleted;
+                if !detail.attachments.is_empty() || can_change_attachments {
+                    self.show_live_attachments(ui, item, detail, can_change_attachments);
+                }
+                self.show_item_id_section(ui, &item.id);
+            }
             text(format!(
                 "Auto-lock after {} minutes of inactivity",
                 self.active_security.auto_lock_minutes
@@ -808,6 +807,7 @@ impl Warden {
             .color(MUTED)
             .show(ui);
         });
+        self.details = details;
     }
 
     #[component]
@@ -953,29 +953,14 @@ impl Warden {
         if username.is_none() && !detail.has_password && !detail.has_totp {
             return;
         }
-        credentials_card(ui).gap(10.).show(ui, |ui| {
+        credentials_card(ui).show(ui, |ui| {
             if let Some(username) = username {
                 row()
                     .width_full()
                     .align(Align::Center)
                     .gap(10.)
                     .show(ui, |ui| {
-                        column()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(0.)
-                            .gap(4.)
-                            .show(ui, |ui| {
-                                text(ui.msg("Username"))
-                                    .font_size(type_size::SECONDARY)
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
-                                text(username)
-                                    .font_size(type_size::BODY)
-                                    .weight(500)
-                                    .show(ui);
-                            });
+                        username_field(ui, username);
                         if tool(ui, "copy", "Copy username", self.busy) {
                             self.request(Request::CopyField {
                                 id: item.id.clone(),
@@ -1642,8 +1627,7 @@ impl Warden {
                         .border(0., EDGE)
                         .background(Color::Rgba(0))
                         .hover_background(Color::ControlHover)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .shrink(0.)
                         .show_children(ui, |ui| {
                             text(ui.msg(label))

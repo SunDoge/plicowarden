@@ -47,6 +47,11 @@ impl FrameSource for DesktopSource {
                 && app.appearance.theme == crate::appearance::ThemeMode::System;
             app.system_dark = dark;
         }
+        if let UiEvent::Focus(active) = &event {
+            let app = &mut self.0.view.app;
+            changed = app.custom_titlebar && app.window_active != *active;
+            app.window_active = *active;
+        }
         let mut response = self.0.handle_event(event);
         if changed {
             self.0.request_rebuild();
@@ -121,6 +126,19 @@ mod tests {
     use super::*;
     use crate::{Warden, appearance::ThemeMode};
     use plico_tree::TreeView;
+    #[test]
+    fn custom_window_controls_follow_activation_without_counting_it_as_activity() {
+        let mut app = Warden::default();
+        app.custom_titlebar = true;
+        let mut source = DesktopSource::new(Host::new(app, false));
+        for active in [false, true] {
+            let event = UiEvent::Focus(active);
+            assert!(!is_activity(&event));
+            assert!(source.handle_event(event).request_redraw);
+            assert_eq!(source.0.view.app.window_active, active);
+        }
+    }
+
     #[test]
     fn system_appearance_tracks_window_metrics_but_manual_mode_wins() {
         let mut source = DesktopSource::new(Host::new(Warden::default(), false));

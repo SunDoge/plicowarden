@@ -7,9 +7,9 @@ use plico_tree::widgets::{Button, Flex};
 pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
 // Desktop type roles are in logical points, independent of display scale.
 pub(crate) mod type_size {
-    pub const CAPTION: f32 = 11.;
+    pub const CAPTION: f32 = if cfg!(target_os = "macos") { 11. } else { 12. };
     pub const SECONDARY: f32 = 12.;
-    pub const BODY: f32 = 13.;
+    pub const BODY: f32 = if cfg!(target_os = "macos") { 13. } else { 14. };
     pub const TITLE: f32 = 22.;
 }
 
@@ -197,8 +197,7 @@ pub(crate) fn hairline_divider(ui: &mut Ui) {
 #[component]
 pub(crate) fn vertical_divider(ui: &mut Ui, height: f32) {
     column()
-        .width(1.)
-        .height(height)
+        .size(1., height)
         .shrink(0.)
         .background(EDGE)
         .show(ui, |_| {});
@@ -326,8 +325,7 @@ pub fn toolbar_action(
         .border(0., EDGE)
         .background(bg)
         .hover_background(hover)
-        .align(Align::Center)
-        .justify(Justify::Center)
+        .center()
         .shrink(0.)
         .disabled(disabled)
         .show_children(ui, |ui| {
@@ -414,8 +412,7 @@ pub(crate) fn reveal_password_input(
             let action = ui.msg(if is_visible { hide_label } else { show_label });
             toggled = button_base(action)
                 .absolute_right(4., 4.)
-                .width(28.)
-                .height(28.)
+                .size(28., 28.)
                 .padding(6.)
                 .radius(RADIUS)
                 .background(Color::Rgba(0))
@@ -451,8 +448,7 @@ pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
     let radius = (size * 0.26).round();
     column()
         .position(plico::Position::Relative)
-        .width(size)
-        .height(size)
+        .size(size, size)
         .shrink(0.)
         .radius(radius)
         .corner_smoothing(1.)
@@ -461,8 +457,7 @@ pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
             if item.icon.is_some() { 1. } else { 0. },
             ui.theme().with_alpha(INK, 0.12),
         )
-        .align(Align::Center)
-        .justify(Justify::Center)
+        .center()
         .show(ui, |ui| {
             if item.icon.is_none() {
                 super::effects::tint_finish(ui, tile, radius, 1.);

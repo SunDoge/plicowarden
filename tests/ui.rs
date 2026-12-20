@@ -515,20 +515,12 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
 
 #[test]
 fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
-    use plico::{KeyEvent, KeyLocation, KeyPhase, Modifiers};
+    use plico::{KeyEvent, KeyPhase, Modifiers};
     use plico_tree::TreeView;
     fn shortcut(key: &str, modifiers: Modifiers) -> KeyEvent {
         KeyEvent {
-            phase: KeyPhase::Down,
-            key: key.into(),
-            key_without_modifiers: key.into(),
             code: format!("Key{}", key.to_uppercase()),
-            text: None,
-            text_with_all_modifiers: None,
-            location: KeyLocation::Standard,
-            modifiers,
-            repeat: false,
-            synthetic: false,
+            ..KeyEvent::logical(KeyPhase::Down, key, modifiers)
         }
     }
     let mut app = Warden::default();
@@ -563,20 +555,12 @@ fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
 
 #[test]
 fn arrow_keys_move_the_list_selection() {
-    use plico::{KeyEvent, KeyLocation, KeyPhase, Modifiers};
+    use plico::{KeyEvent, KeyPhase, Modifiers};
     use plico_tree::TreeView;
     fn arrow(key: &str) -> KeyEvent {
         KeyEvent {
-            phase: KeyPhase::Down,
-            key: key.into(),
-            key_without_modifiers: key.into(),
             code: key.into(),
-            text: None,
-            text_with_all_modifiers: None,
-            location: KeyLocation::Standard,
-            modifiers: Modifiers::empty(),
-            repeat: false,
-            synthetic: false,
+            ..KeyEvent::logical(KeyPhase::Down, key, Modifiers::empty())
         }
     }
     let mut app = Warden::default();
@@ -712,7 +696,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
 
 #[test]
 fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
-    use plico_renderer::{PaintCommand, Point, PointerButton, PointerEvent, PointerPhase, UiEvent};
+    use plico_renderer::{PaintCommand, Point, PointerPhase, UiEvent};
     use plico_tree::widgets::SvgWidget;
 
     let mut app = PreviewConfig {
@@ -778,21 +762,13 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
     };
     let resting = black_fills(&ui);
     assert!(resting.iter().any(|alpha| (alpha - 0.12).abs() < 0.01));
-    for (phase, button, buttons) in [
-        (PointerPhase::Move, None, 0),
-        (PointerPhase::Down, Some(PointerButton::Primary), 1),
-        (PointerPhase::Up, Some(PointerButton::Primary), 0),
-    ] {
-        ui.dispatch_event(UiEvent::Pointer(PointerEvent {
-            phase,
-            position: Point { x: 600., y: 700. },
-            button,
-            buttons,
-            modifiers: Default::default(),
-            properties: Default::default(),
-        }))
-        .unwrap();
-        if phase != PointerPhase::Up {
+    let point = Point { x: 600., y: 700. };
+    let [down, up] = UiEvent::click(point);
+    for event in [UiEvent::mouse_move(point), down, up] {
+        let released =
+            matches!(&event, UiEvent::Pointer(pointer) if pointer.phase == PointerPhase::Up);
+        ui.dispatch_event(event).unwrap();
+        if !released {
             assert!(ui.view().notification_open);
             assert_eq!(black_fills(&ui), resting);
         }
@@ -847,7 +823,7 @@ fn sidebar_icons_and_labels_share_the_button_center() {
 
 #[test]
 fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
-    use plico_renderer::{PaintCommand, PointerButton, PointerEvent, PointerPhase, UiEvent};
+    use plico_renderer::{PaintCommand, UiEvent};
     use plico_tree::TreeView;
 
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
@@ -878,19 +854,8 @@ fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
     };
     let before = row_title(&ui);
     let outlines_before = outline_count(&ui);
-    for (phase, buttons) in [(PointerPhase::Down, 1), (PointerPhase::Up, 0)] {
-        ui.dispatch_event(UiEvent::Pointer(PointerEvent {
-            phase,
-            position: plico_renderer::Point {
-                x: ((row[0] + row[2]) / 2.).into(),
-                y: ((row[1] + row[3]) / 2.).into(),
-            },
-            button: Some(PointerButton::Primary),
-            buttons,
-            modifiers: Default::default(),
-            properties: Default::default(),
-        }))
-        .unwrap();
+    for event in UiEvent::click(plico_renderer::Point::center_of(row)) {
+        ui.dispatch_event(event).unwrap();
     }
     assert_eq!(ui.view().selected, "linear");
     assert_eq!(row_title(&ui)[0], before[0]);
@@ -949,11 +914,20 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     click(&mut ui, "Continue");
     assert!(has_text(&ui, "bitwarden.com"));
     text(&mut ui, "Master password", "synthetic-secret");
+    let ime = ui.ime_state().expect("password field accepts composition");
+    assert_eq!(ime.purpose, plico_renderer::WidgetImePurpose::Password);
+    assert!(ime.surrounding_text.is_empty());
+    ui.dispatch_event(plico_renderer::UiEvent::ime_preedit("zhong", None))
+        .unwrap();
+    ui.dispatch_event(plico_renderer::UiEvent::ime_commit("中文ＡA"))
+        .unwrap();
+    assert!(ui.ime_state().unwrap().surrounding_text.is_empty());
+    assert!(!ui.text_evidence().contains("中文ＡA"));
     click(&mut ui, "Show master password");
     assert!(ui.view().login_show_password);
     assert_eq!(
         ui.view().password.with_value(str::to_owned),
-        "synthetic-secret"
+        "synthetic-secret中文ＡA"
     );
     click(&mut ui, "Hide master password");
     assert!(!ui.view().login_show_password);
@@ -2298,7 +2272,12 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
             .iter()
             .find_map(|node| {
                 let text = node.text_style()?;
-                (text.content == label && text.font_size == 13.).then_some(text.color)
+                let body_size = if cfg!(target_os = "macos") { 13. } else { 14. };
+                if text.content != label || text.font_size != body_size {
+                    return None;
+                }
+                assert_eq!(text.font_family_name(), None, "inherit the system UI font");
+                Some(text.color)
             })
             .unwrap()
     };
@@ -2325,4 +2304,37 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
         assert_eq!(title_color(&ui, "GitHub"), ink(list), "{focus}");
         assert_eq!(ui.view().selected, "github");
     }
+}
+
+#[test]
+fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
+    let mut app = Warden::default();
+    let names = ["!note", "1mail", "2bank", "alpha", "Apple", "中文"];
+    app.items.truncate(names.len());
+    for (item, name) in app.items.iter_mut().zip(names) {
+        item.name = name.into();
+    }
+    app.selected = app.items[0].id.clone();
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let headings = |ui: &Tester<Warden>| {
+        ui.nodes()
+            .iter()
+            .filter_map(|node| {
+                let style = node.text_style()?;
+                let label = node.text()?;
+                (style.font_size == 12.
+                    && style.weight == 600
+                    && matches!(label, "#" | "1" | "2" | "A" | "中"))
+                .then(|| label.to_owned())
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(headings(&ui), ["#", "1", "2", "A", "中"]);
+    click(&mut ui, "Reverse sort");
+    assert_eq!(headings(&ui), ["中", "A", "2", "1", "#"]);
+    click(&mut ui, "Sort by type");
+    assert!(headings(&ui).is_empty());
+    click(&mut ui, "Sort by name");
+    ui.update_view(|app| app.query = "alpha".into()).unwrap();
+    assert_eq!(headings(&ui), ["A"]);
 }
