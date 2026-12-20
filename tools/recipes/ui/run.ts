@@ -1,12 +1,18 @@
+import { parseArgs } from "node:util";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "../../..");
-const runnerPath = resolve(root, "reports/bun-ui-host.txt");
-const [flag, ...rest] = Bun.argv.slice(2);
-const quick = flag === "--no-build";
-const args = quick ? rest : Bun.argv.slice(2);
+const runnerPath = resolve(root, "reports/tyle-ui-host.txt");
+const { values } = parseArgs({
+  args: Bun.argv.slice(2),
+  options: {
+    "no-build": { type: "boolean" },
+    "test-name-pattern": { type: "string", short: "t" },
+  },
+});
+const filter = values["test-name-pattern"];
 let executable: string;
-if (quick) {
+if (values["no-build"]) {
   const cached = Bun.file(runnerPath);
   if (!(await cached.exists())) throw new Error("Build the UI test host first with bun run test:ui.");
   executable = (await cached.text()).trim();
@@ -33,9 +39,10 @@ if (quick) {
   await Bun.write(runnerPath, executable + "\n");
 }
 
-const tests = Bun.spawn([process.execPath, "test", "tools/recipes/ui", ...args], {
+// Only the checked-in Tyle suite is loaded. Bun file discovery would also
+// match old workspaces under reports/ when given an unanchored path.
+const tests = Bun.spawn([executable, ...(filter ? [filter] : [])], {
   cwd: root,
-  env: { ...Bun.env, PLICOWARDEN_UI_TEST_HOST: executable },
   stdout: "inherit",
   stderr: "inherit",
 });

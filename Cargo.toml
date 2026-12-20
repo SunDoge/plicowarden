@@ -86,6 +86,7 @@ default = []
 linux-bundled-freetype = ["plico-desktop/linux-bundled-freetype"]
 
 [dev-dependencies]
+tyle = { git = "https://github.com/SunDoge/tyle.git", rev = "169c6256e91381eb31c6496f3ac3cef0c997c79d" }
 plicowarden-test-support = { path = "crates/plicowarden-test-support" }
 pollster = "1"
 plico-wgpu.workspace = true

@@ -1,0 +1,129 @@
+// All screens and replies are synthetic. Each test starts with a fresh VM.
+fn phrase() -> str {
+    "paperweight-rinsing-pavilion-uncooked-unicycle"
+}
+
+#[test]
+fn totp_counts_down_with_virtual_clock() -> bool {
+    mount("", 950, 720);
+    expect(has_text("30"));
+    advance(1000);
+    expect(has_text("29"));
+    true
+}
+
+fn device_sign_in(width: u32) -> bool {
+    let email = "person@example.invalid";
+    mount("login", width, 680);
+    fill("Email address", email);
+    click("Continue");
+    fill("Master password", "discarded-fixture");
+    click("Log in with another device");
+    let waiting = inspect();
+    expect(waiting.password_empty);
+    let Some(ticket) = waiting.pending else { return false; };
+    expect(match waiting.last {
+        .DeviceLogin { ticket: sent, email: address } => sent == ticket && address == email,
+        _ => false,
+    });
+    let event = Fixture::DeviceFingerprint { ticket: ticket, phrase: phrase() };
+    inject(event);
+    expect(has_text(phrase()));
+    expect(inspect().busy);
+
+    click("Cancel sign-in");
+    inject(event);
+    expect(!has_text(phrase()));
+    let cancelled = inspect();
+    expect(!cancelled.authenticated && !cancelled.busy);
+    expect(cancelled.command_count == 1);
+    expect(match cancelled.last { .Disconnect => true, _ => false });
+    true
+}
+
+#[test]
+fn device_sign_in_ignores_late_reply_420px() -> bool { device_sign_in(420) }
+
+#[test]
+fn device_sign_in_ignores_late_reply_1000px() -> bool { device_sign_in(1000) }
+
+#[test]
+fn device_approval_waits_for_worker_reply() -> bool {
+    mount("login-approval", 1440, 1000);
+    let initial = inspect();
+    expect(initial.approvals == 1 && initial.approval_open);
+    expect(has_text("203.0.113.42"));
+    expect(has_text(phrase()));
+    click("Approve");
+    let waiting = inspect();
+    let id = "018f767d-6d67-7b5a-a281-9a54fd2f15b7";
+    expect(waiting.approvals == 1 && waiting.busy);
+    let Some(ticket) = waiting.pending else { return false; };
+    expect(match waiting.last {
+        .Approval { ticket: sent, id: request, approve } => approve && request == id && sent == ticket,
+        _ => false,
+    });
+    inject(Fixture::ApprovalAnswered { ticket: ticket, id: id, approved: true });
+    let done = inspect();
+    expect(done.approvals == 0 && !done.approval_open);
+    expect(done.notice == "Sign-in approved.");
+    inject(Fixture::LockedWithLateApproval);
+    let locked = inspect();
+    expect(locked.approvals == 0 && !locked.approval_open);
+    true
+}
+
+#[test]
+fn protected_quick_copy_can_cancel_after_failed_password() -> bool {
+    mount("password-reprompt", 1440, 1000);
+    click("Copy selected password");
+    let copy = inspect();
+    expect(match copy.last {
+        .CopyField { id, field } => id == "github" && field == "password",
+        _ => false,
+    });
+    let Some(ticket) = copy.pending else { return false; };
+    inject(Fixture::PasswordReprompt { ticket: ticket, incorrect: false });
+    expect(has_control("Confirm master password"));
+    fill("Master password", "synthetic-reprompt");
+    click("Confirm");
+    let confirmation = inspect();
+    expect(match confirmation.last {
+        .ConfirmCopy { id, field, fixture_password_matches } =>
+            id == "github" && field == "password" && fixture_password_matches,
+        _ => false,
+    });
+    let Some(reply) = confirmation.pending else { return false; };
+    inject(Fixture::PasswordReprompt { ticket: reply, incorrect: true });
+    expect(has_text("Incorrect master password."));
+    click("Cancel");
+    expect(match inspect().pending { .None => true, .Some(_) => false });
+    expect(!has_control("Confirm master password"));
+    true
+}
+
+#[test]
+fn edit_form_reveals_and_hides_saved_password() -> bool {
+    let password = "example-editor-password";
+    mount("edit-password", 1000, 720);
+    expect(!has_text(password));
+    click("Show password");
+    expect(has_control("Hide password"));
+    expect(!has_text(password));
+    click("Hide password");
+    expect(has_control("Show password"));
+    click("Show password");
+    click("Cancel editing");
+    mount("edit-password", 1000, 720);
+    expect(has_control("Show password"));
+    expect(!has_text(password));
+    true
+}
+
+#[test]
+fn sidebar_avatar_uses_account_email_initial() -> bool {
+    mount("folders", 1440, 1000);
+    expect(has_control("Switch account"));
+    expect(preceding_text("recipe@example.invalid") == "R");
+    true
+}
