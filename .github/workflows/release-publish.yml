@@ -121,7 +121,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             pkg-config libfontconfig1-dev libpango1.0-dev libwayland-dev \
-            libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libx11-dev libxi-dev libxcursor-dev \
             libxrandr-dev libxinerama-dev libgtk-4-dev
       - name: Install release Rust toolchain
         id: rust
@@ -266,7 +266,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libfontconfig1 libpango-1.0-0 libpangocairo-1.0-0 libwayland-client0 \
-            libxkbcommon0 libx11-6 libxi6 libxcursor1 libxrandr2 libxinerama1 libgtk-4-1
+            libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxi6 libxcursor1 libxrandr2 libxinerama1 libgtk-4-1
       - name: Install NSIS
         if: runner.os == 'Windows'
         run: |
