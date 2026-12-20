@@ -12,12 +12,13 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b", default-features = false, features = ["global-hotkeys"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "8a048bf2051ba0b166bcfffdd637d543c83b1a9b" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640", default-features = false, features = ["global-hotkeys"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640" }
+plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "740d7c1894aec7835a6d420a921e58e520f9b640" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
@@ -61,6 +62,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 plico.workspace = true
 plico-tree.workspace = true
+plico-ui.workspace = true
 plico-desktop.workspace = true
 plico-shell.workspace = true
 sys-locale = "0.3"

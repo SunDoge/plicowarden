@@ -122,9 +122,9 @@ impl Warden {
             .align(Align::Center)
             .wrap(true)
             .show(ui, |ui| {
-                text(ui.msg("Vault health"))
-                    .font_size(20.)
-                    .weight(650)
+                TextRole::Title1
+                    .emphasized()
+                    .text(ui.msg("Vault health"))
                     .show(ui);
                 column().grow(1.).show(ui, |_| {});
                 refresh = button(if self.busy {
@@ -223,7 +223,7 @@ impl Warden {
                     surface().width(0.).grow(1.)
                 };
                 pane.padding(16.).gap(10.).show(ui, |ui| {
-                    text(ui.msg(label)).font_size(16.).weight(650).show(ui);
+                    TextRole::Title3.emphasized().text(ui.msg(label)).show(ui);
                     text(ui.msg(help)).color(MUTED).show(ui);
                     hairline_divider(ui);
                     if let Some(ids) = ids {
@@ -244,8 +244,8 @@ impl Warden {
                                         brand(ui, item, 32.);
                                         column().width(0.).grow(1.).gap(3.).show(ui, |ui| {
                                             text(&item.name).weight(600).ellipsis(true).show(ui);
-                                            text(&item.user)
-                                                .font_size(12.)
+                                            TextRole::Callout
+                                                .text(&item.user)
                                                 .color(MUTED)
                                                 .ellipsis(true)
                                                 .show(ui);
@@ -297,12 +297,12 @@ impl Warden {
                     }
                 });
             });
-        text(ui.msg(
-            "Checks cover active logins and cards. Protected and unreadable items are skipped.",
-        ))
-        .font_size(12.)
-        .color(MUTED)
-        .show(ui);
+        TextRole::Callout
+            .text(ui.msg(
+                "Checks cover active logins and cards. Protected and unreadable items are skipped.",
+            ))
+            .color(MUTED)
+            .show(ui);
         if let Some(id) = open {
             self.clear_search();
             self.set_filter("All Items");

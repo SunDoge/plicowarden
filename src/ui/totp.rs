@@ -74,15 +74,14 @@ fn totp_code_row(
                 13.,
                 if copied { Color::Success } else { MUTED },
             );
-            text(if copied {
-                ui.msg("Copied")
-            } else {
-                ui.msg("Copy")
-            })
-            .font_size(12.)
-            .weight(600)
-            .color(if copied { Color::Success } else { INK })
-            .show(ui);
+            TextRole::Section
+                .text(if copied {
+                    ui.msg("Copied")
+                } else {
+                    ui.msg("Copy")
+                })
+                .color(if copied { Color::Success } else { INK })
+                .show(ui);
         })
         .response
         .clicked()
@@ -155,9 +154,7 @@ impl Warden {
                                     .gap(2.)
                                     .show(ui, |ui| {
                                         row().align(Align::Center).gap(8.).show(ui, |ui| {
-                                            text(ui.msg("One-time Codes"))
-                                                .font_size(20.)
-                                                .weight(700)
+                                            TextRole::Title1.emphasized().text(ui.msg("One-time Codes"))
                                                 .color(INK)
                                                 .show(ui);
                                             row()
@@ -168,22 +165,19 @@ impl Warden {
                                                 .border(1., EDGE)
                                                 .show(ui, |ui| {
                                                     let count = all_totp.len();
-                                                    text(format!(
+                                                    TextRole::Subheadline.text(format!(
                                                         "{count} {}",
                                                         if count == 1 { "code" } else { "codes" }
-                                                    ))
-                                                    .font_size(11.)
-                                                    .weight(600)
+                                                    )).weight(600)
                                                     .color(MUTED)
                                                     .show(ui);
                                                 });
                                         });
-                                        text(if self.authenticated {
+                                        TextRole::Callout.text(if self.authenticated {
                                             ui.msg("Live verification codes generated locally on this device.")
                                         } else {
                                             "Demonstration verification codes · sign in to view your vault codes."
                                         })
-                                        .font_size(12.)
                                         .color(MUTED)
                                         .show(ui);
                                     });
@@ -221,21 +215,18 @@ impl Warden {
                                 .show(ui, |ui| {
                                     glyph(ui, "clock", 18., MUTED);
                                 });
-                            text(if query.is_empty() {
+                            TextRole::Label.text(if query.is_empty() {
                                 ui.msg("No one-time codes yet")
                             } else {
                                 ui.msg("No matching codes")
                             })
-                            .font_size(14.)
-                            .weight(600)
                             .color(INK)
                             .show(ui);
-                            text(if query.is_empty() {
+                            TextRole::Callout.text(if query.is_empty() {
                                 "Add an authenticator key to any login item to see live codes here."
                             } else {
                                 ui.msg("Try a different keyword or clear the search filter.")
                             })
-                            .font_size(12.)
                             .color(MUTED)
                             .show(ui);
                             if !query.is_empty()
@@ -316,14 +307,11 @@ impl Warden {
                                                                     .min_width(0.)
                                                                     .gap(2.)
                                                                     .show(ui, |ui| {
-                                                                        text(&item.name)
-                                                                            .font_size(14.)
-                                                                            .weight(650)
+                                                                        TextRole::Body.text(&item.name).weight(650)
                                                                             .color(INK)
                                                                             .ellipsis(true)
                                                                             .show(ui);
-                                                                        text(&item.user)
-                                                                            .font_size(12.)
+                                                                        TextRole::Callout.text(&item.user)
                                                                             .color(MUTED)
                                                                             .ellipsis(true)
                                                                             .show(ui);
@@ -343,9 +331,7 @@ impl Warden {
                                                                 .center()
                                                                 .shrink(0.)
                                                                 .show_children(ui, |ui| {
-                                                                    text(ui.msg("Open"))
-                                                                        .font_size(11.)
-                                                                        .weight(600)
+                                                                    TextRole::Subheadline.text(ui.msg("Open")).weight(600)
                                                                         .color(MUTED)
                                                                         .show(ui);
                                                                 })
@@ -405,9 +391,7 @@ impl Warden {
                                                                         column()
                                                                             .grow(1.)
                                                                             .show(ui, |ui| {
-                                                                                text("— — — · — — —")
-                                                                                    .font_size(18.)
-                                                                                    .weight(600)
+                                                                                TextRole::Title2.emphasized().text("— — — · — — —")
                                                                                     .font_family(
                                                                                         "monospace",
                                                                                     )
@@ -434,9 +418,7 @@ impl Warden {
                                                                                 ui, "sync", 13.,
                                                                                 MUTED,
                                                                             );
-                                                                            text(ui.msg("Load"))
-                                                                                .font_size(12.)
-                                                                                .weight(600)
+                                                                            TextRole::Section.text(ui.msg("Load"))
                                                                                 .color(INK)
                                                                                 .show(ui);
                                                                         })

@@ -172,15 +172,18 @@ impl Warden {
                             if self.glass_chrome(ui) {
                                 effects::chrome_wash(ui, false);
                             }
-                            ui.provide(ToolbarGlass(self.window_material(ui, true)), |ui| {
-                                self.show_vault_header(
-                                    ui,
-                                    header_height,
-                                    viewport_width,
-                                    narrow,
-                                    single,
-                                )
-                            });
+                            plico_ui::toolbar_surface(self.window_material(ui, true)).show(
+                                ui,
+                                |ui| {
+                                    self.show_vault_header(
+                                        ui,
+                                        header_height,
+                                        viewport_width,
+                                        narrow,
+                                        single,
+                                    )
+                                },
+                            );
                         });
                     hairline_divider(ui);
                     row()
@@ -577,13 +580,10 @@ impl Warden {
                                     .show(ui, |ui| {
                                         glyph(ui, "search", 18., MUTED);
                                     });
-                                text(ui.msg("No item selected"))
-                                    .font_size(14.)
-                                    .weight(600)
+                                TextRole::Label.text(ui.msg("No item selected"))
                                     .color(INK)
                                     .show(ui);
-                                text(ui.msg("Adjust your search or choose another category to inspect an item."))
-                                    .font_size(12.)
+                                TextRole::Callout.text(ui.msg("Adjust your search or choose another category to inspect an item."))
                                     .color(MUTED)
                                     .show(ui);
                             });
@@ -596,8 +596,8 @@ impl Warden {
                         .push(HostCommand::CopyError(self.error.clone()));
                 }
                 if !self.notice.is_empty() {
-                    text(ui.msg(&self.notice))
-                        .font_size(13.)
+                    TextRole::Body
+                        .text(ui.msg(&self.notice))
                         .color(MUTED)
                         .show(ui);
                 }

@@ -131,7 +131,7 @@ impl Warden {
     pub(super) fn show_sends(&mut self, ui: &mut Ui) {
         if !self.authenticated {
             surface().padding(24.).gap(12.).show(ui, |ui| {
-                text(ui.msg("Send")).font_size(20.).weight(650).show(ui);
+                TextRole::Title1.emphasized().text(ui.msg("Send")).show(ui);
                 text(ui.msg("Sign in to share encrypted text and files with a link."))
                     .color(MUTED)
                     .show(ui);
@@ -152,7 +152,7 @@ impl Warden {
             .gap(8.)
             .wrap(true)
             .show(ui, |ui| {
-                text(ui.msg("Send")).font_size(20.).weight(650).show(ui);
+                TextRole::Title1.emphasized().text(ui.msg("Send")).show(ui);
                 column().grow(1.).show(ui, |_| {});
                 if tool(ui, "sync", "Refresh Sends", busy) {
                     self.notice.clear();
@@ -277,16 +277,16 @@ impl Warden {
             .gap(12.)
             .disabled(busy)
             .show(ui, |ui| {
-                text(if editing {
-                    ui.msg("Edit Send")
-                } else if form.file {
-                    ui.msg("New file Send")
-                } else {
-                    ui.msg("New text Send")
-                })
-                .font_size(18.)
-                .weight(650)
-                .show(ui);
+                TextRole::Title2
+                    .emphasized()
+                    .text(if editing {
+                        ui.msg("Edit Send")
+                    } else if form.file {
+                        ui.msg("New file Send")
+                    } else {
+                        ui.msg("New text Send")
+                    })
+                    .show(ui);
                 text_input(ui.msg("Send name"), &mut form.draft.name)
                     .placeholder(ui.msg("Name"))
                     .autofocus(true)
@@ -363,7 +363,7 @@ impl Warden {
 #[component]
 fn send_time(ui: &mut Ui, label: &str, value: &mut String, editing: bool, expiry: bool) {
     column().gap(6.).show(ui, |ui| {
-        text(ui.msg(label)).font_size(13.).weight(600).show(ui);
+        TextRole::Label.text(ui.msg(label)).show(ui);
         let mut options = Vec::new();
         if editing {
             options.push(("keep".into(), "Keep current date".into()));
@@ -406,14 +406,13 @@ fn send_row(ui: &mut Ui, item: &Summary, selected: bool, busy: bool) -> bool {
                 color,
             );
             column().width(0.).grow(1.).gap(3.).show(ui, |ui| {
-                text(&item.name)
-                    .font_size(14.)
-                    .weight(600)
+                TextRole::Label
+                    .text(&item.name)
                     .ellipsis(true)
                     .color(color)
                     .show(ui);
-                text(format!("{}  ·  {}", item.kind, item.status()))
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(format!("{}  ·  {}", item.kind, item.status()))
                     .color(MUTED)
                     .show(ui);
             });
@@ -426,9 +425,9 @@ fn send_row(ui: &mut Ui, item: &Summary, selected: bool, busy: bool) -> bool {
 fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> Option<Action> {
     let mut action = None;
     surface().padding(18.).gap(12.).show(ui, |ui| {
-        text(&item.name)
-            .font_size(18.)
-            .weight(650)
+        TextRole::Title2
+            .emphasized()
+            .text(&item.name)
             .ellipsis(true)
             .show(ui);
         text(format!("{}  ·  {}", item.kind, item.status()))

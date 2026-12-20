@@ -959,7 +959,21 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
         .unwrap();
     assert!(ui.ime_state().unwrap().surrounding_text.is_empty());
     assert!(!ui.text_evidence().contains("中文ＡA"));
+    use plico_renderer::SemanticRole::{Button, TextInput};
+    let reveal_bounds = |ui: &Tester<Warden>, role, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .find(|node| node.role == role && node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds
+    };
+    let [_, top, right, bottom] = reveal_bounds(&ui, TextInput, "Master password");
+    let eye @ [x, y, r, b] = reveal_bounds(&ui, Button, "Show master password");
+    assert_eq!((r - x, b - y), (24., 24.));
+    assert_eq!((y - top, right - r, bottom - b), (2., 2., 2.));
     click(&mut ui, "Show master password");
+    assert_eq!(reveal_bounds(&ui, Button, "Hide master password"), eye);
     assert!(ui.view().login_show_password);
     assert_eq!(
         ui.view().password.with_value(str::to_owned),
@@ -2308,7 +2322,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
             .iter()
             .find_map(|node| {
                 let text = node.text_style()?;
-                let body_size = if cfg!(target_os = "macos") { 13. } else { 14. };
+                let body_size = plico_ui::TextRole::Body.style().size;
                 if text.content != label || text.font_size != body_size {
                     return None;
                 }
@@ -2331,7 +2345,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
         ui.advance(std::time::Duration::from_millis(300)).unwrap();
         let ink = |active| {
             if active {
-                Color::Literal(0xffffff)
+                Color::OnAccent
             } else {
                 Color::Foreground
             }

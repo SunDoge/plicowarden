@@ -5,47 +5,9 @@ use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
 
 pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
-// Desktop type roles are in logical points, independent of display scale.
-pub(crate) mod type_size {
-    pub const CAPTION: f32 = if cfg!(target_os = "macos") { 11. } else { 12. };
-    pub const SECONDARY: f32 = 12.;
-    pub const BODY: f32 = if cfg!(target_os = "macos") { 13. } else { 14. };
-    pub const TITLE: f32 = 22.;
-}
-
-/// MyGO's list and sidebar keep their selection when focus leaves the pane.
-/// The inactive fill stays neutral so only one region claims keyboard focus.
-#[derive(Clone, Copy)]
-pub(crate) struct SelectionInk {
-    pub fill: Color,
-    pub title: Color,
-    pub subtitle: Color,
-}
-
-impl SelectionInk {
-    pub fn new(ui: &Ui, active: bool) -> Self {
-        if active {
-            Self {
-                fill: if ui.theme().is_dark() {
-                    Color::Literal(0x3065cc)
-                } else {
-                    Color::Accent
-                },
-                title: Color::Literal(0xffffff),
-                subtitle: Color::Literal(0xf4f7ff),
-            }
-        } else {
-            Self {
-                fill: Color::Selection,
-                title: INK,
-                subtitle: MUTED,
-            }
-        }
-    }
-}
+pub(crate) use plico_ui::{ControlSize, SelectionState, TextRole};
 
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
-pub(crate) const REVEAL_INPUT_PADDING: plico::Edges<f32> = plico::Edges::new(6., 42., 6., 10.);
 
 pub const INK: Color = Color::Foreground;
 pub const MUTED: Color = Color::Muted;
@@ -153,35 +115,24 @@ pub(crate) fn quiet_nav<'t>(
 /// Primary content surfaces use a soft shadow and hairline border.
 #[track_caller]
 pub fn surface() -> Flex {
-    column()
-        .width_full()
-        .shrink(0.)
-        .radius(RADIUS)
-        .border(1., EDGE)
-        .background(Color::Panel)
-        .elevation(Elevation {
-            contact: Some(BoxShadow {
-                offset_x: 0.,
-                offset_y: 4.,
-                blur: 14.,
-                spread: -2.,
-                color: Color::Literal(0x0f172a),
-                opacity: 0.08,
-            }),
-            ambient: None,
-        })
+    plico_ui::group().elevation(Elevation {
+        contact: Some(BoxShadow {
+            offset_x: 0.,
+            offset_y: 4.,
+            blur: 14.,
+            spread: -2.,
+            color: Color::Literal(0x0f172a),
+            opacity: 0.08,
+        }),
+        ambient: None,
+    })
 }
 
 /// Inset grouping surface used inside an already-white sheet or modal,
 /// preventing white-on-white double-card noise.
 #[track_caller]
 pub fn inset_card() -> Flex {
-    column()
-        .width_full()
-        .shrink(0.)
-        .radius(RADIUS)
-        .border(1., EDGE)
-        .background(Color::Control)
+    plico_ui::group().background(Color::Control)
 }
 
 #[component]
@@ -261,17 +212,7 @@ pub fn glyph_transition(ui: &mut Ui, name: &str, size: f32, color: Color) {
 
 #[component]
 pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    button_base(ui.msg(label))
-        .width(32.)
-        .min_width(32.)
-        .max_width(32.)
-        .height(32.)
-        .min_height(32.)
-        .max_height(32.)
-        .shrink(0.)
-        .padding(7.)
-        .radius(RADIUS)
-        .corner_smoothing(1.)
+    plico_ui::icon_button(ui.msg(label), ControlSize::Large)
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
@@ -281,16 +222,14 @@ pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
         .clicked()
 }
 
-/// Scope the interactive material to window chrome. A tool reused inside
-/// a document keeps its quiet face without a backdrop pass per row.
-pub(super) struct ToolbarGlass(pub LiquidGlass);
+pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
+    let size = ControlSize::Regular;
+    plico_ui::action_style(ui, plico_ui::toolbar_button(ui.msg(label), size), size)
+}
 
-pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str, height: f32) -> Button<'a> {
-    let base = button_base(ui.msg(label)).height(height).radius(RADIUS);
-    match ui.env::<ToolbarGlass>() {
-        Some(ToolbarGlass(glass)) if glass.enabled => base.radius(height * 0.5).material(*glass),
-        _ => base,
-    }
+pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
+    let size = ControlSize::Regular;
+    plico_ui::action_style(ui, plico_ui::icon_button(ui.msg(label), size), size)
 }
 
 /// A labeled action with the same height as icon-only toolbar controls.
@@ -303,38 +242,22 @@ pub fn toolbar_action(
     primary: bool,
     disabled: bool,
 ) -> bool {
-    let bg = if primary {
-        Color::Accent
-    } else {
-        Color::Rgba(0)
-    };
-    let hover = if primary {
-        Color::AccentHover
-    } else {
-        Color::ControlHover
-    };
     let fg = if primary { Color::OnAccent } else { INK };
     let icon_color = if primary { Color::OnAccent } else { MUTED };
-
-    toolbar_button(ui, aria, 28.)
-        .min_height(28.)
-        .max_height(28.)
-        .padding_x(10.)
-        .gap(6.)
-        .corner_smoothing(1.)
-        .border(0., EDGE)
-        .background(bg)
-        .hover_background(hover)
-        .center()
-        .shrink(0.)
+    let action = toolbar_button(ui, aria);
+    let action = if primary {
+        action
+            .background(Color::Accent)
+            .hover_background(Color::AccentHover)
+            .pressed_background(Color::AccentPressed)
+    } else {
+        action
+    };
+    action
         .disabled(disabled)
         .show_children(ui, |ui| {
             glyph(ui, icon_name, 14., icon_color);
-            text(ui.msg(text_label))
-                .font_size(type_size::BODY)
-                .weight(500)
-                .color(fg)
-                .show(ui);
+            TextRole::Label.text(ui.msg(text_label)).color(fg).show(ui);
         })
         .response
         .clicked()
@@ -342,19 +265,11 @@ pub fn toolbar_action(
 
 #[component]
 pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    toolbar_button(ui, label, 28.)
-        .width(32.)
-        .min_width(32.)
-        .max_width(32.)
-        .min_height(28.)
-        .max_height(28.)
-        .shrink(0.)
-        .padding(6.)
-        .corner_smoothing(1.)
+    toolbar_icon(ui, label)
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
-            glyph_transition(ui, name, 16., ICON);
+            glyph_transition(ui, name, ControlSize::Regular.icon(), ICON);
         })
         .response
         .clicked()
@@ -362,16 +277,7 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
 
 #[component]
 pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    toolbar_button(ui, label, 26.)
-        .width(26.)
-        .min_width(26.)
-        .min_height(26.)
-        .max_width(26.)
-        .max_height(26.)
-        .shrink(0.)
-        .padding(6.)
-        .corner_smoothing(1.)
-        .border(0., EDGE)
+    toolbar_icon(ui, label)
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
@@ -392,6 +298,9 @@ pub(crate) fn reveal_password_input(
     disabled: bool,
     style: impl for<'a> FnOnce(plico_tree::widgets::TextInput<'a>) -> plico_tree::widgets::TextInput<'a>,
 ) -> TextInputResponse {
+    let size = ControlSize::Large;
+    let eye = ControlSize::Regular.height();
+    let inset = (size.height() - eye) * 0.5;
     let mut response = None;
     let mut toggled = false;
     let (show_label, hide_label) = toggle_labels;
@@ -402,19 +311,19 @@ pub(crate) fn reveal_password_input(
             let is_visible = *visible;
             response = Some(buffer_input(ui, aria, buffer, |input| {
                 style(
-                    input
+                    size.field(input)
                         .width_full()
-                        .padding_edges(REVEAL_INPUT_PADDING)
+                        .padding_right(eye + inset * 2.)
                         .password_visible(is_visible)
                         .disabled(disabled),
                 )
             }));
             let action = ui.msg(if is_visible { hide_label } else { show_label });
             toggled = button_base(action)
-                .absolute_right(4., 4.)
-                .size(28., 28.)
-                .padding(6.)
-                .radius(RADIUS)
+                .absolute_right(inset, inset)
+                .size(eye, eye)
+                .padding(4.)
+                .radius(plico_ui::CONTROL_RADIUS)
                 .background(Color::Rgba(0))
                 .hover_background(Color::ControlHover)
                 .disabled(disabled)
@@ -460,7 +369,7 @@ pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
         .center()
         .show(ui, |ui| {
             if item.icon.is_none() {
-                super::effects::tint_finish(ui, tile, radius, 1.);
+                super::effects::tint_finish(ui, tile, radius, 0.38);
             }
             if let Some(icon) = &item.icon {
                 image(icon).size(size * 0.68, size * 0.68).show(ui);

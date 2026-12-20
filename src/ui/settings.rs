@@ -37,13 +37,9 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
                 .min_width(0.)
                 .gap(2.)
                 .show(ui, |ui| {
-                    text(&record.name)
-                        .font_size(13.)
-                        .weight(600)
-                        .ellipsis(true)
-                        .show(ui);
-                    text(format!("{} · {}", peer, record.fingerprint))
-                        .font_size(11.)
+                    TextRole::Label.text(&record.name).ellipsis(true).show(ui);
+                    TextRole::Subheadline
+                        .text(format!("{} · {}", peer, record.fingerprint))
                         .color(MUTED)
                         .ellipsis(true)
                         .show(ui);
@@ -63,14 +59,14 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
                         .align(Align::Center)
                         .show(ui, |ui| {
                             glyph(ui, icon_name, 9., color);
-                            text(ui.msg(label))
-                                .font_size(10.)
+                            TextRole::Caption
+                                .text(ui.msg(label))
                                 .weight(600)
                                 .color(color)
                                 .show(ui);
                         });
-                    text(relative_time(now, record.at))
-                        .font_size(10.)
+                    TextRole::Caption
+                        .text(relative_time(now, record.at))
                         .color(MUTED)
                         .show(ui);
                 });
@@ -79,14 +75,7 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
 
 #[component]
 fn settings_nav(ui: &mut Ui, icon_name: &str, label: &str, selected: bool) -> bool {
-    quiet_nav(ui.msg(label), selected)
-        .height(30.)
-        .padding_x(10.)
-        .padding_y(4.)
-        .gap(8.)
-        .radius(RADIUS)
-        .justify(Justify::Start)
-        .border(0., EDGE)
+    plico_ui::sidebar_item(ui.msg(label), SelectionState::new(selected, false), 0)
         .animate_style(plico::Animation::tween(
             std::time::Duration::from_millis(140),
             Easing::EaseOut,
@@ -138,9 +127,9 @@ impl Warden {
                         .align(Align::Center)
                         .gap(12.)
                         .show(ui, |ui| {
-                            text(ui.msg("Settings"))
-                                .font_size(15.)
-                                .weight(650)
+                            TextRole::Title3
+                                .emphasized()
+                                .text(ui.msg("Settings"))
                                 .color(INK)
                                 .show(ui);
                             spacer().show(ui);
@@ -212,15 +201,14 @@ impl Warden {
                                         "about" => "About",
                                         _ => "Appearance",
                                     };
-                                    text(ui.msg(title)).font_size(18.).weight(700).show(ui);
+                                    TextRole::Title2.emphasized().text(ui.msg(title)).show(ui);
                                     match self.settings_tab.as_str() {
                                         "account" => self.show_account_settings(ui),
                                         "security" => self.show_security_settings(ui),
                                         "ssh" => {
-                                            text(ui.msg(
+                                            TextRole::Body.text(ui.msg(
                                                 "Sign with vault SSH keys from OpenSSH and Git.",
                                             ))
-                                            .font_size(13.)
                                             .color(MUTED)
                                             .show(ui);
                                             self.show_ssh_settings(ui);
@@ -244,7 +232,7 @@ impl Warden {
             self.account_email.clone()
         };
         let initial = account_initial(&email);
-        inset_card().padding(16.).gap(14.).show(ui, |ui| {
+        plico_ui::settings_group().gap(14.).show(ui, |ui| {
             row()
                 .width_full()
                 .align(Align::Center)
@@ -257,9 +245,9 @@ impl Warden {
                         .background(Color::Selection)
                         .center()
                         .show(ui, |ui| {
-                            text(format!("{initial}"))
-                                .font_size(16.)
-                                .weight(700)
+                            TextRole::Title3
+                                .emphasized()
+                                .text(format!("{initial}"))
                                 .color(Color::Accent)
                                 .show(ui);
                         });
@@ -269,19 +257,19 @@ impl Warden {
                         .min_width(0.)
                         .gap(2.)
                         .show(ui, |ui| {
-                            text(&email)
-                                .font_size(14.)
+                            TextRole::Body
+                                .text(&email)
                                 .weight(650)
                                 .ellipsis(true)
                                 .show(ui);
-                            text(if self.authenticated {
-                                ui.msg("Encrypted vault")
-                            } else {
-                                ui.msg("Demo vault")
-                            })
-                            .font_size(12.)
-                            .color(MUTED)
-                            .show(ui);
+                            TextRole::Callout
+                                .text(if self.authenticated {
+                                    ui.msg("Encrypted vault")
+                                } else {
+                                    ui.msg("Demo vault")
+                                })
+                                .color(MUTED)
+                                .show(ui);
                         });
                     if tool(ui, "copy", "Copy email", self.busy) {
                         self.copy_text(zeroize::Zeroizing::new(email.clone()));
@@ -309,9 +297,9 @@ impl Warden {
                 }
             });
         });
-        inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text(ui.msg("Connection"))
-                .font_size(13.)
+        plico_ui::settings_group().show(ui, |ui| {
+            TextRole::Body
+                .text(ui.msg("Connection"))
                 .weight(650)
                 .show(ui);
             let server = if self.region == "self-hosted" {
@@ -352,29 +340,29 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(ui.msg(label)).font_size(13.).color(MUTED).show(ui);
+                            TextRole::Body.text(ui.msg(label)).color(MUTED).show(ui);
                             spacer().show(ui);
-                            text(value).font_size(13.).ellipsis(true).show(ui);
+                            TextRole::Body.text(value).ellipsis(true).show(ui);
                             if label == "Server" && tool(ui, "copy", "Copy server URL", self.busy) {
                                 self.copy_text(zeroize::Zeroizing::new(value.to_owned()));
                             }
                         });
                 });
             }
-            text(ui.msg("Change the server from the lock screen."))
-                .font_size(12.)
+            TextRole::Callout
+                .text(ui.msg("Change the server from the lock screen."))
                 .color(MUTED)
                 .show(ui);
         });
-        inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text(ui.msg("Session")).font_size(13.).weight(650).show(ui);
-            text(format!(
-                "Auto-lock after {} minutes while the app is idle.",
-                self.active_security.auto_lock_minutes
-            ))
-            .font_size(12.)
-            .color(MUTED)
-            .show(ui);
+        plico_ui::settings_group().show(ui, |ui| {
+            TextRole::Body.text(ui.msg("Session")).weight(650).show(ui);
+            TextRole::Callout
+                .text(format!(
+                    "Auto-lock after {} minutes while the app is idle.",
+                    self.active_security.auto_lock_minutes
+                ))
+                .color(MUTED)
+                .show(ui);
             row().width_full().gap(10.).wrap(true).show(ui, |ui| {
                 if button(ui.msg("Lock vault"))
                     .icon(icons::get("lock"))
@@ -392,49 +380,28 @@ impl Warden {
     #[component]
     fn show_appearance_settings(&mut self, ui: &mut Ui) {
         use crate::appearance::ThemeMode;
-        inset_card().padding(16.).gap(12.).show(ui, |ui| {
-            row().width_full().wrap(true).align(Align::Center).gap(6.).show(ui, |ui| {
-                text(ui.msg("Theme")).weight(600).show(ui);
-                spacer().show(ui);
-                for (mode, label) in [(ThemeMode::System, "System"), (ThemeMode::Light, "Light"), (ThemeMode::Dark, "Dark")] {
-                    ui.keyed(label, |ui| {
-                        let active = self.appearance.theme == mode;
-                        let option = button(ui.msg(label)).height(28.).radius(RADIUS);
-                        let option = if active { option.background(Color::Selection).text_color(Color::Accent).border(1., Color::Accent) } else { option.ghost() };
-                        if option.show(ui).clicked() && !active {
-                            self.appearance.theme = mode;
-                            ui.request_rebuild();
-                        }
-                    });
-                }
-            });
+        plico_ui::settings_group().show(ui, |ui| {
+            plico_ui::choice_row(ui.msg("Theme"), &mut self.appearance.theme, &[
+                (ui.msg("System"), ThemeMode::System),
+                (ui.msg("Light"), ThemeMode::Light),
+                (ui.msg("Dark"), ThemeMode::Dark),
+            ]).show(ui);
             hairline_divider(ui);
             checkbox(ui.msg("Show website icons"), &mut self.appearance.site_icons).show(ui);
-            text(ui.msg("Fetches site icons from your server’s icon service. Turn off to show initials instead."))
-                .font_size(12.).color(MUTED).show(ui);
+            TextRole::Callout.text(ui.msg("Fetches site icons from your server’s icon service. Turn off to show initials instead.")).color(MUTED).show(ui);
         });
-        inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            row()
-                .width_full()
-                .wrap(true)
-                .align(Align::Center)
-                .gap(6.)
-                .show(ui, |ui| {
-                    use crate::i18n::Language;
-                    text(ui.msg("Language")).weight(600).show(ui);
-                    spacer().show(ui);
-                    for (label, mode) in [
-                        ("System language", Language::System),
-                        ("English", Language::English),
-                        ("简体中文", Language::Chinese),
-                    ] {
-                        ui.keyed(label, |ui| {
-                            if choice(ui.msg(label), &mut self.appearance.language, mode).show(ui) {
-                                ui.request_rebuild();
-                            }
-                        });
-                    }
-                });
+        plico_ui::settings_group().show(ui, |ui| {
+            use crate::i18n::Language;
+            plico_ui::choice_row(
+                ui.msg("Language"),
+                &mut self.appearance.language,
+                &[
+                    (ui.msg("System language"), Language::System),
+                    (ui.msg("English"), Language::English),
+                    (ui.msg("简体中文"), Language::Chinese),
+                ],
+            )
+            .show(ui);
             hairline_divider(ui);
             checkbox(
                 ui.msg("Global shortcuts"),
@@ -442,43 +409,41 @@ impl Warden {
             )
             .show(ui);
             if let Some([search, lock]) = &self.shortcut_triggers {
-                text(if ui.chinese() {
-                    format!("{search}  搜索 · {lock}  锁定")
-                } else {
-                    format!("{search}  Search · {lock}  Lock")
-                })
-                .font_size(12.)
-                .color(MUTED)
-                .show(ui);
+                TextRole::Callout
+                    .text(if ui.chinese() {
+                        format!("{search}  搜索 · {lock}  锁定")
+                    } else {
+                        format!("{search}  Search · {lock}  Lock")
+                    })
+                    .color(MUTED)
+                    .show(ui);
             } else {
-                text(if cfg!(target_os = "macos") {
-                    ui.msg("⌘⇧K  Search · ⌘⇧L  Lock")
-                } else {
-                    ui.msg("Ctrl+Shift+K  Search · Ctrl+Shift+L  Lock")
-                })
-                .font_size(12.)
-                .color(MUTED)
-                .show(ui);
+                TextRole::Callout
+                    .text(if cfg!(target_os = "macos") {
+                        ui.msg("⌘⇧K  Search · ⌘⇧L  Lock")
+                    } else {
+                        ui.msg("Ctrl+Shift+K  Search · Ctrl+Shift+L  Lock")
+                    })
+                    .color(MUTED)
+                    .show(ui);
             }
             if self.appearance.global_shortcuts && !self.shortcut_status.is_empty() {
-                text(ui.msg(&self.shortcut_status))
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(ui.msg(&self.shortcut_status))
                     .color(MUTED)
                     .show(ui);
             }
         });
         let current_percent = (self.zoom.factor() * 100.).round().clamp(50., 300.) as i32;
         let mut next_percent = current_percent;
-        inset_card().padding(16.).gap(12.).show(ui, |ui| {
+        plico_ui::settings_group().show(ui, |ui| {
             column().width_full().gap(10.).show(ui, |ui| {
                 row()
                     .width_full()
                     .align(Align::Center)
                     .gap(8.)
                     .show(ui, |ui| {
-                        text(ui.msg("Interface zoom"))
-                            .font_size(13.)
-                            .weight(650)
+                        TextRole::Body.text(ui.msg("Interface zoom")).weight(650)
                             .color(INK)
                             .show(ui);
                         spacer().show(ui);
@@ -492,9 +457,7 @@ impl Warden {
                             .background(Color::Panel)
                             .border(1., EDGE)
                             .show(ui, |ui| {
-                                text(format!("{current_percent}%"))
-                                    .font_size(12.)
-                                    .weight(650)
+                                TextRole::Callout.text(format!("{current_percent}%")).weight(650)
                                     .font_family("monospace")
                                     .color(Color::Accent)
                                     .show(ui);
@@ -536,8 +499,7 @@ impl Warden {
                         });
                     }
                 });
-                text(ui.msg("Scales text, panels and controls immediately. Save to keep your choice."))
-                    .font_size(12.)
+                TextRole::Callout.text(ui.msg("Scales text, panels and controls immediately. Save to keep your choice."))
                     .color(MUTED)
                     .show(ui);
             });
@@ -551,8 +513,7 @@ impl Warden {
                 hairline_divider(ui);
                 let before = self.appearance.custom_titlebar;
                 checkbox(ui.msg("Use custom title bar"), &mut self.appearance.custom_titlebar).show(ui);
-                text(ui.msg("Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it."))
-                    .font_size(12.)
+                TextRole::Callout.text(ui.msg("Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it."))
                     .color(MUTED)
                     .show(ui);
                 if self.appearance.custom_titlebar != before {
@@ -602,8 +563,7 @@ impl Warden {
                     }
                 });
         });
-        text(ui.msg("Panels, rows and controls keep one compact scale across the vault, forms and settings."))
-            .font_size(13.)
+        TextRole::Body.text(ui.msg("Panels, rows and controls keep one compact scale across the vault, forms and settings."))
             .color(MUTED)
             .show(ui);
     }
@@ -647,16 +607,13 @@ impl Warden {
                         .min_width(0.)
                         .gap(2.)
                         .show(ui, |ui| {
-                            text(if enabled { ui.msg("Agent enabled") } else { ui.msg("Agent off") })
-                                .font_size(13.)
-                                .weight(600)
+                            TextRole::Label.text(if enabled { ui.msg("Agent enabled") } else { ui.msg("Agent off") })
                                 .show(ui);
-                            text(if enabled {
+                            TextRole::Callout.text(if enabled {
                                 ui.msg("Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds.")
                             } else {
                                 ui.msg("Enable the agent to let local tools ask this vault to sign.")
                             })
-                            .font_size(12.)
                             .color(MUTED)
                             .show(ui);
                         });
@@ -669,12 +626,11 @@ impl Warden {
                     .radius(RADIUS)
                     .background(Color::Control)
                     .show(ui, |ui| {
-                        text(ui.msg(if cfg!(windows) {
+                        TextRole::Callout.text(ui.msg(if cfg!(windows) {
                             "Windows OpenSSH named pipe"
                         } else {
                             "Socket · set SSH_AUTH_SOCK to this path"
                         }))
-                            .font_size(12.)
                             .color(MUTED)
                             .show(ui);
                         row()
@@ -683,7 +639,7 @@ impl Warden {
                             .gap(8.)
                             .show(ui, |ui| {
                                 column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                                    text(&socket).font_size(12.).ellipsis(true).show(ui);
+                                    TextRole::Callout.text(&socket).ellipsis(true).show(ui);
                                 });
                                 let copy_label = if cfg!(windows) { "Copy pipe path" } else { "Copy socket path" };
                                 if tool(ui, "copy", copy_label, self.busy) {
@@ -704,8 +660,7 @@ impl Warden {
             {
                 self.request(Request::SshAgent(!enabled));
             }
-            text(ui.msg("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting."))
-                .font_size(12.)
+            TextRole::Callout.text(ui.msg("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting."))
                 .color(MUTED)
                 .show(ui);
             if cfg!(windows) {
@@ -714,34 +669,28 @@ impl Warden {
                 } else {
                     "Windows OpenSSH shares one pipe. Stop any other SSH agent before enabling this one."
                 };
-                text(ui.msg(hint)).font_size(12.).color(MUTED).show(ui);
+                TextRole::Callout.text(ui.msg(hint)).color(MUTED).show(ui);
             }
             if !self.error.is_empty() {
-                text(ui.msg(&self.error)).font_size(12.).color(Color::Danger).show(ui);
+                TextRole::Callout.text(ui.msg(&self.error)).color(Color::Danger).show(ui);
             }
             if !ssh_agent::SUPPORTED {
-                text(ui.msg("SSH agent is unavailable on this platform."))
-                    .font_size(12.)
+                TextRole::Callout.text(ui.msg("SSH agent is unavailable on this platform."))
                     .color(MUTED)
                     .show(ui);
             } else if !self.authenticated {
-                text(ui.msg("Connect your account to enable SSH agent."))
-                    .font_size(12.)
+                TextRole::Callout.text(ui.msg("Connect your account to enable SSH agent."))
                     .color(MUTED)
                     .show(ui);
             }
         });
         surface().padding(20.).gap(6.).show(ui, |ui| {
-            text(ui.msg("Nothing has lasting access"))
-                .font_size(14.)
-                .weight(650)
+            TextRole::Body.text(ui.msg("Nothing has lasting access")).weight(650)
                 .show(ui);
-            text(ui.msg("Every signature is approved once. No app receives standing access, so there are no grants to end here."))
-                .font_size(12.)
+            TextRole::Callout.text(ui.msg("Every signature is approved once. No app receives standing access, so there are no grants to end here."))
                 .color(MUTED)
                 .show(ui);
-            text(ui.msg("Finished requests appear under History with the key, the requesting process and the outcome."))
-                .font_size(12.)
+            TextRole::Callout.text(ui.msg("Finished requests appear under History with the key, the requesting process and the outcome."))
                 .color(MUTED)
                 .show(ui);
         });
@@ -786,20 +735,17 @@ impl Warden {
             .collect();
         if records.is_empty() {
             surface().padding(28.).gap(8.).show(ui, |ui| {
-                text(if self.ssh_history.is_empty() {
+                TextRole::Title3.emphasized().text(if self.ssh_history.is_empty() {
                     ui.msg("No SSH requests yet")
                 } else {
                     ui.msg("No matching requests")
                 })
-                .font_size(15.)
-                .weight(650)
                 .show(ui);
-                text(if self.ssh_history.is_empty() {
+                TextRole::Body.text(if self.ssh_history.is_empty() {
                     "Each time an app asks to sign with an SSH key, the request and its outcome appear here."
                 } else {
                     ui.msg("Try another result filter.")
                 })
-                .font_size(13.)
                 .color(MUTED)
                 .show(ui);
             });
@@ -815,8 +761,10 @@ impl Warden {
                 });
             }
         });
-        text(ui.msg("Last 200 signing requests. Key listings and signatures are not recorded."))
-            .font_size(12.)
+        TextRole::Callout
+            .text(
+                ui.msg("Last 200 signing requests. Key listings and signatures are not recorded."),
+            )
             .color(MUTED)
             .show(ui);
     }
@@ -881,14 +829,14 @@ impl Warden {
             .count();
         let ssh_blocked = self.ssh_history.len().saturating_sub(ssh_allowed);
 
-        text(if self.authenticated {
-            ui.msg("Computed locally from your unlocked vault metadata.")
-        } else {
-            ui.msg("Showing statistics for the demonstration vault.")
-        })
-        .font_size(13.)
-        .color(MUTED)
-        .show(ui);
+        TextRole::Body
+            .text(if self.authenticated {
+                ui.msg("Computed locally from your unlocked vault metadata.")
+            } else {
+                ui.msg("Showing statistics for the demonstration vault.")
+            })
+            .color(MUTED)
+            .show(ui);
 
         row()
             .width_full()
@@ -944,20 +892,20 @@ impl Warden {
                                     .gap(6.)
                                     .show(ui, |ui| {
                                         glyph(ui, icon_name, 14., tint);
-                                        text(ui.msg(label))
-                                            .font_size(11.)
+                                        TextRole::Subheadline
+                                            .text(ui.msg(label))
                                             .weight(600)
                                             .color(MUTED)
                                             .show(ui);
                                     });
-                                text(&value)
-                                    .font_size(22.)
-                                    .weight(700)
+                                TextRole::Title1
+                                    .emphasized()
+                                    .text(&value)
                                     .font_family("monospace")
                                     .color(INK)
                                     .show(ui);
-                                text(&hint)
-                                    .font_size(11.)
+                                TextRole::Subheadline
+                                    .text(&hint)
                                     .color(MUTED)
                                     .ellipsis(true)
                                     .show(ui);
@@ -966,9 +914,9 @@ impl Warden {
                 }
             });
 
-        inset_card().padding(16.).gap(10.).show(ui, |ui| {
-            text(ui.msg("Item breakdown"))
-                .font_size(13.)
+        plico_ui::settings_group().show(ui, |ui| {
+            TextRole::Body
+                .text(ui.msg("Item breakdown"))
                 .weight(650)
                 .color(INK)
                 .show(ui);
@@ -1018,14 +966,14 @@ impl Warden {
                             .gap(8.)
                             .show(ui, |ui| {
                                 glyph(ui, icon_name, 14., tint);
-                                text(ui.msg(label))
-                                    .font_size(12.)
+                                TextRole::Callout
+                                    .text(ui.msg(label))
                                     .weight(550)
                                     .color(INK)
                                     .show(ui);
                                 spacer().show(ui);
-                                text(format!("{count} ({pct}%)"))
-                                    .font_size(12.)
+                                TextRole::Callout
+                                    .text(format!("{count} ({pct}%)"))
                                     .font_family("monospace")
                                     .color(MUTED)
                                     .show(ui);
@@ -1052,9 +1000,9 @@ impl Warden {
             }
         });
 
-        inset_card().padding(16.).gap(8.).show(ui, |ui| {
-            text(ui.msg("Security & organization"))
-                .font_size(13.)
+        plico_ui::settings_group().gap(8.).show(ui, |ui| {
+            TextRole::Body
+                .text(ui.msg("Security & organization"))
                 .weight(650)
                 .color(INK)
                 .show(ui);
@@ -1077,11 +1025,10 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(ui.msg(label)).font_size(12.).color(MUTED).show(ui);
+                            TextRole::Callout.text(ui.msg(label)).color(MUTED).show(ui);
                             spacer().show(ui);
-                            text(&value)
-                                .font_size(12.)
-                                .weight(600)
+                            TextRole::Section
+                                .text(&value)
                                 .font_family("monospace")
                                 .color(INK)
                                 .show(ui);
@@ -1097,7 +1044,7 @@ impl Warden {
         let repository = env!("CARGO_PKG_REPOSITORY");
         let platform = format!("{} · {}", std::env::consts::OS, std::env::consts::ARCH);
 
-        inset_card().padding(16.).gap(12.).show(ui, |ui| {
+        plico_ui::settings_group().show(ui, |ui| {
             row()
                 .width_full()
                 .align(Align::Center)
@@ -1121,9 +1068,9 @@ impl Warden {
                         .gap(3.)
                         .show(ui, |ui| {
                             row().align(Align::Center).gap(8.).show(ui, |ui| {
-                                text("Plicowarden")
-                                    .font_size(16.)
-                                    .weight(700)
+                                TextRole::Title3
+                                    .emphasized()
+                                    .text("Plicowarden")
                                     .color(INK)
                                     .show(ui);
                                 row()
@@ -1133,25 +1080,25 @@ impl Warden {
                                     .background(Color::Selection)
                                     .border(1., ui.theme().subtle_border(Color::Accent))
                                     .show(ui, |ui| {
-                                        text(format!("v{version}"))
-                                            .font_size(11.)
+                                        TextRole::Subheadline
+                                            .text(format!("v{version}"))
                                             .weight(600)
                                             .font_family("monospace")
                                             .color(Color::Accent)
                                             .show(ui);
                                     });
                             });
-                            text(env!("CARGO_PKG_DESCRIPTION"))
-                                .font_size(12.)
+                            TextRole::Callout
+                                .text(env!("CARGO_PKG_DESCRIPTION"))
                                 .color(MUTED)
                                 .show(ui);
                         });
                 });
         });
 
-        inset_card().padding(16.).gap(8.).show(ui, |ui| {
-            text(ui.msg("Build & runtime"))
-                .font_size(13.)
+        plico_ui::settings_group().gap(8.).show(ui, |ui| {
+            TextRole::Body
+                .text(ui.msg("Build & runtime"))
                 .weight(650)
                 .color(INK)
                 .show(ui);
@@ -1169,10 +1116,10 @@ impl Warden {
                         .align(Align::Center)
                         .gap(10.)
                         .show(ui, |ui| {
-                            text(ui.msg(label)).font_size(12.).color(MUTED).show(ui);
+                            TextRole::Callout.text(ui.msg(label)).color(MUTED).show(ui);
                             spacer().show(ui);
-                            text(value)
-                                .font_size(12.)
+                            TextRole::Callout
+                                .text(value)
                                 .color(INK)
                                 .ellipsis(true)
                                 .show(ui);
@@ -1187,18 +1134,15 @@ impl Warden {
         });
 
         if self.flight_status != Status::Unavailable {
-            inset_card().padding(16.).gap(8.).show(ui, |ui| {
+            plico_ui::settings_group().gap(8.).show(ui, |ui| {
                 self.show_flight_recorder(ui);
             });
         }
-        inset_card().padding(16.).gap(6.).show(ui, |ui| {
-            text(ui.msg("Privacy & architecture"))
-                .font_size(13.)
-                .weight(650)
+        plico_ui::settings_group().gap(6.).show(ui, |ui| {
+            TextRole::Body.text(ui.msg("Privacy & architecture")).weight(650)
                 .color(INK)
                 .show(ui);
-            text(ui.msg("Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts."))
-                .font_size(12.)
+            TextRole::Callout.text(ui.msg("Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts."))
                 .color(MUTED)
                 .show(ui);
         });
@@ -1226,12 +1170,11 @@ impl Warden {
 
     #[component]
     fn show_flight_recorder(&mut self, ui: &mut Ui) {
-        text(ui.msg("Flight Recorder"))
-            .font_size(14.)
+        TextRole::Body
+            .text(ui.msg("Flight Recorder"))
             .weight(650)
             .show(ui);
-        text(ui.msg("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded."))
-            .font_size(12.)
+        TextRole::Callout.text(ui.msg("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded."))
             .color(MUTED)
             .show(ui);
 
@@ -1245,14 +1188,13 @@ impl Warden {
             Status::Recording(deadline) => {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 let seconds = remaining.as_millis().div_ceil(1_000);
-                text(format!(
-                    "Recording · {}:{:02} remaining",
-                    seconds / 60,
-                    seconds % 60
-                ))
-                .font_size(13.)
-                .weight(600)
-                .show(ui);
+                TextRole::Label
+                    .text(format!(
+                        "Recording · {}:{:02} remaining",
+                        seconds / 60,
+                        seconds % 60
+                    ))
+                    .show(ui);
                 ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
                 button(ui.msg("Stop recording"))
                     .show(ui)
@@ -1285,7 +1227,7 @@ impl Warden {
             ui.request_rebuild();
         }
         if let Some(feedback) = self.flight_feedback {
-            text(feedback).font_size(12.).color(MUTED).show(ui);
+            TextRole::Callout.text(feedback).color(MUTED).show(ui);
         }
     }
 }

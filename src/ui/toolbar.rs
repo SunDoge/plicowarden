@@ -54,14 +54,14 @@ impl Warden {
                 if viewport_width >= 1120. {
                     let pill = 300.;
                     let x = (viewport_width * 0.5 - pill * 0.5 - 8.).max(120.);
-                    let y = (header_height - 28.) * 0.5;
-                    if toolbar_button(ui, "Search or run a command", 28.)
+                    let y = (header_height - ControlSize::Regular.height()) * 0.5;
+                    if toolbar_button(ui, "Search or run a command")
                         .absolute(x, y)
                         .width(pill)
                         .padding_left(10.)
                         .padding_right(6.)
                         .gap(8.)
-                        .radius(14.)
+                        .radius(ControlSize::Regular.height() * 0.5)
                         .border(1., EDGE)
                         .background(Color::Panel)
                         .hover_background(Color::Control)
@@ -70,8 +70,8 @@ impl Warden {
                         .show_children(ui, |ui| {
                             glyph(ui, "search", 15., MUTED);
                             column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                                text(ui.msg("Search or run a command"))
-                                    .font_size(type_size::BODY)
+                                TextRole::Body
+                                    .text(ui.msg("Search or run a command"))
                                     .color(MUTED)
                                     .ellipsis(true)
                                     .show(ui);
@@ -84,15 +84,15 @@ impl Warden {
                                 .border(1., EDGE)
                                 .center()
                                 .show(ui, |ui| {
-                                    text(if cfg!(target_os = "macos") {
-                                        "⌘K"
-                                    } else {
-                                        "Ctrl K"
-                                    })
-                                    .font_size(10.)
-                                    .weight(600)
-                                    .color(MUTED)
-                                    .show(ui);
+                                    TextRole::Caption
+                                        .text(if cfg!(target_os = "macos") {
+                                            "⌘K"
+                                        } else {
+                                            "Ctrl K"
+                                        })
+                                        .weight(600)
+                                        .color(MUTED)
+                                        .show(ui);
                                 });
                         })
                         .response
@@ -116,19 +116,18 @@ impl Warden {
                     } else {
                         "Notifications".to_owned()
                     };
-                    if toolbar_button(ui, "Notifications", 28.)
+                    if toolbar_button(ui, "Notifications")
+                        .padding_x(0.)
                         .width(32.)
                         .border(0., EDGE)
                         .center()
                         .gap(3.)
-                        .background(Color::Rgba(0))
-                        .hover_background(Color::ControlHover)
                         .tooltip(description)
                         .show_children(ui, |ui| {
                             glyph(ui, "bell", 15., if unread > 0 { INK } else { MUTED });
                             if unread > 0 {
-                                text(format!("{unread}"))
-                                    .font_size(10.)
+                                TextRole::Caption
+                                    .text(format!("{unread}"))
                                     .weight(700)
                                     .color(Color::Danger)
                                     .show(ui);
@@ -344,18 +343,8 @@ impl Warden {
                             | crate::login_progress::StepState::Waiting
                     )
                 });
-                let sync_clicked = toolbar_button(ui, "Sync", 26.)
+                let sync_clicked = toolbar_icon(ui, "Sync")
                     .tooltip(ui.msg("Sync"))
-                    .width(26.)
-                    .min_width(26.)
-                    .min_height(26.)
-                    .max_width(26.)
-                    .max_height(26.)
-                    .shrink(0.)
-                    .padding(5.)
-                    .radius(13.)
-                    .corner_smoothing(1.)
-                    .border(0., EDGE)
                     .disabled(!self.authenticated || (self.busy && !syncing))
                     .show_children(ui, |ui| {
                         if syncing {
@@ -402,8 +391,8 @@ impl Warden {
                     .gap(8.)
                     .show(ui, |ui| {
                         column().width(0.).grow(1.).show(ui, |ui| {
-                            text(ui.msg("Sync progress"))
-                                .font_size(13.)
+                            TextRole::Body
+                                .text(ui.msg("Sync progress"))
                                 .weight(650)
                                 .show(ui);
                         });

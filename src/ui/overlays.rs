@@ -49,19 +49,19 @@ fn notification_row(
                 .show(ui, |ui| {
                     row().width_full().gap(6.).show(ui, |ui| {
                         column().width(0.).grow(1.).show(ui, |ui| {
-                            text(&notification.title)
-                                .font_size(12.)
+                            TextRole::Callout
+                                .text(&notification.title)
                                 .weight(650)
                                 .ellipsis(true)
                                 .show(ui);
                         });
-                        text(relative_time(unix_seconds(), notification.at))
-                            .font_size(10.)
+                        TextRole::Caption
+                            .text(relative_time(unix_seconds(), notification.at))
                             .color(MUTED)
                             .show(ui);
                     });
-                    text(&notification.detail)
-                        .font_size(11.)
+                    TextRole::Subheadline
+                        .text(&notification.detail)
                         .color(MUTED)
                         .ellipsis(true)
                         .show(ui);
@@ -223,8 +223,8 @@ impl Warden {
                                     .padding_bottom(2.)
                                     .width_full()
                                     .show(ui, |ui| {
-                                        text(ui.msg("COMMANDS"))
-                                            .font_size(10.)
+                                        TextRole::Caption
+                                            .text(ui.msg("COMMANDS"))
                                             .weight(650)
                                             .color(MUTED)
                                             .show(ui);
@@ -266,8 +266,8 @@ impl Warden {
                                                 column().width(0.).grow(1.).min_width(0.).show(
                                                     ui,
                                                     |ui| {
-                                                        text(ui.msg(label))
-                                                            .font_size(13.)
+                                                        TextRole::Body
+                                                            .text(ui.msg(label))
                                                             .color(if selected {
                                                                 Color::Accent
                                                             } else {
@@ -301,8 +301,8 @@ impl Warden {
                                     .padding_bottom(2.)
                                     .width_full()
                                     .show(ui, |ui| {
-                                        text(ui.msg("ITEMS"))
-                                            .font_size(10.)
+                                        TextRole::Caption
+                                            .text(ui.msg("ITEMS"))
                                             .weight(650)
                                             .color(MUTED)
                                             .show(ui);
@@ -343,13 +343,12 @@ impl Warden {
                                                     .min_width(0.)
                                                     .gap(1.)
                                                     .show(ui, |ui| {
-                                                        text(&item.name)
-                                                            .font_size(13.)
-                                                            .weight(600)
+                                                        TextRole::Label
+                                                            .text(&item.name)
                                                             .ellipsis(true)
                                                             .show(ui);
-                                                        text(&item.user)
-                                                            .font_size(11.)
+                                                        TextRole::Subheadline
+                                                            .text(&item.user)
                                                             .color(MUTED)
                                                             .ellipsis(true)
                                                             .show(ui);
@@ -366,8 +365,8 @@ impl Warden {
                             }
                             if entries.is_empty() {
                                 column().padding(12.).width_full().show(ui, |ui| {
-                                    text(ui.msg("No matches"))
-                                        .font_size(13.)
+                                    TextRole::Body
+                                        .text(ui.msg("No matches"))
                                         .color(MUTED)
                                         .show(ui);
                                 });
@@ -481,9 +480,9 @@ impl Warden {
                     .align(Align::Center)
                     .gap(8.)
                     .show(ui, |ui| {
-                        text(ui.msg("Notifications"))
-                            .font_size(15.)
-                            .weight(700)
+                        TextRole::Title3
+                            .emphasized()
+                            .text(ui.msg("Notifications"))
                             .show(ui);
                         spacer().show(ui);
                         if !self.notifications.is_empty()
@@ -510,12 +509,9 @@ impl Warden {
                         .padding(24.)
                         .show(ui, |ui| {
                             glyph(ui, "bell", 22., MUTED);
-                            text(ui.msg("No notifications"))
-                                .font_size(14.)
-                                .weight(600)
-                                .show(ui);
-                            text(ui.msg("Errors and device signing requests appear here."))
-                                .font_size(12.)
+                            TextRole::Label.text(ui.msg("No notifications")).show(ui);
+                            TextRole::Callout
+                                .text(ui.msg("Errors and device signing requests appear here."))
                                 .color(MUTED)
                                 .show(ui);
                         });

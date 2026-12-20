@@ -28,50 +28,7 @@ impl plico_tree::TreeView for Warden {
         ui.provide(self.appearance.language.resolved(), |ui| self.show_ui(ui));
     }
     fn theme(&self) -> plico::Theme {
-        let mut theme = if self.appearance.theme.is_dark(self.system_dark) {
-            plico::Theme {
-                foreground: 0xf4f4f6,
-                muted: 0xa9a9b2,
-                surface: 0x17171a,
-                panel: 0x1d1d20,
-                control: 0x252529,
-                control_hover: 0x313136,
-                control_pressed: 0x3c3c42,
-                border: 0x36363c,
-                selection: 0x3b3b40,
-                accent: 0x80b1ff,
-                on_accent: 0x071c3a,
-                accent_hover: 0x9dc4ff,
-                accent_pressed: 0x6da1f8,
-                danger: 0xff8892,
-                focus: 0x709de1,
-                ..plico::Theme::dark()
-            }
-        } else {
-            let mut theme = plico::Theme::light();
-            // Match a crisp neutral-cool slate hierarchy across every desktop
-            // backend; backing scale must not turn Linux text into a larger system.
-            theme.foreground = 0x1b1c21;
-            theme.muted = 0x67676e;
-            theme.surface = 0xf5f5f7;
-            theme.panel = 0xffffff;
-            theme.control = 0xf7f7f9;
-            theme.control_hover = 0xeaecef;
-            theme.control_pressed = 0xe1e3e9;
-            theme.border = 0xe1e2e7;
-            theme.selection = 0xdedfe4;
-            theme.accent = 0x0868d7;
-            theme.accent_hover = 0x1d4ed8;
-            theme.accent_pressed = 0x1e40af;
-            theme.focus = 0x93b4f8;
-            theme
-        };
-        theme.metrics.font_size = 13;
-        theme.metrics.radius = display::CORNER_RADIUS;
-        if cfg!(target_os = "macos") {
-            theme.metrics.control_height = 32;
-        }
-        theme
+        plico_ui::desktop_theme(self.appearance.theme.is_dark(self.system_dark))
     }
     fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
         if self.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
