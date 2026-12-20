@@ -64,6 +64,10 @@ impl<V: TreeView> Tester<V> {
         self.update_view(update)
     }
 
+    pub fn ime_state(&self) -> Option<plico_renderer::ImeState> {
+        self.source.ime_state()
+    }
+
     pub fn snapshot(&self) -> Arc<SemanticSnapshot> {
         self.source
             .semantic_snapshot()

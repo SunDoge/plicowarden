@@ -518,13 +518,11 @@ impl Warden {
                         .width_full()
                         .show(ui, |ui| {
                             column()
-                                .width(38.)
-                                .height(38.)
+                                .size(38., 38.)
                                 .shrink(0.)
                                 .radius(RADIUS)
                                 .background(Color::Control)
-                                .align(Align::Center)
-                                .justify(Justify::Center)
+                                .center()
                                 .show(ui, |ui| {
                                     glyph(ui, "shield", 19., Color::Accent);
                                 });

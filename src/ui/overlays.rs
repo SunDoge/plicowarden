@@ -33,13 +33,11 @@ fn notification_row(
         .background(Color::Panel)
         .show(ui, |ui| {
             column()
-                .width(22.)
-                .height(22.)
+                .size(22., 22.)
                 .shrink(0.)
                 .radius(RADIUS)
                 .background(Color::Control)
-                .align(Align::Center)
-                .justify(Justify::Center)
+                .center()
                 .show(ui, |ui| {
                     glyph(ui, icon, 13., color);
                 });
@@ -441,8 +439,7 @@ impl Warden {
         let scrim = ui.theme().with_alpha(Color::Literal(0x000000), 0.12);
         if button(ui.msg("Dismiss notifications"))
             .absolute(0., 0.)
-            .width(viewport_width)
-            .height(viewport_height)
+            .size(viewport_width, viewport_height)
             .radius(0.)
             .border(0., EDGE)
             .background(scrim)
@@ -460,8 +457,7 @@ impl Warden {
                 (viewport_width - panel_width - 8.).max(8.),
                 header_height + 10.,
             )
-            .width(panel_width)
-            .height(panel_height)
+            .size(panel_width, panel_height)
             .background(Color::Panel)
             .border(1., EDGE)
             .radius(RADIUS)
@@ -509,8 +505,7 @@ impl Warden {
                         .width_full()
                         .height(0.)
                         .grow(1.)
-                        .align(Align::Center)
-                        .justify(Justify::Center)
+                        .center()
                         .gap(6.)
                         .padding(24.)
                         .show(ui, |ui| {

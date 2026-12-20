@@ -128,8 +128,7 @@ impl Warden {
         };
         column()
             .position(plico::Position::Relative)
-            .width_full()
-            .height_full()
+            .size_full()
             .background(if self.glass_chrome(ui) {
                 ui.theme().with_alpha(Color::Surface, 0.36)
             } else {
@@ -162,7 +161,7 @@ impl Warden {
                 } else {
                     38.
                 };
-                column().width_full().height_full().gap(0.).show(ui, |ui| {
+                column().size_full().gap(0.).show(ui, |ui| {
                     column()
                         .width_full()
                         .shrink(0.)
@@ -453,8 +452,7 @@ impl Warden {
                             column()
                                 .key("vault-pane-stage")
                                 .position(plico::Position::Relative)
-                                .width_full()
-                                .height_full()
+                                .size_full()
                                 .clip(true)
                                 .show(ui, |ui| {
                                     for (pane, opacity) in
@@ -483,8 +481,7 @@ impl Warden {
                                         column()
                                             .key(pane)
                                             .absolute(0., 0.)
-                                            .width_full()
-                                            .height_full()
+                                            .size_full()
                                             // Keep each page in its final geometry so the fade can
                                             // composite the same raster. The list animates separately.
                                             .padding_left(list_inset)
@@ -534,10 +531,8 @@ impl Warden {
                 ActivePane::Vault => {
                     if self.items.is_empty() {
                         column()
-                            .width_full()
-                            .height_full()
-                            .align(Align::Center)
-                            .justify(Justify::Center)
+                            .size_full()
+                            .center()
                             .padding_x(16.)
                             .padding_bottom(60.)
                             .show(ui, |ui| {
@@ -565,24 +560,20 @@ impl Warden {
                             });
                     } else {
                         column()
-                            .width_full()
-                            .height_full()
+                            .size_full()
                             .radius(RADIUS)
                             .border(1., EDGE)
                             .background(Color::Panel)
-                            .align(Align::Center)
-                            .justify(Justify::Center)
+                            .center()
                             .padding(28.)
                             .gap(10.)
                             .show(ui, |ui| {
                                 column()
-                                    .width(44.)
-                                    .height(44.)
+                                    .size(44., 44.)
                                     .radius(22.)
                                     .background(Color::Control)
                                     .border(1., EDGE)
-                                    .align(Align::Center)
-                                    .justify(Justify::Center)
+                                    .center()
                                     .show(ui, |ui| {
                                         glyph(ui, "search", 18., MUTED);
                                     });
@@ -615,15 +606,13 @@ impl Warden {
         if pane == ActivePane::Editor {
             column()
                 .key(pane_key)
-                .width_full()
-                .height_full()
+                .size_full()
                 .gap(12.)
                 .show(ui, content);
         } else {
             scroll()
                 .key(pane_key)
-                .width_full()
-                .height_full()
+                .size_full()
                 .padding_bottom(12.)
                 .gap(12.)
                 .show(ui, content);

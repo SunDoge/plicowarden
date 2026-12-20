@@ -1,6 +1,6 @@
 use plico_desktop::ZoomSource;
 use plico_renderer::{
-    FrameSource, Modifiers, Point, PointerButton, PointerEvent, PointerPhase, TextContext, UiEvent,
+    FrameSource, Modifiers, Point, PointerButton, PointerPhase, TextContext, UiEvent,
 };
 use plico_tree::TreeSource as Source;
 use plicowarden::{Warden, appearance::Appearance, display};
@@ -33,19 +33,9 @@ fn bounds(source: &ZoomSource, label: &str) -> [f32; 4] {
 }
 fn click(source: &mut ZoomSource, text: &mut TextContext, label: &str) {
     let b = bounds(source, label);
-    for phase in [PointerPhase::Down, PointerPhase::Up] {
+    for event in UiEvent::click(Point::center_of(b)) {
         source.prepare_for_event(text).unwrap();
-        source.handle_event(UiEvent::Pointer(PointerEvent {
-            phase,
-            position: Point {
-                x: f64::from((b[0] + b[2]) / 2.),
-                y: f64::from((b[1] + b[3]) / 2.),
-            },
-            button: Some(PointerButton::Primary),
-            buttons: if phase == PointerPhase::Down { 1 } else { 0 },
-            modifiers: Modifiers::empty(),
-            properties: Default::default(),
-        }));
+        source.handle_event(event);
     }
     source.prepare_layout(text, 1224, 850).unwrap();
 }
@@ -374,21 +364,23 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
     source.prepare_layout(&mut text, 1224, 850).unwrap();
     let nav = bounds(&source, "All Items");
     assert!((nav[3] - nav[1] - 30.).abs() < 1.);
-    let check_pair = |source: &ZoomSource, a, b| {
+    let check_pair = |source: &ZoomSource, a, b, gap: f32| {
         let first = bounds(source, a);
         let next = bounds(source, b);
         assert!((first[3] - first[1] - 54.).abs() < 1.);
-        assert!((next[1] - first[3] - 2.).abs() < 1.);
+        assert!((next[1] - first[3] - gap).abs() < 1.);
     };
-    check_pair(&source, "Select Figma", "Select GitHub");
+    check_pair(&source, "Select Airbnb", "Select Alarm system code", 2.);
+    check_pair(&source, "Select Figma", "Select GitHub", 28.);
     click(&mut source, &mut text, "Sort by type");
-    check_pair(&source, "Select Airbnb", "Select AliExpress");
+    check_pair(&source, "Select Airbnb", "Select AliExpress", 2.);
     click(&mut source, &mut text, "Sort by name");
-    check_pair(&source, "Select Figma", "Select GitHub");
+    check_pair(&source, "Select Airbnb", "Select Alarm system code", 2.);
+    check_pair(&source, "Select Figma", "Select GitHub", 28.);
 }
 
 #[test]
-fn vault_rows_adapt_on_resize_and_keep_the_two_pixel_gap() {
+fn vault_rows_adapt_on_resize_and_keep_the_group_header_gap() {
     let mut source = source(1.);
     let mut text = TextContext::new();
     for (w, h, expected) in [(950, 720, 50.), (1440, 1000, 54.), (820, 640, 50.)] {
@@ -396,7 +388,7 @@ fn vault_rows_adapt_on_resize_and_keep_the_two_pixel_gap() {
         let previous = bounds(&source, "Select Figma");
         let selected = bounds(&source, "Select GitHub");
         assert!((selected[3] - selected[1] - expected).abs() < 1.);
-        assert!((selected[1] - previous[3] - 2.).abs() < 1.);
+        assert!((selected[1] - previous[3] - (26. + 2.)).abs() < 1.);
     }
 }
 
@@ -425,14 +417,7 @@ fn payment_card_responds_to_pointer_and_respects_accessibility() {
         })
     };
     let rest = render(&mut source).unwrap();
-    source.handle_event(UiEvent::Pointer(PointerEvent {
-        phase: PointerPhase::Move,
-        position: Point { x: 780., y: 242. },
-        button: None,
-        buttons: 0,
-        modifiers: Modifiers::empty(),
-        properties: Default::default(),
-    }));
+    source.handle_event(UiEvent::mouse_move(Point { x: 780., y: 242. }));
     assert_ne!(render(&mut source).unwrap(), rest);
     source.handle_event(UiEvent::WindowMetrics(plico_renderer::WindowMetrics {
         reduced_motion: true,
@@ -479,17 +464,13 @@ fn toolbar_glass_follows_hover_and_press_without_moving_the_hit_target() {
     };
     let b = settings(&ui);
     let pointer = |phase| {
-        UiEvent::Pointer(PointerEvent {
+        UiEvent::mouse(
             phase,
-            position: Point {
-                x: f64::from((b[0] + b[2]) / 2.),
-                y: f64::from((b[1] + b[3]) / 2.),
-            },
-            button: (phase == PointerPhase::Down).then_some(PointerButton::Primary),
-            buttons: u32::from(phase == PointerPhase::Down),
-            modifiers: Modifiers::empty(),
-            properties: Default::default(),
-        })
+            Point::center_of(b),
+            (phase == PointerPhase::Down).then_some(PointerButton::Primary),
+            u32::from(phase == PointerPhase::Down),
+            Modifiers::empty(),
+        )
     };
     // Only the hovered glass control should change its two feedback channels.
     let feedback = |ui: &Tester<Warden>| {
@@ -523,4 +504,43 @@ fn toolbar_glass_follows_hover_and_press_without_moving_the_hit_target() {
     ui.advance(Duration::from_millis(80)).unwrap();
     assert_eq!(feedback(&ui), [[1., 1.]]);
     assert_eq!(settings(&ui), b);
+}
+
+#[test]
+fn unlock_background_advances_only_when_motion_is_enabled() {
+    for reduced_motion in [false, true] {
+        let app = plicowarden::PreviewConfig {
+            screen: "locked".into(),
+            ..Default::default()
+        }
+        .app();
+        let clock = plico::VirtualClock::default();
+        let mut source = Source::with_clock(app, clock.clone());
+        source.handle_event(UiEvent::WindowMetrics(plico_renderer::WindowMetrics {
+            reduced_motion,
+            ..Default::default()
+        }));
+        let mut text = TextContext::new();
+        let mut sample = || {
+            let mut scene = plico_renderer::Scene::new();
+            source
+                .render_frame(&mut scene, &mut text, (1024, 720), 1.)
+                .unwrap();
+            scene
+                .flattened()
+                .commands
+                .iter()
+                .find_map(|command| {
+                    if let plico_renderer::PaintCommand::Shader { effect, .. } = command {
+                        let [width, height, seconds, ..] = effect.uniform_words();
+                        return (width == 1024. && height == 720.).then_some(seconds);
+                    }
+                    None
+                })
+                .expect("full-window unlock shader")
+        };
+        let start = sample();
+        clock.advance(std::time::Duration::from_secs(2)).unwrap();
+        assert_eq!(sample() - start, if reduced_motion { 0. } else { 2. });
+    }
 }

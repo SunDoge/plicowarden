@@ -54,6 +54,14 @@ fn display_filter_label(filter: &str) -> String {
         .join(" › ")
 }
 
+fn name_initial(name: &str) -> char {
+    name.chars()
+        .next()
+        .and_then(|c| c.to_uppercase().next())
+        .filter(|c| c.is_alphanumeric())
+        .unwrap_or('#')
+}
+
 fn kind_group_label(kind: &str) -> &'static str {
     match kind {
         "login" => "Logins",
@@ -134,7 +142,7 @@ impl Warden {
             .show(ui);
         if self.authenticated {
             text(ui.msg("Create your first item. It is encrypted before it leaves this device."))
-                .font_size(12.)
+                .font_size(type_size::SECONDARY)
                 .color(MUTED)
                 .show(ui);
             if button(ui.msg("Add item"))
@@ -165,18 +173,16 @@ impl Warden {
             .gap(10.)
             .show(ui, |ui| {
                 column()
-                    .width(38.)
-                    .height(38.)
+                    .size(38., 38.)
                     .radius(19.)
                     .background(Color::Control)
                     .border(1., EDGE)
-                    .align(Align::Center)
-                    .justify(Justify::Center)
+                    .center()
                     .show(ui, |ui| {
                         glyph(ui, if has_query { "search" } else { "folder" }, 16., MUTED);
                     });
                 text(&heading)
-                    .font_size(13.)
+                    .font_size(type_size::BODY)
                     .weight(600)
                     .color(INK)
                     .show(ui);
@@ -185,7 +191,7 @@ impl Warden {
                 } else {
                     ui.msg("Nothing saved in this category yet.")
                 })
-                .font_size(12.)
+                .font_size(type_size::SECONDARY)
                 .color(MUTED)
                 .show(ui);
                 row()
@@ -286,7 +292,7 @@ impl Warden {
                                                 } else {
                                                     ui.msg(&label)
                                                 })
-                                                .font_size(12.5)
+                                                .font_size(type_size::SECONDARY)
                                                 .weight(600)
                                                 .ellipsis(true)
                                                 .show(ui);
@@ -314,7 +320,7 @@ impl Warden {
                                     } else {
                                         format!("{} {noun}", visible.len())
                                     })
-                                    .font_size(12.5)
+                                    .font_size(type_size::SECONDARY)
                                     .color(MUTED)
                                     .show(ui);
                                 });
@@ -343,8 +349,7 @@ impl Warden {
                                                 Color::Control
                                             })
                                             .hover_background(Color::ControlHover)
-                                            .align(Align::Center)
-                                            .justify(Justify::Center)
+                                            .center()
                                             .show_children(ui, |ui| {
                                                 glyph(
                                                     ui,
@@ -357,7 +362,7 @@ impl Warden {
                                                     },
                                                 );
                                                 text(ui.msg(sort_label))
-                                                    .font_size(12.5)
+                                                    .font_size(type_size::SECONDARY)
                                                     .weight(600)
                                                     .color(if !self.ascending {
                                                         Color::Accent
@@ -442,13 +447,22 @@ impl Warden {
         let tight = ui.viewport_size()[1] < 780.;
         let row_height = if tight { 50. } else { 54. };
         let row_pitch = row_height + ROW_GAP;
-        let rows = each(visible).key(|item| item.id.as_str()).reveal(reveal);
-        let rows = if sort_by_type {
-            rows.estimated_item_height(row_pitch)
-                .generation(crate::model::business_key(&self.filter) ^ u64::from(tight))
-        } else {
-            rows.item_height(row_pitch)
-        };
+        // A filter or sort change can move a heading to another row.
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut generation = DefaultHasher::new();
+        (
+            &self.filter,
+            &self.query,
+            sort_by_type,
+            self.ascending,
+            tight,
+        )
+            .hash(&mut generation);
+        let rows = each(visible)
+            .key(|item| item.id.as_str())
+            .reveal(reveal)
+            .estimated_item_height(row_pitch)
+            .generation(generation.finish());
         // Keep selection when focus moves to the detail pane or search field.
         // Only the active source list uses the accent (MyGO list_focus_look).
         ui.local(
@@ -457,9 +471,18 @@ impl Warden {
                 let active = *focus;
                 let mut focused_row = false;
                 rows.show_indexed(ui, |ui, index, item| {
-                    let group_start =
-                        sort_by_type && (index == 0 || visible[index - 1].kind != item.kind);
-                    if group_start {
+                    let previous = index.checked_sub(1).map(|i| &visible[i]);
+                    let heading = if sort_by_type {
+                        previous
+                            .is_none_or(|prev| prev.kind != item.kind)
+                            .then(|| ui.msg(kind_group_label(&item.kind)).to_owned())
+                    } else {
+                        let initial = name_initial(&item.name);
+                        previous
+                            .is_none_or(|prev| name_initial(&prev.name) != initial)
+                            .then(|| initial.to_string())
+                    };
+                    if let Some(heading) = heading {
                         // Variable-height groups need a shared root. Ordinary rows
                         // are already a single context-menu target.
                         column().width_full().shrink(0.).show(ui, |ui| {
@@ -470,7 +493,7 @@ impl Warden {
                                 .padding_x(14.)
                                 .align(Align::Center)
                                 .show(ui, |ui| {
-                                    text(ui.msg(kind_group_label(&item.kind)))
+                                    text(&heading)
                                         .font_size(type_size::SECONDARY)
                                         .weight(600)
                                         .color(MUTED)
@@ -521,8 +544,7 @@ impl Warden {
                 if self.bulk_mode {
                     let checked = self.bulk_selected.contains(&item.id);
                     if button_base(format!("Toggle bulk selection for {}", item.name))
-                        .width(22.)
-                        .height(22.)
+                        .size(22., 22.)
                         .radius(RADIUS)
                         .padding(2.)
                         .border(1., Color::Border)

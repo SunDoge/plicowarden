@@ -104,4 +104,10 @@ export default suite([
       click(button("Toggle sidebar")), capture("sidebar-hidden"),
     ],
   }),
+  ...(["locked", "locked-dark"] as const).flatMap(screen =>
+    matrix(viewports, viewport => recipe(`${screen}-${viewport.name}`, {
+      state: demoVault({ screen }), viewport,
+      steps: [expectText("Vault locked"), capture("unlock")],
+    })),
+  ),
 ]);

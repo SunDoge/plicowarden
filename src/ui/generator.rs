@@ -44,15 +44,13 @@ impl Warden {
                             .gap(12.)
                             .show(ui, |ui| {
                                 column()
-                                    .width(40.)
-                                    .height(40.)
+                                    .size(40., 40.)
                                     .shrink(0.)
                                     .radius(10.)
                                     .corner_smoothing(1.)
                                     .background(Color::Literal(0xf3e8ff))
                                     .border(1., Color::Literal(0xe9d5ff))
-                                    .align(Align::Center)
-                                    .justify(Justify::Center)
+                                    .center()
                                     .show(ui, |ui| {
                                         glyph(ui, "sliders", 20., Color::Literal(0x7c3aed));
                                     });
