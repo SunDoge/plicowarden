@@ -3,7 +3,7 @@
 use signature::{RandomizedSigner, SignatureEncoding, Signer};
 use ssh_agent_lib::proto::{Identity, PublicCredential, SignRequest};
 pub use ssh_agent_lib::ssh_key;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use ssh_agent_lib::{
     proto::message::{Request, Response},
     ssh_encoding::{Decode, Decoder, Encode},
@@ -13,17 +13,21 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::{
     sync::{mpsc, oneshot, watch},
     task::JoinHandle,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use zeroize::Zeroizing;
 
+#[cfg(windows)]
+mod windows_pipe;
+
+pub const SUPPORTED: bool = cfg!(any(unix, windows));
 pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(30);
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 const MAX_PACKET: usize = 256 * 1024;
 const MAX_PENDING: usize = 16;
 /// Most recent signing requests retained for the access history.
@@ -135,29 +139,29 @@ pub struct Call {
 }
 #[derive(Clone)]
 pub struct Endpoint {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     tx: mpsc::Sender<Call>,
     // Keep the broker receiver connected on platforms without a native SSH
     // socket. Dropping the last sender would terminate the account worker's
     // select loop, which also owns every non-SSH account request.
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     _tx: mpsc::Sender<Call>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     gate: Gate,
 }
 impl Endpoint {
     pub fn channel(gate: Gate) -> (Self, mpsc::Receiver<Call>) {
         let (tx, rx) = mpsc::channel(MAX_PENDING);
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         let endpoint = Self { tx, gate };
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         let endpoint = {
             drop(gate);
             Self { _tx: tx }
         };
         (endpoint, rx)
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     async fn request(&self, operation: Operation, process_id: Option<u32>) -> Result<Answer, ()> {
         let mut access = self.gate.0.subscribe();
         let state = *access.borrow_and_update();
@@ -181,8 +185,12 @@ impl Endpoint {
             }
         }).await.map_err(|_| ())?
     }
-    #[cfg(unix)]
-    async fn serve(&self, mut stream: tokio::net::UnixStream, process_id: Option<u32>) {
+    #[cfg(any(unix, windows))]
+    async fn serve(
+        &self,
+        mut stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+        process_id: Option<u32>,
+    ) {
         loop {
             let packet = tokio::time::timeout(Duration::from_secs(60), async {
                 let len = stream.read_u32().await.ok()? as usize;
@@ -284,6 +292,12 @@ pub struct RunningAgent {
     inode: u64,
 }
 impl RunningAgent {
+    #[cfg(windows)]
+    pub fn default_path() -> Result<PathBuf, String> {
+        Ok(PathBuf::from(windows_pipe::DEFAULT_PIPE))
+    }
+
+    #[cfg(not(windows))]
     pub fn default_path() -> Result<PathBuf, String> {
         if let Some(path) = std::env::var_os("PLICOWARDEN_SSH_AUTH_SOCK") {
             let path = PathBuf::from(path);
@@ -355,9 +369,14 @@ impl RunningAgent {
             inode,
         })
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    pub fn bind(path: &Path, endpoint: Endpoint) -> Result<Self, String> {
+        windows_pipe::bind(path, endpoint)
+    }
+
+    #[cfg(not(any(unix, windows)))]
     pub fn bind(_path: &Path, _endpoint: Endpoint) -> Result<Self, String> {
-        Err("SSH agent is currently supported on Unix platforms only.".into())
+        Err("SSH agent is unavailable on this platform.".into())
     }
 }
 impl Drop for RunningAgent {

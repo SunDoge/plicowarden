@@ -33,7 +33,7 @@ if (platform.os === "linux") {
     out: prefix + ".deb", files,
     depends: [
       "libc6", "libgcc-s1", "libfontconfig1", "libgtk-4-1", "libpango-1.0-0",
-      "libpangocairo-1.0-0", "libpangoft2-1.0-0", "libwayland-client0", "libx11-6", "libxkbcommon0",
+      "libpangocairo-1.0-0", "libpangoft2-1.0-0", "libwayland-client0", "libx11-6", "libxkbcommon0", "libxkbcommon-x11-0",
     ],
   });
 }

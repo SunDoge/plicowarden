@@ -60,13 +60,10 @@ impl Warden {
                                     .min_width(0.)
                                     .gap(2.)
                                     .show(ui, |ui| {
-                                        text(ui.msg("Generator"))
-                                            .font_size(20.)
-                                            .weight(700)
+                                        TextRole::Title1.emphasized().text(ui.msg("Generator"))
                                             .color(INK)
                                             .show(ui);
-                                        text(ui.msg("Generated on this device using the operating system’s cryptographic random source."))
-                                            .font_size(12.)
+                                        TextRole::Callout.text(ui.msg("Generated on this device using the operating system’s cryptographic random source."))
                                             .color(MUTED)
                                             .show(ui);
                                     });
@@ -117,24 +114,19 @@ impl Warden {
                         if !self.generated.is_empty() {
                             effects::entropy_forge_backdrop(ui, bits, self.generated.as_str());
                         }
-                        text(ui.msg(value_label))
-                            .font_size(11.)
-                            .weight(600)
+                        TextRole::Subheadline.text(ui.msg(value_label)).weight(600)
                             .color(MUTED)
                             .show(ui);
                         if let Some(error) = &self.generator_error {
                             text(ui.msg(&error.to_string())).color(Color::Danger).show(ui);
                         } else if self.generated.is_empty() {
-                            text(ui.msg("Generate a value to see it here."))
-                                .font_size(16.)
+                            TextRole::Title3.text(ui.msg("Generate a value to see it here."))
                                 .color(MUTED)
                                 .show(ui);
                         } else {
                             let displayed =
                                 effects::cipher_scramble(ui, self.generated.as_str(), true);
-                            text(&displayed)
-                                .font_size(22.)
-                                .weight(650)
+                            TextRole::Title1.emphasized().text(&displayed)
                                 .font_family("monospace")
                                 .color(INK)
                                 .show(ui);
@@ -210,9 +202,7 @@ impl Warden {
                             .padding(16.)
                             .gap(12.)
                             .show(ui, |ui| {
-                                text(ui.msg("Options"))
-                                    .font_size(12.)
-                                    .weight(650)
+                                TextRole::Callout.text(ui.msg("Options")).weight(650)
                                     .color(INK)
                                     .show(ui);
                                 self.generator_controls(ui);
@@ -228,9 +218,7 @@ impl Warden {
                                 .padding(16.)
                                 .gap(8.)
                                 .show(ui, |ui| {
-                                    text(ui.msg("History"))
-                                        .font_size(12.)
-                                        .weight(650)
+                                    TextRole::Callout.text(ui.msg("History")).weight(650)
                                         .color(INK)
                                         .show(ui);
                                     let history: Vec<_> = self.history.iter().cloned().collect();
@@ -251,8 +239,7 @@ impl Warden {
                                                         .grow(1.)
                                                         .min_width(0.)
                                                         .show(ui, |ui| {
-                                                            text(value.as_str())
-                                                                .font_size(12.)
+                                                            TextRole::Callout.text(value.as_str())
                                                                 .font_family("monospace")
                                                                 .ellipsis(true)
                                                                 .show(ui);
@@ -271,8 +258,7 @@ impl Warden {
                                 });
                         }
                     });
-                text(ui.msg("Recent generated values stay in memory until you lock or close the app."))
-                    .font_size(11.)
+                TextRole::Subheadline.text(ui.msg("Recent generated values stay in memory until you lock or close the app."))
                     .color(MUTED)
                     .show(ui);
             });
@@ -306,8 +292,8 @@ impl Warden {
                         .align(Align::Center)
                         .justify(Justify::SpaceBetween)
                         .show(ui, |ui| {
-                            text(ui.msg("Password length"))
-                                .font_size(12.)
+                            TextRole::Callout
+                                .text(ui.msg("Password length"))
                                 .color(MUTED)
                                 .show(ui);
                             row()
@@ -317,15 +303,15 @@ impl Warden {
                                 .background(Color::Panel)
                                 .border(1., EDGE)
                                 .show(ui, |ui| {
-                                    text(format!(
-                                        "{} {}",
-                                        self.length.round() as usize,
-                                        if ui.chinese() { "个字符" } else { "chars" }
-                                    ))
-                                    .font_size(11.)
-                                    .weight(600)
-                                    .color(Color::Accent)
-                                    .show(ui);
+                                    TextRole::Subheadline
+                                        .text(format!(
+                                            "{} {}",
+                                            self.length.round() as usize,
+                                            if ui.chinese() { "个字符" } else { "chars" }
+                                        ))
+                                        .weight(600)
+                                        .color(Color::Accent)
+                                        .show(ui);
                                 });
                         });
                     slider("Password length", &mut self.length, 8.0..=128.0)
@@ -382,8 +368,8 @@ impl Warden {
                     .align(Align::Center)
                     .justify(Justify::SpaceBetween)
                     .show(ui, |ui| {
-                        text(ui.msg("Word count"))
-                            .font_size(12.)
+                        TextRole::Callout
+                            .text(ui.msg("Word count"))
                             .color(MUTED)
                             .show(ui);
                         row()
@@ -393,15 +379,15 @@ impl Warden {
                             .background(Color::Panel)
                             .border(1., EDGE)
                             .show(ui, |ui| {
-                                text(format!(
-                                    "{} {}",
-                                    self.word_count.round() as usize,
-                                    if ui.chinese() { "个单词" } else { "words" }
-                                ))
-                                .font_size(11.)
-                                .weight(600)
-                                .color(Color::Accent)
-                                .show(ui);
+                                TextRole::Subheadline
+                                    .text(format!(
+                                        "{} {}",
+                                        self.word_count.round() as usize,
+                                        if ui.chinese() { "个单词" } else { "words" }
+                                    ))
+                                    .weight(600)
+                                    .color(Color::Accent)
+                                    .show(ui);
                             });
                     });
                 slider("Word count", &mut self.word_count, 3.0..=20.0)
@@ -418,8 +404,8 @@ impl Warden {
                 row().height(26.).shrink(0.).show(ui, |ui| {
                     checkbox(ui.msg("Include a number"), &mut options.include_number).show(ui);
                 });
-                text(ui.msg("Independently selected EFF diceware words"))
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(ui.msg("Independently selected EFF diceware words"))
                     .color(MUTED)
                     .show(ui);
             }
@@ -430,8 +416,8 @@ impl Warden {
                 row().height(26.).shrink(0.).show(ui, |ui| {
                     checkbox(ui.msg("Include a number"), &mut options.username_number).show(ui);
                 });
-                text(ui.msg("Random username · availability is not checked · not a password"))
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(ui.msg("Random username · availability is not checked · not a password"))
                     .color(MUTED)
                     .show(ui);
             }

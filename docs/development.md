@@ -22,7 +22,7 @@ creates one Git tag and GitHub Release without publishing to crates.io.
 - `src/host.rs` owns account and preference workers and forwards typed replies
   to the UI. Workers never retain UI-state references.
 - `crates/plicowarden-sdk/` owns the copied GPL application service, encrypted
-  cache, network operations, clipboard expiry and Unix SSH agent.
+  cache, network operations, clipboard expiry and SSH agent for Unix and Windows.
 - `src/appearance.rs` persists appearance-only settings independently of account
   data.
 - `tests/` drives declarations, layout and native input through Plico's

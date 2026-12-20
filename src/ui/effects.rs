@@ -112,7 +112,7 @@ static CHROME_WASH: ShaderAsset = ShaderAsset::new(
         let t = select(uv.x + 0.09 * (uv.y - 0.5), uv.y + 0.18 * (uv.x - 0.5), sidebar);
         let base = mix(sky, iris, smoothstep(0.0, 0.48, t));
         let color = mix(base, rose, smoothstep(0.52, 1.0, t));
-        let alpha = select(0.55, 0.32, sidebar);
+        let alpha = select(0.16, 0.09, sidebar);
         return vec4f(color * alpha, alpha);
     }"#,
 );
@@ -164,9 +164,9 @@ pub(crate) fn tint_finish(ui: &mut Ui, tint: Color, radius: f32, strength: f32) 
 
 pub(crate) fn row_finish(ui: &mut Ui, selected: bool, highlight: Color) {
     if selected {
-        tint_finish(ui, highlight, RADIUS, 0.42);
+        tint_finish(ui, highlight, plico_ui::CONTROL_RADIUS, 0.42);
     } else if ui.env::<RowLight>().is_some() {
-        tint_finish(ui, Color::ControlHover, RADIUS, 0.);
+        tint_finish(ui, Color::ControlHover, plico_ui::CONTROL_RADIUS, 0.);
     }
 }
 
@@ -691,17 +691,17 @@ pub(crate) fn payment_card_visual(
                         .align(Align::Center)
                         .justify(Justify::SpaceBetween)
                         .show(ui, |ui| {
-                            text(if brand_label.is_empty() {
-                                "PAYMENT CARD"
-                            } else {
-                                brand_label
-                            })
-                            .font_size(12.)
-                            .weight(700)
-                            .color(Color::Literal(0xe2ecff))
-                            .show(ui);
-                            text(ui.msg("VIRTUAL VAULT"))
-                                .font_size(10.)
+                            TextRole::Callout
+                                .text(if brand_label.is_empty() {
+                                    "PAYMENT CARD"
+                                } else {
+                                    brand_label
+                                })
+                                .weight(700)
+                                .color(Color::Literal(0xe2ecff))
+                                .show(ui);
+                            TextRole::Caption
+                                .text(ui.msg("VIRTUAL VAULT"))
                                 .weight(600)
                                 .color(Color::Literal(0x94b2df))
                                 .show(ui);
@@ -727,15 +727,18 @@ pub(crate) fn payment_card_visual(
                                     .min_width(0.)
                                     .gap(2.)
                                     .show(ui, |ui| {
-                                        text(ui.msg("CARDHOLDER"))
-                                            .font_size(9.)
+                                        TextRole::Caption
+                                            .text(ui.msg("CARDHOLDER"))
                                             .weight(600)
                                             .color(Color::Literal(0x94b2df))
                                             .show(ui);
                                         column().width_full().show(ui, |ui| {
-                                            text(if holder.is_empty() { "—" } else { holder })
-                                                .font_size(13.)
-                                                .weight(600)
+                                            TextRole::Label
+                                                .text(if holder.is_empty() {
+                                                    "—"
+                                                } else {
+                                                    holder
+                                                })
                                                 .color(Color::Literal(0xf1f5ff))
                                                 .ellipsis(true)
                                                 .show(ui);
@@ -746,21 +749,20 @@ pub(crate) fn payment_card_visual(
                                     .gap(2.)
                                     .shrink(0.)
                                     .show(ui, |ui| {
-                                        text(ui.msg("EXPIRES"))
-                                            .font_size(9.)
+                                        TextRole::Caption
+                                            .text(ui.msg("EXPIRES"))
                                             .weight(600)
                                             .color(Color::Literal(0x94b2df))
                                             .show(ui);
-                                        text(if expiry.is_empty() {
-                                            "••/••"
-                                        } else {
-                                            expiry
-                                        })
-                                        .font_size(13.)
-                                        .weight(600)
-                                        .font_family("monospace")
-                                        .color(Color::Literal(0xf1f5ff))
-                                        .show(ui);
+                                        TextRole::Label
+                                            .text(if expiry.is_empty() {
+                                                "••/••"
+                                            } else {
+                                                expiry
+                                            })
+                                            .font_family("monospace")
+                                            .color(Color::Literal(0xf1f5ff))
+                                            .show(ui);
                                     });
                             });
                     });
@@ -837,13 +839,12 @@ pub(crate) fn strength_meter(ui: &mut Ui, bits: f32, subtitle: &str) {
             .align(Align::Center)
             .justify(Justify::SpaceBetween)
             .show(ui, |ui| {
-                text(ui.msg(subtitle))
-                    .font_size(12.)
-                    .weight(600)
+                TextRole::Section
+                    .text(ui.msg(subtitle))
                     .color(tone)
                     .show(ui);
-                text(format!("{} bits", bits.round() as u32))
-                    .font_size(11.)
+                TextRole::Subheadline
+                    .text(format!("{} bits", bits.round() as u32))
                     .font_family("monospace")
                     .color(MUTED)
                     .show(ui);
@@ -933,10 +934,7 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    button_base(ui.msg(label))
-        .size(32., 32.)
-        .padding(0.)
-        .radius(RADIUS)
+    plico_ui::icon_button(ui.msg(label), plico_ui::ControlSize::Large)
         .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
         .background(ui.theme().with_alpha(
             if copied {

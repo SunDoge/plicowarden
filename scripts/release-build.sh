@@ -19,6 +19,10 @@ if [[ "$OSTYPE" == msys ]]; then
 fi
 
 for target in "$@"; do
+    # Standalone Windows packages must also run without a separate VC runtime installer.
+    if [[ "$target" == x86_64-pc-windows-msvc ]]; then
+        export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-Ctarget-feature=+crt-static"
+    fi
     build=("$cargo_bin" build --locked --release --package plicowarden --target "$target")
     if [[ "$target" == x86_64-unknown-linux-gnu ]]; then
         build+=(--features linux-bundled-freetype)

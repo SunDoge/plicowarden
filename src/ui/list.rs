@@ -5,23 +5,13 @@ use crate::{
 };
 use plico_tree::prelude::*;
 
-const ROW_GAP: f32 = 2.;
+use plico_ui::ROW_GAP;
 
 /// Compact list-header icon toggle. Keeps the search input unclipped at the
 /// 300 px compact list width and surfaces active sort/bulk state clearly.
 #[component]
 fn list_tool(ui: &mut Ui, name: &str, label: &str, active: bool, disabled: bool) -> bool {
-    button_base(ui.msg(label))
-        .width(26.)
-        .min_width(26.)
-        .max_width(26.)
-        .height(26.)
-        .min_height(26.)
-        .max_height(26.)
-        .shrink(0.)
-        .padding(5.)
-        .radius(6.)
-        .corner_smoothing(1.)
+    plico_ui::icon_button(ui.msg(label), ControlSize::Regular)
         .background(ui.theme().with_alpha(
             if active {
                 Color::ControlPressed
@@ -136,13 +126,15 @@ fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'stati
 impl Warden {
     #[component]
     pub(super) fn show_empty_vault(&mut self, ui: &mut Ui) {
-        text(ui.msg("Your vault is empty"))
-            .font_size(type_size::BODY)
+        TextRole::Body
+            .text(ui.msg("Your vault is empty"))
             .weight(650)
             .show(ui);
         if self.authenticated {
-            text(ui.msg("Create your first item. It is encrypted before it leaves this device."))
-                .font_size(type_size::SECONDARY)
+            TextRole::Callout
+                .text(
+                    ui.msg("Create your first item. It is encrypted before it leaves this device."),
+                )
                 .color(MUTED)
                 .show(ui);
             if button(ui.msg("Add item"))
@@ -181,19 +173,15 @@ impl Warden {
                     .show(ui, |ui| {
                         glyph(ui, if has_query { "search" } else { "folder" }, 16., MUTED);
                     });
-                text(&heading)
-                    .font_size(type_size::BODY)
-                    .weight(600)
-                    .color(INK)
+                TextRole::Label.text(&heading).color(INK).show(ui);
+                TextRole::Callout
+                    .text(if has_query {
+                        ui.msg("Try a different keyword or clear the filter.")
+                    } else {
+                        ui.msg("Nothing saved in this category yet.")
+                    })
+                    .color(MUTED)
                     .show(ui);
-                text(if has_query {
-                    ui.msg("Try a different keyword or clear the filter.")
-                } else {
-                    ui.msg("Nothing saved in this category yet.")
-                })
-                .font_size(type_size::SECONDARY)
-                .color(MUTED)
-                .show(ui);
                 row()
                     .gap(8.)
                     .wrap(true)
@@ -287,15 +275,14 @@ impl Warden {
                                         .justify(Justify::Start)
                                         .show_children(ui, |ui| {
                                             column().max_width(chip_text_max).show(ui, |ui| {
-                                                text(if self.filter.starts_with("path:") {
-                                                    label.as_str()
-                                                } else {
-                                                    ui.msg(&label)
-                                                })
-                                                .font_size(type_size::SECONDARY)
-                                                .weight(600)
-                                                .ellipsis(true)
-                                                .show(ui);
+                                                TextRole::Section
+                                                    .text(if self.filter.starts_with("path:") {
+                                                        label.as_str()
+                                                    } else {
+                                                        ui.msg(&label)
+                                                    })
+                                                    .ellipsis(true)
+                                                    .show(ui);
                                             });
                                             glyph(ui, "close", 9., MUTED);
                                         })
@@ -307,22 +294,22 @@ impl Warden {
                                     }
                                 }
                                 column().shrink(0.).show(ui, |ui| {
-                                    text(if ui.chinese() {
-                                        format!(
-                                            "{} {}",
-                                            visible.len(),
-                                            if has_query {
-                                                "个匹配项"
-                                            } else {
-                                                "个条目"
-                                            }
-                                        )
-                                    } else {
-                                        format!("{} {noun}", visible.len())
-                                    })
-                                    .font_size(type_size::SECONDARY)
-                                    .color(MUTED)
-                                    .show(ui);
+                                    TextRole::Callout
+                                        .text(if ui.chinese() {
+                                            format!(
+                                                "{} {}",
+                                                visible.len(),
+                                                if has_query {
+                                                    "个匹配项"
+                                                } else {
+                                                    "个条目"
+                                                }
+                                            )
+                                        } else {
+                                            format!("{} {noun}", visible.len())
+                                        })
+                                        .color(MUTED)
+                                        .show(ui);
                                 });
                                 spacer().show(ui);
                                 row()
@@ -361,9 +348,8 @@ impl Warden {
                                                         MUTED
                                                     },
                                                 );
-                                                text(ui.msg(sort_label))
-                                                    .font_size(type_size::SECONDARY)
-                                                    .weight(600)
+                                                TextRole::Section
+                                                    .text(ui.msg(sort_label))
                                                     .color(if !self.ascending {
                                                         Color::Accent
                                                     } else {
@@ -493,11 +479,7 @@ impl Warden {
                                 .padding_x(14.)
                                 .align(Align::Center)
                                 .show(ui, |ui| {
-                                    text(&heading)
-                                        .font_size(type_size::SECONDARY)
-                                        .weight(600)
-                                        .color(MUTED)
-                                        .show(ui);
+                                    TextRole::Section.text(&heading).color(MUTED).show(ui);
                                 });
                             focused_row |= self.show_item_row(ui, item, row_height, active);
                         });
@@ -516,11 +498,10 @@ impl Warden {
     #[component]
     fn show_item_row(&mut self, ui: &mut Ui, item: &Item, row_height: f32, active: bool) -> bool {
         let selected = self.selected == item.id;
-        let SelectionInk {
-            fill: highlight,
-            title: primary,
-            subtitle: secondary,
-        } = SelectionInk::new(ui, selected && active);
+        let state = SelectionState::new(selected, active);
+        let highlight = state.fill();
+        let primary = state.foreground(INK);
+        let secondary = state.foreground(MUTED);
         let quick_copy = selected
             && self.authenticated
             && !self.bulk_mode
@@ -570,26 +551,11 @@ impl Warden {
                         }
                     }
                 }
-                let select_button = button(format!("Select {}", item.name))
-                    .focus_ring_offset(-2.)
+                let select_button = plico_ui::list_item(format!("Select {}", item.name), state)
                     .width(0.)
                     .grow(1.)
                     .min_width(0.)
                     .height(row_height)
-                    .padding_x(10.)
-                    .padding_y(6.)
-                    .gap(10.)
-                    .align(Align::Center)
-                    .justify(Justify::Start)
-                    .radius(RADIUS)
-                    .corner_smoothing(1.)
-                    .border(0., EDGE)
-                    .background(if selected { highlight } else { Color::Rgba(0) })
-                    .hover_background(if selected {
-                        highlight
-                    } else {
-                        Color::ControlHover
-                    })
                     .disabled(self.busy || self.editor.is_some());
                 let response = effects::lit_button(
                     ui,
@@ -606,15 +572,14 @@ impl Warden {
                             .min_width(0.)
                             .gap(2.)
                             .show(ui, |ui| {
-                                text(&item.name)
-                                    .font_size(type_size::BODY)
-                                    .weight(600)
+                                TextRole::Label
+                                    .text(&item.name)
                                     .color(primary)
                                     .ellipsis(true)
                                     .show(ui);
                                 if !item.user.is_empty() {
-                                    text(&item.user)
-                                        .font_size(type_size::SECONDARY)
+                                    TextRole::Callout
+                                        .text(&item.user)
                                         .color(secondary)
                                         .ellipsis(true)
                                         .show(ui);

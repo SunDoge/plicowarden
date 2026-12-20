@@ -161,6 +161,81 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
 }
 
 #[test]
+fn settings_tabs_reset_scroll_and_keep_the_header_close_to_the_sheet_edge() {
+    use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
+
+    let mut ui = Tester::new(Warden::default(), 768, 504).unwrap();
+    click(&mut ui, "Settings");
+    let dialog = ui
+        .snapshot()
+        .exposed_nodes()
+        .iter()
+        .find(|n| n.role == plico_renderer::SemanticRole::Dialog)
+        .unwrap()
+        .bounds;
+    let pane = |ui: &Tester<Warden>| {
+        ui.nodes()
+            .into_iter()
+            .find(|node| {
+                node.rect[0] > dialog[0]
+                    && node.rect[2] <= dialog[2]
+                    && node.rect[2] - node.rect[0] > 400.
+                    && node.scroll().is_some_and(|port| port.max_scroll() > 0.)
+            })
+            .map(|node| (node.rect, node.scroll().unwrap().offset()))
+            .expect("scrolling settings pane")
+    };
+    let initial = pane(&ui);
+    assert!((40. ..=46.).contains(&(initial.0[1] - dialog[1])));
+    assert!(dialog[2] - initial.0[2] <= 2.);
+    click(&mut ui, "Statistics");
+    let (rect, _) = pane(&ui);
+    ui.dispatch_event(UiEvent::Wheel(WheelEvent {
+        position: Point {
+            x: f64::from(rect[0] + 50.),
+            y: f64::from(rect[1] + 80.),
+        },
+        delta_x: 0.,
+        delta_y: 300.,
+        delta_mode: WheelDeltaMode::Pixel,
+        phase: GesturePhase::Changed,
+        modifiers: Modifiers::empty(),
+    }))
+    .unwrap();
+    assert!(pane(&ui).1 > 0.);
+    click(&mut ui, "Appearance");
+    assert_eq!(pane(&ui), initial);
+}
+
+#[test]
+fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
+    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
+    click(&mut ui, "Settings");
+    click(&mut ui, "简体中文");
+    for (tab, labels) in [
+        ("安全", ["5 分钟", "30 秒"]),
+        ("SSH 代理", ["权限", "历史记录"]),
+        ("账户", ["示例密码库", "暂无"]),
+        ("统计", ["两步验证码", "已固定，方便快速访问"]),
+    ] {
+        click(&mut ui, tab);
+        let snapshot = ui.snapshot();
+        for label in labels {
+            assert!(
+                snapshot
+                    .exposed_nodes()
+                    .iter()
+                    .any(|node| node.label.as_deref() == Some(label)
+                        || node.value.as_deref() == Some(label)),
+                "{tab} missing {label}"
+            );
+        }
+    }
+    assert_eq!(ui.view().security.auto_lock_minutes, 5);
+    assert_eq!(ui.view().security.clipboard_seconds, 30);
+}
+
+#[test]
 fn settings_sheet_keeps_the_same_bounds_across_tabs() {
     let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
     click(&mut ui, "Settings");
@@ -598,6 +673,42 @@ fn generator_mode_controls_produce_values_through_real_buttons() {
     );
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn ssh_settings_enable_and_disable_the_platform_agent() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request};
+    let mut app = PreviewConfig {
+        screen: "settings".into(),
+        ..Default::default()
+    }
+    .app();
+    app.authenticated = true;
+    app.settings_tab = "ssh".into();
+    let mut ui = Tester::new(app, 1200, 800).unwrap();
+    click(&mut ui, "Enable SSH agent");
+    assert!(
+        matches!(ui.view().commands.last(), Some(HostCommand::Account{request,..}) if matches!(**request,Request::SshAgent(true)))
+    );
+    let path = if cfg!(windows) {
+        r"\\.\pipe\plicowarden-preview"
+    } else {
+        "/synthetic/agent.sock"
+    };
+    ui.update_view(|app| {
+        app.apply(Event {
+            ticket: app.pending.unwrap(),
+            result: Ok(Reply::SshStatus(Some(path.into()))),
+        })
+    })
+    .unwrap();
+    assert_eq!(ui.view().ssh_socket.as_deref(), Some(path));
+    click(&mut ui, "Disable SSH agent");
+    assert!(
+        matches!(ui.view().commands.last(), Some(HostCommand::Account{request,..}) if matches!(**request,Request::SshAgent(false)))
+    );
+}
+
 #[test]
 fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
     let app = PreviewConfig {
@@ -923,7 +1034,21 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
         .unwrap();
     assert!(ui.ime_state().unwrap().surrounding_text.is_empty());
     assert!(!ui.text_evidence().contains("中文ＡA"));
+    use plico_renderer::SemanticRole::{Button, TextInput};
+    let reveal_bounds = |ui: &Tester<Warden>, role, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .find(|node| node.role == role && node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds
+    };
+    let [_, top, right, bottom] = reveal_bounds(&ui, TextInput, "Master password");
+    let eye @ [x, y, r, b] = reveal_bounds(&ui, Button, "Show master password");
+    assert_eq!((r - x, b - y), (24., 24.));
+    assert_eq!((y - top, right - r, bottom - b), (2., 2., 2.));
     click(&mut ui, "Show master password");
+    assert_eq!(reveal_bounds(&ui, Button, "Hide master password"), eye);
     assert!(ui.view().login_show_password);
     assert_eq!(
         ui.view().password.with_value(str::to_owned),
@@ -2272,7 +2397,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
             .iter()
             .find_map(|node| {
                 let text = node.text_style()?;
-                let body_size = if cfg!(target_os = "macos") { 13. } else { 14. };
+                let body_size = plico_ui::TextRole::Body.style().size;
                 if text.content != label || text.font_size != body_size {
                     return None;
                 }
@@ -2295,7 +2420,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
         ui.advance(std::time::Duration::from_millis(300)).unwrap();
         let ink = |active| {
             if active {
-                Color::Literal(0xffffff)
+                Color::OnAccent
             } else {
                 Color::Foreground
             }
@@ -2337,4 +2462,82 @@ fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
     click(&mut ui, "Sort by name");
     ui.update_view(|app| app.query = "alpha".into()).unwrap();
     assert_eq!(headings(&ui), ["A"]);
+}
+
+#[test]
+fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
+    use plicowarden_sdk::{Event, Reply, Request, service::DetailField};
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.selected = "github".into();
+    let mut detail = cached_detail("github", "GitHub");
+    for hidden in [false, true] {
+        detail.fields.push(DetailField {
+            name: Some("Synthetic field".into()),
+            value: None,
+            hidden,
+            boolean: false,
+        });
+    }
+    app.details = Some(detail);
+    let mut ui = Tester::new(app, 1440, 1200).unwrap();
+    for action in ["hide", "select", "lock"] {
+        click(&mut ui, "Show field value");
+        assert!(
+            matches!(ui.view().commands.last(),Some(plicowarden::model::HostCommand::Account { request,.. }) if matches!(request.as_ref(),Request::RevealCustomField{id,index:1} if id=="github"))
+        );
+        ui.update_view(|app| {
+            app.apply(Event {
+                ticket: app.pending.unwrap(),
+                result: Ok(Reply::CustomFieldRevealed {
+                    id: "github".into(),
+                    index: 1,
+                    value: zeroize::Zeroizing::new("synthetic token".into()),
+                }),
+            })
+        })
+        .unwrap();
+        assert!(
+            ui.view().details.as_ref().unwrap().fields[1]
+                .value
+                .is_none()
+        );
+        assert!(ui.text_evidence().contains("synthetic token"));
+        match action {
+            "hide" => click(&mut ui, "Hide field value"),
+            "select" => ui
+                .update_view(|app| {
+                    app.select("linear");
+                    app.select("github");
+                })
+                .unwrap(),
+            _ => ui.update_view(|app| app.lock()).unwrap(),
+        }
+        assert!(!ui.text_evidence().contains("synthetic token"));
+    }
+}
+
+#[test]
+fn hidden_custom_field_editor_toggles_without_changing_value() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    let mut editor = plicowarden::model::Editor::new();
+    editor.custom.push(plicowarden_sdk::FieldView {
+        name: Some("API token".into()),
+        value: Some("synthetic-token".into()),
+        r#type: plicowarden_sdk::FieldType::Hidden,
+        linked_id: None,
+    });
+    editor.custom_keys.push(1);
+    editor.next_custom_key = 2;
+    app.editor = Some(editor);
+    let mut ui = Tester::new(app, 1800, 1600).unwrap();
+    click(&mut ui, "Show field value");
+    click(&mut ui, "Hide field value");
+    assert_eq!(
+        ui.view().editor.as_ref().unwrap().custom[0]
+            .value
+            .as_deref(),
+        Some("synthetic-token")
+    );
 }

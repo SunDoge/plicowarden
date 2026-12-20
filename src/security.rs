@@ -97,7 +97,7 @@ impl Drop for PinSetup {
 impl Warden {
     #[component]
     pub fn show_security_settings(&mut self, ui: &mut Ui) {
-        surface().padding(18.).gap(12.).show(ui, |ui| {
+        settings_card().show(ui, |ui| {
             text(ui.msg("Applies to this device."))
                 .font_size(13.)
                 .color(MUTED)
@@ -105,17 +105,21 @@ impl Warden {
             let mut lock = self.security.auto_lock_minutes.to_string();
             let locks: Vec<_> = plicowarden_sdk::security::AUTO_LOCK_MINUTES
                 .iter()
-                .map(|value| {
-                    (
-                        value.to_string(),
-                        format!("{value} minute{}", if *value == 1 { "" } else { "s" }),
-                    )
-                })
+                .map(|value| (value.to_string(), minutes_label(ui, *value)))
                 .collect();
             let mut clipboard = self.security.clipboard_seconds.to_string();
             let clipboards: Vec<_> = plicowarden_sdk::security::CLIPBOARD_SECONDS
                 .iter()
-                .map(|value| (value.to_string(), format!("{value} seconds")))
+                .map(|value| {
+                    (
+                        value.to_string(),
+                        if ui.chinese() {
+                            format!("{value} 秒")
+                        } else {
+                            format!("{value} seconds")
+                        },
+                    )
+                })
                 .collect();
             column()
                 .width_full()

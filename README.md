@@ -12,8 +12,8 @@
 Plicowarden is a native Rust password-manager client built with
 [Plico](https://github.com/SunDoge/plico) and wgpu. It provides a three-column
 vault, local encrypted cache and search, account switching, item editing,
-password generation, Bitwarden Send, import/export, device-login approval and an opt-in Unix
-SSH agent.
+password generation, Bitwarden Send, import/export, device-login approval and an opt-in
+[SSH agent for Windows, macOS and Linux](docs/platform-integration.md#ssh-agent).
 
 > Plicowarden is under active development. Review the
 > [capability inventory](docs/client-parity.md) and

@@ -221,6 +221,7 @@ pub struct Editor {
     pub folder: String,
     pub custom: Vec<plicowarden_sdk::FieldView>,
     pub custom_keys: Vec<u64>,
+    pub(crate) visible_custom_key: Option<u64>,
     pub custom_buffers: BTreeMap<u64, TextBuffer>,
     pub next_custom_key: u64,
 }
@@ -238,6 +239,7 @@ impl Editor {
             folder: String::new(),
             custom: Vec::new(),
             custom_keys: Vec::new(),
+            visible_custom_key: None,
             custom_buffers: BTreeMap::new(),
             next_custom_key: 1,
         }
@@ -527,6 +529,7 @@ pub struct Warden {
     pub(crate) confirm_exposure: Option<String>,
     pub reveal_history: bool,
     pub reveal_card_number: bool,
+    pub(crate) shown_custom_field: Option<(usize, Zeroizing<String>)>,
     pub shown_card_number: Option<Zeroizing<String>>,
     pub history_ticket: Option<u64>,
     pub previous_passwords: Vec<(i64, Zeroizing<String>)>,
@@ -683,6 +686,7 @@ impl Default for Warden {
             confirm_exposure: None,
             reveal_history: false,
             reveal_card_number: false,
+            shown_custom_field: None,
             shown_card_number: None,
             history_ticket: None,
             previous_passwords: Vec::new(),
@@ -986,6 +990,7 @@ impl Warden {
         } else if !self.authenticated {
             self.detail_transition_started_at = Some(self.frame_time.now);
         }
+        self.shown_custom_field = None;
         self.shown_password = None;
         self.reveal = false;
         self.exposure = None;
@@ -1045,6 +1050,7 @@ impl Warden {
         self.shown_card_number = None;
         self.history_ticket = None;
         self.previous_passwords.clear();
+        self.shown_custom_field = None;
         self.shown_password = None;
     }
     pub fn open_login(&mut self) {
@@ -1118,6 +1124,7 @@ impl Warden {
         self.shown_card_number = None;
         self.history_ticket = None;
         self.previous_passwords.clear();
+        self.shown_custom_field = None;
         self.shown_password = None;
         self.refresh_all_totp();
     }
@@ -1138,6 +1145,7 @@ impl Warden {
         self.shown_card_number = None;
         self.history_ticket = None;
         self.previous_passwords.clear();
+        self.shown_custom_field = None;
         self.shown_password = None;
     }
     /// Login finished or was dismissed. Return to the page that opened it.
@@ -1201,6 +1209,7 @@ impl Warden {
         self.folders.clear();
         self.detail_cache.clear();
         self.details = None;
+        self.shown_custom_field = None;
         self.shown_password = None;
         self.code = None;
         self.code_received_at = None;
@@ -1505,6 +1514,7 @@ impl Warden {
         self.details = None;
         self.detail_ticket = None;
         self.item_confirmation = Default::default();
+        self.shown_custom_field = None;
         self.shown_password = None;
         self.reveal = false;
         self.exposure = None;
@@ -1794,6 +1804,7 @@ impl Warden {
                         {
                             self.detail_transition_started_at = Some(self.frame_time.now);
                         }
+                        self.shown_custom_field = None;
                         self.details = Some(details.clone());
                     }
                     self.detail_cache.insert(details.id.clone(), details);
@@ -2086,12 +2097,26 @@ impl Warden {
                         self.item_confirmation.revealed_item = Some(details.id.clone());
                         self.item_confirmation.locked_details = None;
                         self.detail_transition_started_at = Some(self.frame_time.now);
+                        self.shown_custom_field = None;
                         self.details = Some(*details);
                     }
                 }
                 Reply::Revealed(password) => {
                     self.shown_password = Some(password);
                     self.reveal = true;
+                }
+                Reply::CustomFieldRevealed { id, index, value } => {
+                    if self.authenticated
+                        && self.selected == id
+                        && self
+                            .details
+                            .as_ref()
+                            .filter(|detail| detail.id == id)
+                            .and_then(|detail| detail.fields.get(index))
+                            .is_some_and(|field| field.hidden)
+                    {
+                        self.shown_custom_field = Some((index, value));
+                    }
                 }
                 Reply::CardNumberRevealed { id, number } => {
                     if self.selected == id {

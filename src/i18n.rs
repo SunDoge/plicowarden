@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Language {
     #[default]
@@ -32,6 +32,7 @@ impl Language {
             return source;
         }
         match source {
+            "2FA codes" => "两步验证码",
             "1 passkey" => "1 个通行密钥",
             "2 files" => "2 个文件",
             "API URL" => "API 地址",
@@ -587,8 +588,24 @@ impl Language {
             "Run a new check to see current results." => "请重新检查以查看最新结果。",
             "SSH Keys" => "SSH 密钥",
             "SSH agent" => "SSH 代理",
-            "SSH agent currently requires a Unix socket; Windows support is pending." => {
-                "SSH 代理目前需要 Unix 套接字，暂不支持 Windows。"
+            "SSH agent is unavailable on this platform." => "此平台不支持 SSH 代理。",
+            "Local client PID" => "本地客户端 PID",
+            "Windows OpenSSH named pipe" => "Windows OpenSSH 命名管道",
+            "Copy pipe path" => "复制管道路径",
+            "Use Windows OpenSSH. Run ssh-add -L in PowerShell to list public keys." => {
+                "请使用 Windows 自带的 OpenSSH。在 PowerShell 中运行 ssh-add -L 查看公钥。"
+            }
+            "Windows OpenSSH shares one pipe. Stop any other SSH agent before enabling this one." => {
+                "Windows OpenSSH 共用一个命名管道。启用前，请先停止其他 SSH 代理。"
+            }
+            "Cannot claim the SSH pipe. Check the OpenSSH Authentication Agent service or another SSH agent." => {
+                "无法使用 SSH 管道。请检查 OpenSSH Authentication Agent 服务或其他 SSH 代理是否占用了管道。"
+            }
+            "Could not create a private Windows SSH agent pipe." => {
+                "无法创建当前登录会话专用的 SSH 代理管道。"
+            }
+            "Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds." => {
+                "本地工具可以请求签名。每次都需要你在 30 秒内确认。"
             }
             "SSH key" => "SSH 密钥",
             "SSH keys" => "SSH 密钥",
@@ -650,6 +667,8 @@ impl Language {
             }
             "Show" => "显示",
             "Show all items" => "显示所有条目",
+            "Show field value" => "显示字段值",
+            "Hide field value" => "隐藏字段值",
             "Show card number" => "显示卡号",
             "Show item ID" => "显示条目 ID",
             "Show item IDs" => "显示条目 ID",

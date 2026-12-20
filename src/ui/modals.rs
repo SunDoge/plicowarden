@@ -15,11 +15,14 @@ fn approval_detail_row(ui: &mut Ui, label: &str, value: &str) {
         .gap(12.)
         .show(ui, |ui| {
             column().width(92.).shrink(0.).show(ui, |ui| {
-                text(ui.msg(label)).font_size(11.).color(MUTED).show(ui);
+                TextRole::Subheadline
+                    .text(ui.msg(label))
+                    .color(MUTED)
+                    .show(ui);
             });
             column().width(0.).grow(1.).show(ui, |ui| {
-                text(value)
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(value)
                     .weight(550)
                     .ellipsis(true)
                     .show(ui);
@@ -34,19 +37,19 @@ impl Warden {
         if modal(ui.msg("Accounts"), state)
             .width(520.)
             .show(ui, |ui| {
-                text(ui.msg("Accounts")).font_size(18.).weight(650).show(ui);
-                text(ui.msg("Saved accounts stay encrypted on this device."))
-                    .font_size(12.)
+                TextRole::Title2
+                    .emphasized()
+                    .text(ui.msg("Accounts"))
+                    .show(ui);
+                TextRole::Callout
+                    .text(ui.msg("Saved accounts stay encrypted on this device."))
                     .color(MUTED)
                     .show(ui);
                 if self.saved_accounts.is_empty() {
                     surface().padding(18.).gap(4.).show(ui, |ui| {
-                        text(ui.msg("No saved accounts"))
-                            .font_size(14.)
-                            .weight(600)
-                            .show(ui);
-                        text(ui.msg("Add an account to unlock it without signing in again."))
-                            .font_size(12.)
+                        TextRole::Label.text(ui.msg("No saved accounts")).show(ui);
+                        TextRole::Callout
+                            .text(ui.msg("Add an account to unlock it without signing in again."))
                             .color(MUTED)
                             .show(ui);
                     });
@@ -85,14 +88,13 @@ impl Warden {
                                                     .min_width(0.)
                                                     .gap(3.)
                                                     .show(ui, |ui| {
-                                                        text(&account.config.email)
-                                                            .font_size(14.)
-                                                            .weight(600)
+                                                        TextRole::Label
+                                                            .text(&account.config.email)
                                                             .color(INK)
                                                             .ellipsis(true)
                                                             .show(ui);
-                                                        text(server)
-                                                            .font_size(12.)
+                                                        TextRole::Callout
+                                                            .text(server)
                                                             .color(MUTED)
                                                             .ellipsis(true)
                                                             .show(ui);
@@ -105,8 +107,8 @@ impl Warden {
                                                         .corner_smoothing(0.)
                                                         .border(1., Color::Border)
                                                         .show(ui, |ui| {
-                                                            text(ui.msg("Current"))
-                                                                .font_size(10.)
+                                                            TextRole::Caption
+                                                                .text(ui.msg("Current"))
                                                                 .weight(600)
                                                                 .color(MUTED)
                                                                 .show(ui);
@@ -163,22 +165,19 @@ impl Warden {
         if modal(ui.msg("Move to folder"), state)
             .width(440.)
             .show(ui, |ui| {
-                text(ui.msg("Move to folder"))
-                    .font_size(18.)
-                    .weight(650)
+                TextRole::Title2
+                    .emphasized()
+                    .text(ui.msg("Move to folder"))
                     .show(ui);
-                text(format!(
-                    "Choose a destination for {} item{}.",
-                    self.move_ids.len(),
-                    if self.move_ids.len() == 1 { "" } else { "s" }
-                ))
-                .font_size(13.)
-                .color(MUTED)
-                .show(ui);
-                text(ui.msg("Destination folder"))
-                    .font_size(14.)
-                    .weight(600)
+                TextRole::Body
+                    .text(format!(
+                        "Choose a destination for {} item{}.",
+                        self.move_ids.len(),
+                        if self.move_ids.len() == 1 { "" } else { "s" }
+                    ))
+                    .color(MUTED)
                     .show(ui);
+                TextRole::Label.text(ui.msg("Destination folder")).show(ui);
                 let mut folders = vec![(String::new(), "No folder".to_owned())];
                 folders.extend(
                     self.folders
@@ -235,7 +234,10 @@ impl Warden {
         if modal(ui.msg("Folders"), state)
             .width(560.)
             .show(ui, |ui| {
-                text(ui.msg("Folders")).font_size(24.).weight(700).show(ui);
+                TextRole::Title1
+                    .emphasized()
+                    .text(ui.msg("Folders"))
+                    .show(ui);
                 text(ui.msg("Organize your personal vault. Folder names are encrypted."))
                     .color(MUTED)
                     .show(ui);
@@ -372,7 +374,7 @@ impl Warden {
         if modal(title, state)
             .width(480.)
             .show(ui, |ui| {
-                text(ui.msg(title)).font_size(18.).weight(650).show(ui);
+                TextRole::Title2.emphasized().text(ui.msg(title)).show(ui);
                 text(message).color(MUTED).show(ui);
                 row()
                     .width_full()
@@ -433,22 +435,18 @@ impl Warden {
         if modal(ui.msg("SSH signing request"), state)
             .width(560.)
             .show(ui, |ui| {
-                text(ui.msg("SSH signing request"))
-                    .font_size(18.)
-                    .weight(650)
+                TextRole::Title2.emphasized().text(ui.msg("SSH signing request"))
                     .show(ui);
                 let Some(approval) = approval.as_ref() else {
                     return;
                 };
                 column().gap(16.).width_full().show(ui, |ui| {
-                    text(ui.msg("Allow one SSH signature?"))
-                        .font_size(24.)
-                        .weight(700)
+                    TextRole::Title1.emphasized().text(ui.msg("Allow one SSH signature?"))
                         .show(ui);
-                    text(&approval.name).font_size(18.).weight(600).show(ui);
-                    text(&approval.fingerprint).font_size(13.).show(ui);
+                    TextRole::Title2.emphasized().text(&approval.name).show(ui);
+                    TextRole::Body.text(&approval.fingerprint).show(ui);
                     if let Some(pid) = approval.process_id {
-                        text(format!("Local socket peer PID: {pid}"))
+                        text(format!("{} {pid}", ui.msg("Local client PID")))
                             .color(MUTED)
                             .show(ui);
                     }
@@ -504,9 +502,9 @@ impl Warden {
         if modal(ui.msg("Sign-in request"), state)
             .width(520.)
             .show(ui, |ui| {
-                text(ui.msg("Sign-in request"))
-                    .font_size(18.)
-                    .weight(650)
+                TextRole::Title2
+                    .emphasized()
+                    .text(ui.msg("Sign-in request"))
                     .show(ui);
                 let Some(request) = request.as_ref() else {
                     return;
@@ -532,15 +530,14 @@ impl Warden {
                                 .min_width(0.)
                                 .gap(3.)
                                 .show(ui, |ui| {
-                                    text(ui.msg("Are you trying to sign in?"))
-                                        .font_size(20.)
-                                        .weight(700)
+                                    TextRole::Title1
+                                        .emphasized()
+                                        .text(ui.msg("Are you trying to sign in?"))
                                         .show(ui);
-                                    text(format!(
+                                    TextRole::Callout.text(format!(
                                         "A device wants to open {} without the master password.",
                                         self.account_email
                                     ))
-                                    .font_size(12.)
                                     .color(MUTED)
                                     .show(ui);
                                 });
@@ -563,23 +560,23 @@ impl Warden {
                             approval_detail_row(ui, "Server", &self.login_server_target());
                         });
                     column().width_full().gap(6.).show(ui, |ui| {
-                        text(ui.msg("Fingerprint phrase"))
-                            .font_size(11.)
+                        TextRole::Subheadline
+                            .text(ui.msg("Fingerprint phrase"))
                             .weight(650)
                             .color(MUTED)
                             .show(ui);
                         column().width_full().selectable(true).show(ui, |ui| {
-                            text(&request.fingerprint)
-                                .font_size(14.)
+                            TextRole::Body
+                                .text(&request.fingerprint)
                                 .weight(650)
                                 .show(ui);
                         });
-                        text(ui.msg(
-                            "Approve only if this phrase matches the one on the other device.",
-                        ))
-                        .font_size(11.)
-                        .color(MUTED)
-                        .show(ui);
+                        TextRole::Subheadline
+                            .text(ui.msg(
+                                "Approve only if this phrase matches the one on the other device.",
+                            ))
+                            .color(MUTED)
+                            .show(ui);
                     });
                     row()
                         .gap(10.)

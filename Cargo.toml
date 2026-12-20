@@ -12,12 +12,13 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d", default-features = false, features = ["global-hotkeys"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "f08f5019d5b30c3a3b1e4876668a017b3644010d" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2", default-features = false, features = ["global-hotkeys"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
+plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.
@@ -61,6 +62,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 plico.workspace = true
 plico-tree.workspace = true
+plico-ui.workspace = true
 plico-desktop.workspace = true
 plico-shell.workspace = true
 sys-locale = "0.3"
@@ -84,6 +86,7 @@ default = []
 linux-bundled-freetype = ["plico-desktop/linux-bundled-freetype"]
 
 [dev-dependencies]
+tyle = { git = "https://github.com/SunDoge/tyle.git", rev = "169c6256e91381eb31c6496f3ac3cef0c997c79d" }
 plicowarden-test-support = { path = "crates/plicowarden-test-support" }
 pollster = "1"
 plico-wgpu.workspace = true

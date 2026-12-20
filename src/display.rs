@@ -10,6 +10,7 @@ pub fn window_options(custom_titlebar: bool) -> WindowOptions {
         .title("Plicowarden")
         .background(plico_desktop::WindowBackground::Blurred)
         .decorations(!custom_titlebar)
+        .titlebar_overlay(cfg!(target_os = "macos") && custom_titlebar)
         .linux_csd(cfg!(target_os = "linux"))
         .corner_radius(CORNER_RADIUS.into())
         .initial_inner_size(1200, 800)

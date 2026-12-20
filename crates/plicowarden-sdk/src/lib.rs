@@ -78,6 +78,10 @@ pub enum Request {
     Search(String),
     Reveal(String),
     RevealCardNumber(String),
+    RevealCustomField {
+        id: String,
+        index: usize,
+    },
     PasswordHistory(String),
     Totp(String),
     TotpBatch(Vec<String>),
@@ -175,6 +179,11 @@ pub enum Reply {
         ids: Vec<String>,
     },
     Revealed(Zeroizing<String>),
+    CustomFieldRevealed {
+        id: String,
+        index: usize,
+        value: Zeroizing<String>,
+    },
     CardNumberRevealed {
         id: String,
         number: Zeroizing<String>,
@@ -494,7 +503,7 @@ impl Client {
                         continue;
                     }
                     if background.is_some() && !matches!(&work.request,
-                        Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::Search(_) |
+                        Request::Details(_) | Request::Reveal(_) | Request::RevealCardNumber(_) | Request::RevealCustomField { .. } | Request::Search(_) |
                         Request::PasswordHistory(_) | Request::Totp(_) | Request::TotpBatch(_) | Request::CopyField {..} |
                         Request::Browser(_) | Request::BrowserDecision(..) | Request::CopyText(_) | Request::SshDecision {..} | Request::SshAgent(_) |
                         Request::ClearSshHistory | Request::ConfigureSecurity(_) | Request::Send(_) | Request::VaultHealth | Request::CheckExposure(_) |
@@ -678,6 +687,7 @@ impl Request {
             | Self::CheckExposure(id)
             | Self::Reveal(id)
             | Self::RevealCardNumber(id)
+            | Self::RevealCustomField { id, .. }
             | Self::PasswordHistory(id)
             | Self::Totp(id)
             | Self::Edit(id)
@@ -805,6 +815,11 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             id,
         },
         Request::Reveal(id) => Reply::Revealed(service.reveal_password(&id).await?),
+        Request::RevealCustomField { id, index } => Reply::CustomFieldRevealed {
+            value: service.reveal_custom_field(&id, index).await?,
+            id,
+            index,
+        },
         Request::RevealCardNumber(id) => Reply::CardNumberRevealed {
             number: service.reveal_card_number(&id).await?,
             id,

@@ -190,7 +190,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
 }
 
 #[test]
-fn title_toolbar_uses_compact_controls_without_shrinking_content_actions() {
+fn title_toolbar_uses_more_compact_controls_than_content_actions() {
     let mut source = source(1.);
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
@@ -203,15 +203,15 @@ fn title_toolbar_uses_compact_controls_without_shrinking_content_actions() {
     ] {
         let [_, top, _, bottom] = bounds(&source, label);
         assert!(
-            (bottom - top - 28.).abs() < 1.,
-            "{label} should use the compact 28px title-toolbar control: {top}..{bottom}"
+            (bottom - top - 24.).abs() < 1.,
+            "{label} should use the compact 24px title-toolbar control: {top}..{bottom}"
         );
     }
 
     let [_, top, _, bottom] = bounds(&source, "Copy username");
     assert!(
-        (bottom - top - 32.).abs() < 1.,
-        "content actions should retain their 32px size: {top}..{bottom}"
+        (bottom - top - 28.).abs() < 1.,
+        "content actions should use their 28px size: {top}..{bottom}"
     );
 }
 
@@ -363,7 +363,7 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
     let nav = bounds(&source, "All Items");
-    assert!((nav[3] - nav[1] - 30.).abs() < 1.);
+    assert!((nav[3] - nav[1] - 32.).abs() < 1.);
     let check_pair = |source: &ZoomSource, a, b, gap: f32| {
         let first = bounds(source, a);
         let next = bounds(source, b);

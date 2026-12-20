@@ -5,22 +5,39 @@
 已有 `PreviewScenario` JSON 和 `plico capture` 保持原来的接口；recipe 计划是独立协议。
 
 Recipe 用于视觉验收。默认套件保留九条带截图的流程，使用少量语义断言确认截图状态。
-应用功能回归可以用 `bun:test` 驱动原生的 Plico `Tester`。密码库加解密、SDK 契约和
-平台集成继续由 Cargo 测试。
+应用交互回归使用 Tyle 直接驱动 Plico 的 Rust `Tester`。密码库加解密、SDK 契约和平台集成继续由 Cargo 测试。
 
-## Bun 交互测试
+## Tyle 交互测试
 
 ```sh
 bun install --frozen-lockfile
 bun run check
-bun run test         # recipe 工具单测和 Bun UI 测试
-bun run test:ui      # 只跑 UI，Cargo 构建一次测试宿主
-bun run test:ui:quick -t "device approval"  # 复用上次构建，仅改 TS 时使用
+bun run test         # TypeScript recipe 工具单测和 Tyle UI 测试
+bun run test:ui      # 构建一次 Rust 宿主，运行全部 UI 测试
+bun run test:ui:quick -t "device approval"  # 只改 .tyl 时复用宿主，按名字子串过滤
+cargo run --locked --example ui_test_host  # 也可直接运行宿主
 ```
 
-测试在每步操作后读取语义控件和渲染文本，可以按角色和名称操作界面、注入合成的 SDK
-回复或推进虚拟时钟。每个用例获得一个独立的合成预览。宿主不会加载真实账户或连接密码库。
-Rust 或依赖有改动后重新运行 `bun run test:ui`。截图回归继续走以下 recipe 命令。
+在 [vault.tyl](../tools/recipes/ui/vault.tyl) 中添加 `#[test]` 函数。每次执行读入源码并检查类型，
+每个用例有独立的虚拟机、合成预览和虚拟时钟。重复挂载会重置预览。宿主不会加载真实账户或连接密码库。
+
+```tyle
+#[test]
+fn totp_counts_down_with_virtual_clock() -> bool {
+    mount("", 950, 720);
+    expect(has_text("30"));
+    advance(1000);
+    expect(has_text("29"));
+    true
+}
+```
+
+`click` 和 `fill` 按语义标签操作，`has_control` 查询控件，`inspect` 读取测试状态，
+`inject` 注入类型化的合成回复。声明由 [Rust 宿主](../examples/ui_test_host/preview.rs) 提供。
+`-t` 匹配函数名子串，空格会转为下划线，未匹配或用例失败均返回非零退出码。
+Rust 或依赖有改动后重新运行 `bun run test:ui`。根目录的 `bun test` 仅运行 TypeScript 测试，
+并通过 `bunfig.toml` 排除 `reports/` 下的旧工作区。
+截图回归继续走以下 recipe 命令。
 
 ## 运行
 

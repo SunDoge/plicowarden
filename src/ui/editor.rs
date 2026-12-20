@@ -76,11 +76,7 @@ fn edit_field_with_action(
                 .justify(Justify::SpaceBetween)
                 .show(ui, |ui| {
                     if !label.is_empty() {
-                        text(ui.msg(label))
-                            .font_size(12.)
-                            .weight(600)
-                            .color(MUTED)
-                            .show(ui);
+                        TextRole::Section.text(ui.msg(label)).color(MUTED).show(ui);
                     }
                     if show_generate
                         && button(ui.msg("Generate a strong password"))
@@ -113,19 +109,20 @@ fn edit_field_with_action(
                 &mut draft.password_visible,
                 ("Show password", "Hide password"),
                 false,
-                |input| input.placeholder(hint).height(36.),
+                |input| input.placeholder(hint),
             );
         } else {
             buffer_input(ui, aria, &buffer, |input| {
-                input.placeholder(hint).width_full().height(if multiline {
-                    if key == "notes" || key == "privateKey" {
+                let input = input.placeholder(hint).width_full();
+                if multiline {
+                    input.height(if key == "notes" || key == "privateKey" {
                         112.
                     } else {
                         80.
-                    }
+                    })
                 } else {
-                    36.
-                })
+                    ControlSize::Large.field(input)
+                }
             });
         }
     });
@@ -151,16 +148,16 @@ impl Warden {
                 .shrink(0.)
                 .show(ui, |ui| {
                     column().gap(3.).width(0.).grow(1.).show(ui, |ui| {
-                        text(if draft.id.is_none() {
-                            ui.msg("New item")
-                        } else {
-                            ui.msg("Edit item")
-                        })
-                        .font_size(20.)
-                        .weight(700)
-                        .show(ui);
-                        text(ui.msg("Changes are encrypted before they leave this device."))
-                            .font_size(12.)
+                        TextRole::Title1
+                            .emphasized()
+                            .text(if draft.id.is_none() {
+                                ui.msg("New item")
+                            } else {
+                                ui.msg("Edit item")
+                            })
+                            .show(ui);
+                        TextRole::Callout
+                            .text(ui.msg("Changes are encrypted before they leave this device."))
                             .color(MUTED)
                             .show(ui);
                     });
@@ -181,21 +178,20 @@ impl Warden {
                 .grow(1.)
                 .min_height(0.)
                 .padding_x(24.)
-                .padding_y(20.)
+                .padding_y(16.)
                 .gap(16.)
                 .show(ui, |ui| {
-                    inset_card().padding(16.).gap(12.).show(ui, |ui| {
-                        text(ui.msg("Item"))
-                            .font_size(12.)
+                    plico_ui::settings_group().show(ui, |ui| {
+                        TextRole::Callout
+                            .text(ui.msg("Item"))
                             .weight(650)
                             .color(INK)
                             .show(ui);
                         if draft.id.is_none() {
                             let before = draft.kind.clone();
                             column().width_full().gap(6.).show(ui, |ui| {
-                                text(ui.msg("Item type"))
-                                    .font_size(12.)
-                                    .weight(600)
+                                TextRole::Section
+                                    .text(ui.msg("Item type"))
                                     .color(MUTED)
                                     .show(ui);
                                 let entries = labeled_entries(
@@ -219,9 +215,8 @@ impl Warden {
                             edit_field(ui, &mut draft, "name", "Item name");
                         });
                         column().width_full().gap(6.).show(ui, |ui| {
-                            text(ui.msg("Folder"))
-                                .font_size(12.)
-                                .weight(600)
+                            TextRole::Section
+                                .text(ui.msg("Folder"))
                                 .color(MUTED)
                                 .show(ui);
                             let mut folders = vec![(String::new(), ui.msg("No folder").into())];
@@ -246,9 +241,9 @@ impl Warden {
                                 .show(ui);
                             });
                     });
-                    inset_card().padding(16.).gap(12.).show(ui, |ui| {
-                        text(ui.msg("Fields"))
-                            .font_size(12.)
+                    plico_ui::settings_group().show(ui, |ui| {
+                        TextRole::Callout
+                            .text(ui.msg("Fields"))
                             .weight(650)
                             .color(INK)
                             .show(ui);
@@ -268,9 +263,9 @@ impl Warden {
                             }
                         }
                     });
-                    inset_card().padding(16.).gap(8.).show(ui, |ui| {
-                        text(ui.msg("Notes"))
-                            .font_size(12.)
+                    plico_ui::settings_group().gap(8.).show(ui, |ui| {
+                        TextRole::Callout
+                            .text(ui.msg("Notes"))
                             .weight(650)
                             .color(INK)
                             .show(ui);
@@ -295,8 +290,8 @@ impl Warden {
                         .fields
                         .get("name")
                         .is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
-                    text(if self.busy { ui.msg("Saving…") } else { "" })
-                        .font_size(12.)
+                    TextRole::Callout
+                        .text(if self.busy { ui.msg("Saving…") } else { "" })
                         .color(MUTED)
                         .show(ui);
                     if button(ui.msg("Save item"))
@@ -321,14 +316,14 @@ impl Warden {
 
 #[component]
 fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
-    inset_card().padding(16.).gap(12.).show(ui, |ui| {
+    plico_ui::settings_group().show(ui, |ui| {
         row()
             .width_full()
             .justify(Justify::SpaceBetween)
             .align(Align::Center)
             .show(ui, |ui| {
-                text(ui.msg("Custom fields"))
-                    .font_size(12.)
+                TextRole::Callout
+                    .text(ui.msg("Custom fields"))
                     .weight(650)
                     .color(INK)
                     .show(ui);
@@ -381,9 +376,23 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                                 buffer.set(Zeroizing::new(value.clone()));
                                 buffer
                             });
-                            buffer_input(ui, "Field value", buffer, |input| {
-                                input.width(180.).grow(1.)
+                            let mut visible = draft.visible_custom_key == Some(key);
+                            column().width(180.).grow(1.).show(ui, |ui| {
+                                reveal_password_input(
+                                    ui,
+                                    "Field value",
+                                    buffer,
+                                    &mut visible,
+                                    ("Show field value", "Hide field value"),
+                                    false,
+                                    |input| input,
+                                );
                             });
+                            if visible {
+                                draft.visible_custom_key = Some(key);
+                            } else if draft.visible_custom_key == Some(key) {
+                                draft.visible_custom_key = None;
+                            }
                             *value = buffer.with_value(str::to_owned);
                         } else {
                             text_input(ui.msg("Field value"), value)
@@ -403,6 +412,9 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                             .and_then(|n| plicowarden_sdk::FieldType::try_from(n).ok())
                         {
                             if field.r#type != kind {
+                                if draft.visible_custom_key == Some(key) {
+                                    draft.visible_custom_key = None;
+                                }
                                 draft.custom_buffers.remove(&key);
                             }
                             field.r#type = kind;
@@ -421,6 +433,9 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
         if let Some(index) = remove {
             draft.custom.remove(index);
             let key = draft.custom_keys.remove(index);
+            if draft.visible_custom_key == Some(key) {
+                draft.visible_custom_key = None;
+            }
             if let Some(buffer) = draft.custom_buffers.remove(&key) {
                 buffer.clear();
             }
