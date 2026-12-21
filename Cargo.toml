@@ -12,13 +12,13 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2", default-features = false, features = ["wgpu", "desktop-integration"] }
-plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2", default-features = false, features = ["global-hotkeys"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
-plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "5789734923612b6c1c2f8239dee152b37d0216e2" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e", default-features = false, features = ["wgpu", "desktop-integration"] }
+plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e", default-features = false, features = ["global-hotkeys"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e" }
+plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "ddb26824ffc90f3a2507be0a423d64811b46371e" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.

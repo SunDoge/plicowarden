@@ -8,5 +8,5 @@ fn main() -> Result<(), plico_desktop::DesktopError> {
     }
     .app();
     let options = display::window_options(app.custom_titlebar);
-    plico_desktop::run_tree(app, options)
+    plico_desktop::run_tree(plicowarden::host::Host::new(app, false), options)
 }

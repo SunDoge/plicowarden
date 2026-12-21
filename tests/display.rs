@@ -93,7 +93,14 @@ fn compact_controls_keep_logical_size_and_hit_targets_at_retina_density() {
 fn platform_defaults_and_legacy_preferences_choose_independent_ui_scale() {
     assert_eq!(Appearance::default().ui_scale, 1.);
     assert_eq!(Warden::default().zoom.factor(), 1.);
-    assert!(!display::window_options(true).decorations);
+    assert_eq!(
+        display::window_options(true).decorations,
+        cfg!(target_os = "macos")
+    );
+    assert_eq!(
+        display::window_options(true).titlebar_overlay,
+        cfg!(target_os = "macos")
+    );
     assert!(display::window_options(false).decorations);
     assert_eq!(
         display::window_options(true).linux_csd,
@@ -138,6 +145,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         (820, 640, 1., false),
         (1224, 850, 0.5, false),
         (1224, 850, 1.5, false),
+        (600, 500, 1.5, false),
     ] {
         let mut app = Warden::default();
         app.custom_titlebar = true;
@@ -154,7 +162,10 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
             )
             .unwrap();
         let mounted = plicowarden_test_support::mounted_nodes(&source.tree);
-        for node in &source.semantic_snapshot().unwrap().nodes {
+        let mut controls = Vec::new();
+        let mut tools = Vec::new();
+        let snapshot = source.semantic_snapshot().unwrap();
+        for node in &snapshot.nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
                 let Some(rect) = mounted
@@ -171,18 +182,35 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                     Some("Close window" | "Minimize window" | "Maximize or restore window")
                 ) {
                     assert!(
-                        (x1 - x0 - 20.).abs() <= 1.5,
+                        (x1 - x0 - if cfg!(windows) { 46. } else { 32. }).abs() <= 1.5,
                         "{:?} at {factor}: {rect:?}",
                         node.label
                     );
-                    assert!((y1 - y0 - 24.).abs() < 1.);
-                    continue;
+                    assert!((y1 - y0 - 32.).abs() < 1.5);
+                    controls.push(rect);
+                } else {
+                    if cfg!(target_os = "macos") {
+                        assert!(
+                            x0 >= 77. || y0 >= 32.,
+                            "native controls overlap {:?}",
+                            node.label
+                        );
+                    }
+                    tools.push((&node.label, rect));
                 }
+            }
+        }
+        if cfg!(windows) {
+            assert_eq!(controls.len(), 3);
+        }
+        if cfg!(target_os = "macos") {
+            assert!(controls.is_empty());
+        }
+        for control in controls {
+            for (label, tool) in &tools {
                 assert!(
-                    !(x0 < 76. && x1 > 0. && y0 < 40. && y1 > 0.),
-                    "window controls overlap {:?} at {factor}: {:?}",
-                    node.label,
-                    node.bounds
+                    control.intersect(*tool).area() < 1.,
+                    "control {control:?} overlaps {label:?} at {factor}: {tool:?}"
                 );
             }
         }

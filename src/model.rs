@@ -393,7 +393,6 @@ pub struct Warden {
     pub custom_titlebar: bool,
     pub opaque_window: bool,
     pub(crate) window_active: bool,
-    pub titlebar_pressed: bool,
     pub reveal: bool,
     pub show_item_id: bool,
     /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
@@ -575,7 +574,6 @@ impl Default for Warden {
             custom_titlebar: Appearance::default().custom_titlebar,
             opaque_window: false,
             window_active: true,
-            titlebar_pressed: false,
             reveal: false,
             show_item_id: false,
             copied_feedback: None,

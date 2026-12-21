@@ -5532,7 +5532,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 [[package]]
 name = "plico"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "bitflags 2.13.2",
  "chrono",
@@ -5558,7 +5558,7 @@ dependencies = [
 [[package]]
 name = "plico-app-host"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "plico",
  "plico-dev",
@@ -5569,7 +5569,7 @@ dependencies = [
 [[package]]
 name = "plico-cache"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "lru",
 ]
@@ -5577,7 +5577,7 @@ dependencies = [
 [[package]]
 name = "plico-desktop"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "image",
  "peniko",
@@ -5599,7 +5599,7 @@ dependencies = [
 [[package]]
 name = "plico-dev"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "plico",
  "rmp-serde",
@@ -5610,7 +5610,7 @@ dependencies = [
 [[package]]
 name = "plico-macros"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5621,7 +5621,7 @@ dependencies = [
 [[package]]
 name = "plico-native"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "ashpd",
  "futures-util",
@@ -5636,7 +5636,7 @@ dependencies = [
 [[package]]
 name = "plico-platform"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "bitflags 2.13.2",
  "directories",
@@ -5650,7 +5650,7 @@ dependencies = [
 [[package]]
 name = "plico-renderer"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -5680,7 +5680,7 @@ dependencies = [
 [[package]]
 name = "plico-shell"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "accesskit",
  "accesskit_xplat",
@@ -5740,7 +5740,7 @@ dependencies = [
 [[package]]
 name = "plico-text"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "cairo-rs",
  "freetype-rs",
@@ -5769,7 +5769,7 @@ dependencies = [
 [[package]]
 name = "plico-tree"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "bitflags 2.13.2",
  "kurbo",
@@ -5789,7 +5789,7 @@ dependencies = [
 [[package]]
 name = "plico-ui"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "plico",
  "plico-tree",
@@ -5798,7 +5798,7 @@ dependencies = [
 [[package]]
 name = "plico-wgpu"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "ash",
  "block2 0.6.2",
@@ -5835,7 +5835,7 @@ dependencies = [
 [[package]]
 name = "plico-window"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "peniko",
  "plico",
@@ -5849,7 +5849,7 @@ dependencies = [
 [[package]]
 name = "plico-window-appkit"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "dispatch2",
  "dpi",
@@ -5867,7 +5867,7 @@ dependencies = [
 [[package]]
 name = "plico-window-wayland"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "dpi",
  "peniko",
@@ -5892,7 +5892,7 @@ dependencies = [
 [[package]]
 name = "plico-window-win32"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "dpi",
  "plico-renderer",
@@ -5908,7 +5908,7 @@ dependencies = [
 [[package]]
 name = "plico-window-x11"
 version = "0.10.1"
-source = "git+https://github.com/SunDoge/plico.git?rev=5789734923612b6c1c2f8239dee152b37d0216e2#5789734923612b6c1c2f8239dee152b37d0216e2"
+source = "git+https://github.com/SunDoge/plico.git?rev=ddb26824ffc90f3a2507be0a423d64811b46371e#ddb26824ffc90f3a2507be0a423d64811b46371e"
 dependencies = [
  "dpi",
  "plico-renderer",

@@ -121,7 +121,18 @@ fn short_sync_progress_float_stays_attached_to_the_toolbar() {
         .iter()
         .find(|node| node.label.as_deref() == Some("Lock vault"))
         .expect("toolbar lock button");
-    let right_gap = 950. - lock.bounds[2];
+    // Measure against the toolbar slot, excluding trailing system controls.
+    let end = nodes
+        .iter()
+        .filter(|n| {
+            matches!(
+                n.label.as_deref(),
+                Some("Close window" | "Minimize window" | "Maximize or restore window")
+            ) && n.bounds[0] > 475.
+        })
+        .map(|n| n.bounds[0])
+        .fold(950., f32::min);
+    let right_gap = end - lock.bounds[2];
     assert!(
         (8. ..=15.).contains(&right_gap),
         "toolbar is misaligned with the vault edge: {right_gap}px"
