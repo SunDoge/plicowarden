@@ -507,6 +507,21 @@ impl Warden {
             && !self.bulk_mode
             && !item.deleted
             && item.kind == "login";
+        let actions = [
+            (
+                "username",
+                "person",
+                "Copy selected username",
+                !item.user.is_empty(),
+            ),
+            ("password", "key", "Copy selected password", true),
+            (
+                "totp",
+                "clock",
+                "Copy selected verification code",
+                item.has_totp,
+            ),
+        ];
         let mut clicked = false;
         let mut focused = false;
         let can_act = self.authenticated && !self.busy && self.editor.is_none();
@@ -557,6 +572,14 @@ impl Warden {
                     .min_width(0.)
                     .height(row_height)
                     .disabled(self.busy || self.editor.is_some());
+                // Keep the selection full-width. Reserve text space for the
+                // independently focusable controls painted above it.
+                let select_button = if quick_copy {
+                    let count = actions.iter().filter(|action| action.3).count();
+                    select_button.padding_right(ControlSize::Large.height() * count as f32 + 10.)
+                } else {
+                    select_button
+                };
                 let response = effects::lit_button(
                     ui,
                     select_button,
@@ -617,33 +640,23 @@ impl Warden {
                 focused = response.focused();
                 if quick_copy {
                     row()
+                        .absolute_right(6., ROW_GAP * 0.5)
                         .height(row_height)
                         .align(Align::Center)
                         .gap(0.)
                         .show(ui, |ui| {
-                            for (field, icon_name, label, available) in [
-                                (
-                                    "username",
-                                    "person",
-                                    "Copy selected username",
-                                    !item.user.is_empty(),
-                                ),
-                                ("password", "key", "Copy selected password", true),
-                                (
-                                    "totp",
-                                    "clock",
-                                    "Copy selected verification code",
-                                    item.has_totp,
-                                ),
-                            ] {
+                            for (field, icon_name, label, available) in actions {
                                 if available
                                     && ui.keyed(field, |ui| {
-                                        tool(
+                                        let action = tool_response(
                                             ui,
                                             icon_name,
                                             label,
-                                            self.busy || self.editor.is_some(),
-                                        )
+                                            !can_act,
+                                            state.foreground(ICON),
+                                        );
+                                        focused |= action.focused();
+                                        action.clicked()
                                     })
                                 {
                                     self.copy_selected_login_field(field);
@@ -657,8 +670,9 @@ impl Warden {
             self.select(&item.id);
             if ui.viewport_width() < 640. {
                 self.compact_detail = true;
-                ui.request_rebuild();
             }
+            // The previous and current rows may already have been declared.
+            ui.request_rebuild();
         }
         if let Some(command) = ctx_command {
             self.apply_list_command(ui, item.id.clone(), command);

@@ -454,7 +454,7 @@ impl Warden {
         column()
             .absolute(
                 (viewport_width - panel_width - 8.).max(8.),
-                header_height + 10.,
+                header_height + 4.,
             )
             .size(panel_width, panel_height)
             .background(Color::Panel)

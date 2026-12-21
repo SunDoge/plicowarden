@@ -1626,6 +1626,24 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
             .iter()
             .any(|n| { n.text().is_some_and(|text| text.starts_with("Loading")) })
     );
+    let fade = |ui: &Tester<Warden>| {
+        ui.scene()
+            .flattened()
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                plico_renderer::PaintCommand::PushLayer { alpha, .. }
+                    if (0.8..1.).contains(alpha) =>
+                {
+                    Some(*alpha)
+                }
+                _ => None,
+            })
+    };
+    let start = fade(&ui).expect("detail starts visible");
+    ui.advance(std::time::Duration::from_millis(70)).unwrap();
+    let middle = fade(&ui).expect("detail still moving");
+    assert!(start < middle && middle < 1.);
     ui.advance(std::time::Duration::from_millis(200)).unwrap();
     let ticket = ui.view().detail_ticket.unwrap();
     let refreshed = cached_detail(&second.id, &second.name);
@@ -2551,4 +2569,172 @@ fn hidden_custom_field_editor_toggles_without_changing_value() {
             .as_deref(),
         Some("synthetic-token")
     );
+}
+
+#[test]
+fn quick_copy_controls_stay_inside_the_full_selection_and_take_clicks() {
+    let mut app = Warden::default();
+    app.authenticated = true;
+    app.selected = "linear".into();
+    app.detail_cache
+        .insert("github".into(), cached_detail("github", "GitHub"));
+    let mut ui = Tester::new(app, 1440, 1000).unwrap();
+    let bounds = |ui: &Tester<Warden>, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .into_iter()
+            .find(|n| n.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds
+    };
+    let before = bounds(&ui, "Select GitHub");
+    click(&mut ui, "Select GitHub");
+    let after = bounds(&ui, "Select GitHub");
+    assert_eq!(after, before);
+    for field in ["username", "password", "verification code"] {
+        let rect = bounds(&ui, &format!("Copy selected {field}"));
+        assert!(rect[0] >= after[0] && rect[2] <= after[2]);
+        assert!(rect[1] >= after[1] && rect[3] <= after[3]);
+    }
+    click(&mut ui, "Copy selected password");
+    assert!(matches!(ui.view().commands.last(),
+        Some(plicowarden::model::HostCommand::Account { request, .. })
+            if matches!(request.as_ref(), plicowarden_sdk::Request::CopyField { id, field }
+                if id == "github" && field == "password")));
+}
+
+#[test]
+fn settings_keeps_vault_toolbar_and_content_in_place() {
+    for (width, bulk) in [(820, false), (1224, false), (1224, true)] {
+        let mut app = Warden::default();
+        app.authenticated = true;
+        app.bulk_mode = bulk;
+        app.custom_titlebar = true;
+        let mut ui = Tester::new(app, width, 850).unwrap();
+        let snapshot = ui.snapshot();
+        let targets = [
+            "Settings",
+            "New item",
+            "Sync",
+            "Lock vault",
+            "Select GitHub",
+        ]
+        .map(|label| {
+            let id = snapshot
+                .exposed_nodes()
+                .into_iter()
+                .find(|node| node.label.as_deref() == Some(label))
+                .unwrap_or_else(|| panic!("missing {label} at {width}"))
+                .id;
+            let rect = ui
+                .nodes()
+                .into_iter()
+                .find(|n| n.id.raw() == id)
+                .unwrap()
+                .rect;
+            (label, id, rect)
+        });
+        for action in ["Settings", "Close settings"] {
+            click(&mut ui, action);
+            assert_eq!(ui.view().settings_open, action == "Settings");
+            let nodes = ui.nodes();
+            for (label, id, rect) in targets {
+                let mounted = nodes.iter().find(|node| node.id.raw() == id);
+                assert_eq!(
+                    mounted.map(|n| n.rect),
+                    Some(rect),
+                    "{label} moved at {width}, bulk={bulk}, action={action}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn settings_blocks_pointer_clicks_on_vault_tools() {
+    use plico_renderer::{Point, UiEvent};
+
+    for label in ["Sync", "Lock vault"] {
+        let mut app = Warden::default();
+        app.authenticated = true;
+        app.custom_titlebar = true;
+        let mut ui = Tester::new(app, 1224, 850).unwrap();
+        let bounds = ui
+            .snapshot()
+            .exposed_nodes()
+            .into_iter()
+            .find(|n| n.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds;
+        click(&mut ui, "Settings");
+        assert!(ui.view().settings_open);
+        for event in UiEvent::click(Point::center_of(bounds)) {
+            ui.dispatch_event(event).unwrap();
+        }
+        assert!(ui.view().authenticated);
+        assert!(!ui.view().sync_progress_open);
+        assert!(ui.view().commands.is_empty(), "{label} received a click");
+    }
+}
+
+#[test]
+fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
+    for width in [960, 1440] {
+        let mut app = Warden::default();
+        app.authenticated = true;
+        let mut detail = cached_detail("github", "GitHub");
+        let url = format!("https://example.invalid/{}", "path".repeat(50));
+        let password = "synthetic".repeat(20);
+        detail.uris = vec!["https://example.invalid".into(), url.clone()];
+        for value in [&password, "second"] {
+            detail
+                .password_history
+                .push(plicowarden_sdk::service::PasswordHistoryEntry {
+                    last_used_at: 1,
+                    password: None,
+                });
+            app.previous_passwords
+                .push((1, zeroize::Zeroizing::new(value.to_owned())));
+        }
+        app.details = Some(detail);
+        app.reveal_history = true;
+        let ui = Tester::new(app, width, 1100).unwrap();
+        let nodes = ui.nodes();
+        let rect = |prefix: &str, index| {
+            nodes
+                .iter()
+                .filter(|n| n.text().is_some_and(|s| s.starts_with(prefix)))
+                .nth(index)
+                .unwrap_or_else(|| panic!("missing {prefix}"))
+                .rect
+        };
+        for (label, index, value, copy) in [
+            ("Website", 1, url.as_str(), "Copy website"),
+            (
+                "Previous password 1",
+                0,
+                password.as_str(),
+                "Copy previous password",
+            ),
+        ] {
+            let title = rect(label, index);
+            let body = rect(value, 0);
+            let button = ui
+                .snapshot()
+                .exposed_nodes()
+                .into_iter()
+                .filter(|n| {
+                    n.role == plico_renderer::SemanticRole::Button
+                        && n.label.as_deref() == Some(copy)
+                })
+                .nth(index)
+                .unwrap()
+                .bounds;
+            assert!(title[3] + 3. <= body[1], "{label}: {title:?} {body:?}");
+            assert!(body[2] <= button[0], "{label}: {body:?} {button:?}");
+        }
+        let secret = rect(&password, 0);
+        assert!(secret[3] - secret[1] > 24.);
+        assert!(secret[3] < rect("Previous password 2", 0)[1]);
+    }
 }

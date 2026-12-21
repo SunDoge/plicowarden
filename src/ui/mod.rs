@@ -21,6 +21,33 @@ use crate::model::{HostCommand, Item, Page, Warden};
 use plico_tree::prelude::*;
 use plicowarden_sdk::Request;
 
+// Start on the first frame presenting the new item, even after an idle
+// interval. Never mount two copies of a credential pane for a crossfade.
+#[component]
+fn detail_enter_motion(ui: &mut Ui, key: u64) -> Option<(Animated, Animated)> {
+    ui.local(
+        || (key, None),
+        |(previous, started), ui| {
+            if std::mem::replace(previous, key) != key {
+                *started = Some(ui.now());
+            }
+            let start = (*started)?;
+            let duration = std::time::Duration::from_millis(180);
+            if ui.display_preferences().reduce_motion || ui.now().saturating_sub(start) >= duration
+            {
+                *started = None;
+                return None;
+            }
+            let track = |from, to| {
+                let mut value = Animated::new(from);
+                value.retarget(start, to, duration, Easing::EaseOut);
+                value
+            };
+            Some((track(5., 0.), track(0.8, 1.)))
+        },
+    )
+}
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum ActivePane {
     Editor,
@@ -158,9 +185,9 @@ impl Warden {
                 // levels below 100% the header must grow in logical units to keep
                 // the panes clear of them.
                 let header_height = if self.custom_titlebar {
-                    40_f32.max(36. / self.zoom.factor() as f32)
+                    46_f32.max(36. / self.zoom.factor() as f32 + 6.)
                 } else {
-                    38.
+                    44.
                 };
                 column().size_full().gap(0.).show(ui, |ui| {
                     column()
@@ -194,7 +221,9 @@ impl Warden {
                                 },
                             );
                         });
-                    hairline_divider(ui);
+                    if ui.display_preferences().high_contrast {
+                        hairline_divider(ui);
+                    }
                     row()
                         .position(plico::Position::Relative)
                         .width_full()
@@ -314,13 +343,6 @@ impl Warden {
             list_width,
             compact,
         } = layout;
-        let presented_id = self
-            .details
-            .as_ref()
-            .map(|details| details.id.as_str())
-            .filter(|id| self.items.iter().any(|item| item.id == *id))
-            .unwrap_or(self.selected.as_str())
-            .to_owned();
         let active_pane = if self.editor.is_some() {
             ActivePane::Editor
         } else if self.router.show(Page::Health) {
@@ -334,8 +356,6 @@ impl Warden {
         } else {
             ActivePane::Vault
         };
-        let detail_mode = active_pane == ActivePane::Vault && !visible.is_empty();
-        let detail_key = crate::model::business_key(&presented_id);
         let list_width = if single {
             viewport_width.max(1.)
         } else if narrow {
@@ -344,17 +364,6 @@ impl Warden {
             list_width
         };
         let list_extent = list_width + if hide_detail { 0. } else { 1. };
-        let detail_progress = if detail_mode && !ui.display_preferences().reduce_motion {
-            self.detail_transition_started_at.map_or(1., |started| {
-                let raw = ui.now().saturating_sub(started).as_secs_f64() / 0.16;
-                if raw < 1. {
-                    ui.request_animation_frame();
-                }
-                plico::Easing::EaseOut.sample(raw) as f32
-            })
-        } else {
-            1.
-        };
         let now = ui.now();
         let viewport = ui.viewport_size();
         let target_opacities = ActivePane::PAINT_ORDER.map(|pane| f32::from(pane == active_pane));
@@ -404,7 +413,7 @@ impl Warden {
             .height_full()
             .gap(0.)
             .show(ui, |ui| {
-                if self.bulk_mode && !self.settings_open {
+                if self.bulk_mode {
                     self.show_bulk_toolbar(ui, visible);
                 }
                 row()
@@ -464,6 +473,17 @@ impl Warden {
                                 .size_full()
                                 .clip(true)
                                 .show(ui, |ui| {
+                                    // A list click can synchronously swap cached details. Resolve the
+                                    // heading, scroll identity and motion together after that click.
+                                    let presented_id = self
+                                        .details
+                                        .as_ref()
+                                        .map(|details| details.id.as_str())
+                                        .filter(|id| self.items.iter().any(|item| item.id == *id))
+                                        .unwrap_or(self.selected.as_str())
+                                        .to_owned();
+                                    let detail_key = crate::model::business_key(&presented_id);
+                                    let detail_motion = detail_enter_motion(ui, detail_key);
                                     for (pane, opacity) in
                                         ActivePane::PAINT_ORDER.into_iter().zip(page_opacities)
                                     {
@@ -504,7 +524,7 @@ impl Warden {
                                                     &presented_id,
                                                     pane_key,
                                                     detail_key,
-                                                    detail_progress,
+                                                    detail_motion,
                                                     compact,
                                                     active,
                                                 );
@@ -526,7 +546,7 @@ impl Warden {
         presented_id: &str,
         pane_key: plico_tree::Key,
         detail_key: u64,
-        detail_progress: f32,
+        detail_motion: Option<(Animated, Animated)>,
         compact: bool,
         show_feedback: bool,
     ) {
@@ -559,14 +579,16 @@ impl Warden {
                         && let Some(item) =
                             self.items.iter().find(|i| i.id == presented_id).cloned()
                     {
-                        column()
-                            .key(detail_key)
-                            .width_full()
-                            .gap(12.)
-                            .opacity(0.94 + 0.06 * detail_progress)
-                            .show(ui, |ui| {
-                                self.show_detail(ui, &item, compact);
-                            });
+                        let mut content = column().key(detail_key).width_full().gap(12.);
+                        if let Some((y, opacity)) = detail_motion {
+                            content = content
+                                .live_pose(LivePose {
+                                    y,
+                                    ..Default::default()
+                                })
+                                .live_opacity(opacity);
+                        }
+                        content.show(ui, |ui| self.show_detail(ui, &item, compact));
                     } else {
                         column()
                             .size_full()

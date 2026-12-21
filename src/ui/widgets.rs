@@ -252,14 +252,24 @@ pub fn glyph_transition(ui: &mut Ui, name: &str, size: f32, color: Color) {
 
 #[component]
 pub fn tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
+    tool_response(ui, name, label, disabled, ICON).clicked()
+}
+
+#[component]
+pub(super) fn tool_response(
+    ui: &mut Ui,
+    name: &str,
+    label: &str,
+    disabled: bool,
+    ink: Color,
+) -> Response {
     plico_ui::icon_button(ui.msg(label), ControlSize::Large)
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
-            glyph(ui, name, 16., ICON);
+            glyph(ui, name, 16., ink);
         })
         .response
-        .clicked()
 }
 
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {

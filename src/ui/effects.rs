@@ -112,7 +112,8 @@ static CHROME_WASH: ShaderAsset = ShaderAsset::new(
         let t = select(uv.x + 0.09 * (uv.y - 0.5), uv.y + 0.18 * (uv.x - 0.5), sidebar);
         let base = mix(sky, iris, smoothstep(0.0, 0.48, t));
         let color = mix(base, rose, smoothstep(0.52, 1.0, t));
-        let alpha = select(0.16, 0.09, sidebar);
+        let toolbar_alpha = mix(0.105, 0.025, smoothstep(0.0, 1.0, uv.y));
+        let alpha = select(toolbar_alpha, 0.09, sidebar);
         return vec4f(color * alpha, alpha);
     }"#,
 );
