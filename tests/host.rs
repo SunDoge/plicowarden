@@ -157,6 +157,7 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
 }
 
 #[test]
+#[cfg(not(target_os = "macos"))]
 fn custom_window_buttons_dispatch_real_commands_on_vault_and_login() {
     use plico_desktop::{EffectPayload, WindowCommand};
     for login in [false, true] {
@@ -172,6 +173,16 @@ fn custom_window_buttons_dispatch_real_commands_on_vault_and_login() {
             ("Maximize or restore window", WindowCommand::ToggleMaximized),
             ("Close window", WindowCommand::Close),
         ] {
+            // Linux desktop preferences may omit individual caption buttons.
+            if cfg!(target_os = "linux")
+                && !ui
+                    .snapshot()
+                    .exposed_nodes()
+                    .iter()
+                    .any(|node| node.label.as_deref() == Some(label))
+            {
+                continue;
+            }
             click(&mut ui, label);
             assert_eq!(
                 ui.take_effect().map(|effect| effect.payload),

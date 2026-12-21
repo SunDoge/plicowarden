@@ -140,16 +140,17 @@ impl Warden {
                     self.show_accounts_modal(ui);
                     self.show_flight_recorder_modal(ui);
                     if self.custom_titlebar {
-                        self.show_window_controls(ui);
-                        let inset = (76. / self.zoom.factor()) as f32;
-                        let width = (ui.viewport_width() - inset).max(1.);
-                        row()
-                            .absolute(inset, 0.)
-                            .width(width)
-                            .height((44. / self.zoom.factor()) as f32)
-                            .show(ui, |ui| {
-                                self.show_window_drag_region(ui, false);
-                            });
+                        let bar = self.header_bar(ui);
+                        column().absolute(0., 0.).width_full().show(ui, |ui| {
+                            if let Some(command) = bar.show(ui, |ui| {
+                                row()
+                                    .width_full()
+                                    .height((44. / self.zoom.factor()) as f32)
+                                    .show(ui, |ui| self.show_window_drag_region(ui, false));
+                            }) {
+                                self.commands.push(HostCommand::Window(command));
+                            }
+                        });
                     }
                     return;
                 }
@@ -166,22 +167,30 @@ impl Warden {
                         .width_full()
                         .shrink(0.)
                         .position(plico::Position::Relative)
-                        .padding_x(VAULT_EDGE_INSET)
-                        .padding_y(3.)
                         .show(ui, |ui| {
                             if self.glass_chrome(ui) {
                                 effects::chrome_wash(ui, false);
                             }
+                            let bar = self.custom_titlebar.then(|| self.header_bar(ui));
                             plico_ui::toolbar_surface(self.window_material(ui, true)).show(
                                 ui,
                                 |ui| {
-                                    self.show_vault_header(
-                                        ui,
-                                        header_height,
-                                        viewport_width,
-                                        narrow,
-                                        single,
-                                    )
+                                    let mut content = |ui: &mut Ui| {
+                                        self.show_vault_header(
+                                            ui,
+                                            header_height,
+                                            viewport_width,
+                                            narrow,
+                                            single,
+                                        )
+                                    };
+                                    if let Some(bar) = bar {
+                                        if let Some(command) = bar.show(ui, content) {
+                                            self.commands.push(HostCommand::Window(command));
+                                        }
+                                    } else {
+                                        content(ui);
+                                    }
                                 },
                             );
                         });
@@ -291,9 +300,6 @@ impl Warden {
                 self.show_ssh_approval(ui);
                 self.show_auth_request(ui);
                 self.show_browser_approval(ui);
-                if self.custom_titlebar {
-                    self.show_window_controls(ui);
-                }
             });
     }
 

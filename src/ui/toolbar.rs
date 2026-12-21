@@ -11,21 +11,22 @@ impl Warden {
         narrow: bool,
         single: bool,
     ) {
+        let [left, right] = if self.custom_titlebar {
+            self.header_bar(ui).control_insets(ui)
+        } else {
+            [0., 0.]
+        };
+        let available = viewport_width - left - right;
+        let header_height = header_height + 6.;
         row()
             .position(plico::Position::Relative)
             .width_full()
             .height(header_height)
             .shrink(0.)
-            .padding_x(4.)
+            .padding_x(VAULT_EDGE_INSET + 4.)
             .align(Align::Center)
             .gap(10.)
             .show(ui, |ui| {
-                if self.custom_titlebar {
-                    column()
-                        .width((72. / self.zoom.factor()) as f32)
-                        .shrink(0.)
-                        .show(ui, |_| {});
-                }
                 if narrow {
                     if self.compact_sidebar {
                         if toolbar_tool(ui, "back", "Back", false) {
@@ -51,9 +52,11 @@ impl Warden {
                     self.sidebar = !self.sidebar;
                 }
                 self.show_window_drag_region(ui, true);
-                if viewport_width >= 1120. {
+                if viewport_width >= 1120. && available >= 960. {
                     let pill = 300.;
-                    let x = (viewport_width * 0.5 - pill * 0.5 - 8.).max(120.);
+                    // Keep the search pill centered until the trailing tools need the space.
+                    let x = (viewport_width * 0.5 - pill * 0.5 - left)
+                        .clamp(120., available - pill - 340.);
                     let y = (header_height - ControlSize::Regular.height()) * 0.5;
                     if toolbar_button(ui, "Search or run a command")
                         .absolute(x, y)
@@ -143,7 +146,7 @@ impl Warden {
                 let show_global_actions = !(single && self.compact_detail && !self.compact_sidebar);
                 if show_global_actions {
                     let actions_disabled = self.busy || self.editor.is_some();
-                    if !narrow {
+                    if !narrow && available >= 800. {
                         if toolbar_action(
                             ui,
                             "settings",
@@ -186,16 +189,23 @@ impl Warden {
                                 self.editor = Some(crate::model::Editor::new());
                                 self.settings_open = false;
                             }
-                        } else if toolbar_action(
-                            ui,
-                            "login",
-                            "Sign in",
-                            "Connect account",
-                            true,
-                            false,
-                        ) {
-                            self.open_login();
-                            self.notice.clear();
+                        } else {
+                            let connect = if available < 360. {
+                                toolbar_tool(ui, "login", "Connect account", false)
+                            } else {
+                                toolbar_action(
+                                    ui,
+                                    "login",
+                                    "Sign in",
+                                    "Connect account",
+                                    true,
+                                    false,
+                                )
+                            };
+                            if connect {
+                                self.open_login();
+                                self.notice.clear();
+                            }
                         }
                     }
                 }
@@ -206,88 +216,15 @@ impl Warden {
             });
     }
 
-    #[component]
-    pub(super) fn show_window_controls(&mut self, ui: &mut Ui) {
-        use plico_renderer::WindowCommand;
-        // Window chrome stays at OS point size regardless of content zoom.
-        let unit = (1. / self.zoom.factor()) as f32;
-        let fade = plico::Animation::tween(
-            std::time::Duration::from_millis(140),
-            plico::Easing::EaseOut,
-        );
-        ui.local(
-            || false,
-            |show_symbols, ui| {
-                let mut hovered = false;
-                row()
-                    .absolute(16. * unit, 10. * unit)
-                    .gap(0.)
-                    .height(24. * unit)
-                    .show(ui, |ui| {
-                        for (label, name, color, ink, command) in [
-                            (
-                                "Close window",
-                                "close",
-                                0xff5f57,
-                                0x78211c,
-                                WindowCommand::Close,
-                            ),
-                            (
-                                "Minimize window",
-                                "minus",
-                                0xfebc2e,
-                                0x795600,
-                                WindowCommand::Minimize,
-                            ),
-                            (
-                                "Maximize or restore window",
-                                "expand",
-                                0x28c840,
-                                0x075e16,
-                                WindowCommand::ToggleMaximized,
-                            ),
-                        ] {
-                            ui.keyed(crate::model::business_key(label), |ui| {
-                                let response = button_base(ui.msg(label))
-                                    .track_hover()
-                                    .width(20. * unit)
-                                    .min_width(20. * unit)
-                                    .height(24. * unit)
-                                    .padding(0.)
-                                    .border(0., EDGE)
-                                    .center()
-                                    .show_children(ui, |ui| {
-                                        let tint = if self.window_active || *show_symbols {
-                                            Color::Literal(color)
-                                        } else {
-                                            EDGE
-                                        };
-                                        column()
-                                            .size(12. * unit, 12. * unit)
-                                            .radius(6. * unit)
-                                            .corner_smoothing(0.)
-                                            .background(tint)
-                                            .center()
-                                            .show_animated(ui, fade, |ui| {
-                                                if *show_symbols {
-                                                    glyph(ui, name, 8. * unit, Color::Literal(ink));
-                                                }
-                                            });
-                                    })
-                                    .response;
-                                hovered |= response.hovered();
-                                if response.clicked() {
-                                    self.commands.push(HostCommand::Window(command));
-                                }
-                            });
-                        }
-                    });
-                if *show_symbols != hovered {
-                    *show_symbols = hovered;
-                    ui.request_rebuild();
-                }
-            },
-        );
+    pub(super) fn header_bar(&self, ui: &Ui) -> plico_ui::HeaderBar<'static> {
+        plico_ui::header_bar()
+            .zoom(self.zoom.factor() as f32)
+            .active(self.window_active)
+            .labels(
+                ui.msg("Minimize window"),
+                ui.msg("Maximize or restore window"),
+                ui.msg("Close window"),
+            )
     }
 
     #[component]
@@ -297,35 +234,19 @@ impl Warden {
             column().grow(1.).show(ui, |_| {});
             return;
         }
-        button_base(ui.msg("Move window"))
-            .keep_pointer_focus()
-            .track_press()
-            .width(0.)
-            .grow(1.)
-            .min_width(32.)
-            .height_full()
-            .border(0., EDGE)
-            .justify(Justify::Start)
-            .align(Align::Center)
-            .padding(0.)
-            .show_children(ui, |ui| {
-                let pressed = ui.current_pressed();
-                if pressed && !self.titlebar_pressed {
-                    self.commands.push(HostCommand::Window(
-                        plico_renderer::WindowCommand::StartDragging,
-                    ));
-                }
-                self.titlebar_pressed = pressed;
-                if title {
-                    column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                        text("Plicowarden")
-                            .weight(600)
-                            .color(INK)
-                            .ellipsis(true)
-                            .show(ui);
-                    });
-                }
-            });
+        if let Some(command) = plico_ui::window_drag_region(ui, ui.msg("Move window"), |ui| {
+            if title {
+                column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
+                    text("Plicowarden")
+                        .weight(600)
+                        .color(INK)
+                        .ellipsis(true)
+                        .show(ui);
+                });
+            }
+        }) {
+            self.commands.push(HostCommand::Window(command));
+        }
     }
 
     // Keep controls outside the scrolling document so they never cover a field.
@@ -372,8 +293,14 @@ impl Warden {
     #[component]
     pub(super) fn show_sync_progress_float(&mut self, ui: &mut Ui, header_height: f32) {
         let mut close = false;
+        let trailing = if self.custom_titlebar {
+            self.header_bar(ui).control_insets(ui)[1]
+        } else {
+            0.
+        };
+        let inset = (VAULT_EDGE_INSET + trailing).min((ui.viewport_width() - 330.).max(0.));
         scroll()
-            .absolute_right(VAULT_EDGE_INSET, header_height + 10.)
+            .absolute_right(inset, header_height + 10.)
             .width(330.)
             .max_width(Length::Percent(95.))
             .max_height(260.)

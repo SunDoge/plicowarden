@@ -97,21 +97,22 @@ fn main() -> Result<(), Error> {
             root.join("persisted-state.plico"),
         )));
     }
-    let result = plico_desktop::run_windows(
-        vec![(
-            Box::new(plico_desktop::ZoomSource::with_controller(
-                Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
-                zoom,
-            )),
-            window_options,
-        )],
-        plico_desktop::EventLoopOptions {
-            extensions,
-            ..Default::default()
-        },
-    )
-    .map(|_| ())
-    .context(DesktopSnafu);
+    let result = plico_desktop::DesktopServices::full()
+        .run_windows(
+            vec![(
+                Box::new(plico_desktop::ZoomSource::with_controller(
+                    Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
+                    zoom,
+                )),
+                window_options,
+            )],
+            plico_desktop::EventLoopOptions {
+                extensions,
+                ..Default::default()
+            },
+        )
+        .map(|_| ())
+        .context(DesktopSnafu);
     if result.is_ok() {
         tracing::info!(target: "plicowarden::app_log", "Application stopped");
     } else {

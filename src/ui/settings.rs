@@ -495,6 +495,7 @@ impl Warden {
                             next_percent = (current_percent - 5).max(50);
                         }
                         row()
+                            .shrink(0.)
                             .padding_x(8.)
                             .padding_y(3.)
                             .radius(4.)
@@ -563,7 +564,7 @@ impl Warden {
                 if self.appearance.custom_titlebar != before {
                     self.custom_titlebar = self.appearance.custom_titlebar;
                     self.commands.push(HostCommand::Window(
-                        plico_renderer::WindowCommand::SetDecorations(!self.custom_titlebar),
+                        plico_renderer::WindowCommand::custom_header_bar(self.custom_titlebar),
                     ));
                     ui.request_rebuild();
                 }
@@ -597,9 +598,7 @@ impl Warden {
                         self.custom_titlebar = self.appearance.custom_titlebar;
                         if self.custom_titlebar != previous_titlebar {
                             self.commands.push(HostCommand::Window(
-                                plico_renderer::WindowCommand::SetDecorations(
-                                    !self.custom_titlebar,
-                                ),
+                                plico_renderer::WindowCommand::custom_header_bar(self.custom_titlebar),
                             ));
                         }
                         ui.request_rebuild();
