@@ -11,6 +11,6 @@ fn main() -> Result<(), plico_desktop::DesktopError> {
     plico_desktop::run_tree_with_services(
         plicowarden::host::Host::new(app, false),
         options,
-        plico_desktop::DesktopServices::full(),
+        plico_desktop::DesktopServices::interactive(),
     )
 }
