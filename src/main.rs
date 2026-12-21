@@ -97,7 +97,11 @@ fn main() -> Result<(), Error> {
             root.join("persisted-state.plico"),
         )));
     }
-    let result = plico_desktop::DesktopServices::full()
+    let result = plico_desktop::DesktopServices::interactive()
+        .clipboard()
+        .notifications()
+        .context_menus()
+        .open_url()
         .run_windows(
             vec![(
                 Box::new(plico_desktop::ZoomSource::with_controller(
