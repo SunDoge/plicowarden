@@ -17,7 +17,6 @@ impl Warden {
             [0., 0.]
         };
         let available = viewport_width - left - right;
-        let header_height = header_height + 6.;
         row()
             .position(plico::Position::Relative)
             .width_full()
@@ -209,7 +208,9 @@ impl Warden {
                         }
                     }
                 }
-                if !self.settings_open && self.editor.is_none() {
+                // The settings modal owns input while open. Keep the controls
+                // mounted so the toolbar does not reflow behind the sheet.
+                if self.editor.is_none() {
                     vertical_divider(ui, 16.);
                     self.show_vault_tools(ui);
                 }
@@ -300,7 +301,7 @@ impl Warden {
         };
         let inset = (VAULT_EDGE_INSET + trailing).min((ui.viewport_width() - 330.).max(0.));
         scroll()
-            .absolute_right(inset, header_height + 10.)
+            .absolute_right(inset, header_height + 4.)
             .width(330.)
             .max_width(Length::Percent(95.))
             .max_height(260.)

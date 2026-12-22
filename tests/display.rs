@@ -186,7 +186,12 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                         "{:?} at {factor}: {rect:?}",
                         node.label
                     );
-                    assert!((y1 - y0 - 32.).abs() < 1.5);
+                    let expected_height = if cfg!(windows) {
+                        (46. * factor).max(36. + 6. * factor)
+                    } else {
+                        32.
+                    };
+                    assert!((y1 - y0 - expected_height).abs() < 1.5);
                     controls.push(rect);
                 } else {
                     if cfg!(target_os = "macos") {

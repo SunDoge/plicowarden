@@ -119,6 +119,45 @@ fn mask_card_number(number: &str, brand: Option<&str>) -> String {
 }
 
 #[component]
+fn copyable_field(
+    ui: &mut Ui,
+    index: usize,
+    label: &str,
+    value: &str,
+    action: &'static str,
+    disabled: bool,
+) -> bool {
+    let mut copied = false;
+    row()
+        .key((action, index))
+        .width_full()
+        .shrink(0.)
+        .align(Align::Center)
+        .gap(10.)
+        .show(ui, |ui| {
+            column()
+                .width(0.)
+                .grow(1.)
+                .min_width(0.)
+                .gap(4.)
+                .show(ui, |ui| {
+                    TextRole::Section
+                        .text(label)
+                        .color(MUTED)
+                        .wrap(true)
+                        .show(ui);
+                    TextRole::Body
+                        .text(value)
+                        .wrap(true)
+                        .break_all(true)
+                        .show(ui);
+                });
+            copied = tool(ui, "copy", action, disabled);
+        });
+    copied
+}
+
+#[component]
 fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
     row()
         .width_full()
@@ -632,6 +671,7 @@ impl Warden {
                                                 String::as_str,
                                             ),
                                         )
+                                        .ellipsis(true)
                                         .color(MUTED)
                                         .show(ui);
                                 });
@@ -1148,24 +1188,9 @@ impl Warden {
         hairline_divider(ui);
         column().width_full().gap(8.).show(ui, |ui| {
             for (index, uri) in detail.uris.iter().enumerate() {
-                ui.keyed(index as u64, |ui| {
-                    TextRole::Callout
-                        .text(ui.msg("Website"))
-                        .color(MUTED)
-                        .show(ui);
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                                text(uri).ellipsis(true).show(ui);
-                            });
-                            if tool(ui, "copy", "Copy website", self.busy) {
-                                self.copy_text(zeroize::Zeroizing::new(uri.clone()));
-                            }
-                        });
-                });
+                if copyable_field(ui, index, ui.msg("Website"), uri, "Copy website", self.busy) {
+                    self.copy_text(zeroize::Zeroizing::new(uri.clone()));
+                }
             }
             meta(ui, "person", "Vault", &self.account_email);
             if let Some(folder) = detail
@@ -1318,10 +1343,12 @@ impl Warden {
                 });
             }
             if !detail.password_history.is_empty() {
-                text(format!(
-                    "{} previous passwords retained",
-                    detail.password_history.len()
-                ))
+                let count = detail.password_history.len();
+                text(if ui.chinese() {
+                    format!("已保留 {count} 条历史密码")
+                } else {
+                    format!("{count} previous passwords retained")
+                })
                 .color(MUTED)
                 .show(ui);
                 if button(if self.reveal_history {
@@ -1347,30 +1374,24 @@ impl Warden {
                 }
                 if self.reveal_history {
                     for index in 0..self.previous_passwords.len() {
-                        ui.keyed(index as u64, |ui| {
-                            let number = index + 1;
-                            let when =
-                                relative_time(ui, unix_seconds(), self.previous_passwords[index].0);
-                            TextRole::Callout
-                                .text(if ui.chinese() {
-                                    format!("历史密码 {number} · 上次使用：{when}")
-                                } else {
-                                    format!("Previous password {number} · last used {when}")
-                                })
-                                .color(MUTED)
-                                .show(ui);
-                            text(self.previous_passwords[index].1.as_str()).show(ui);
-                            let value = self.previous_passwords[index].1.clone();
-                            if button(ui.msg("Copy previous password"))
-                                .icon(icons::get("copy"))
-                                .ghost()
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
-                            {
-                                self.copy_text(value);
-                            }
-                        });
+                        let (timestamp, password) = &self.previous_passwords[index];
+                        let number = index + 1;
+                        let when = relative_time(ui, unix_seconds(), *timestamp);
+                        let label = if ui.chinese() {
+                            format!("历史密码 {number} · 上次使用：{when}")
+                        } else {
+                            format!("Previous password {number} · last used {when}")
+                        };
+                        if copyable_field(
+                            ui,
+                            index,
+                            &label,
+                            password,
+                            "Copy previous password",
+                            self.busy,
+                        ) {
+                            self.copy_text(password.clone());
+                        }
                     }
                 }
             }

@@ -441,9 +441,6 @@ pub struct Warden {
     /// Loading feedback is delayed so a local-cache hit does not paint a
     /// one-frame spinner that reads as a flash.
     pub detail_loading_started_at: Option<std::time::Duration>,
-    /// Presentation swap time, sampled from the injected frame clock. The UI
-    /// uses one short opacity animation for the whole keyed pane.
-    pub detail_transition_started_at: Option<std::time::Duration>,
     /// Per-item detail cache: switching back to an item shows its last details
     /// immediately while the refresh round-trips; the busy state still gates
     /// the sensitive actions.
@@ -612,7 +609,6 @@ impl Default for Warden {
             detail_ticket: None,
             refresh_detail_on_return: false,
             detail_loading_started_at: None,
-            detail_transition_started_at: None,
             detail_cache: HashMap::new(),
             shown_password: None,
             code: None,
@@ -983,10 +979,7 @@ impl Warden {
         // pane stays mounted until the new details arrive, rather than flashing
         // a structurally different skeleton tree for one or two frames.
         if let Some(details) = self.detail_cache.get(id).cloned() {
-            self.detail_transition_started_at = Some(self.frame_time.now);
             self.details = Some(details);
-        } else if !self.authenticated {
-            self.detail_transition_started_at = Some(self.frame_time.now);
         }
         self.shown_custom_field = None;
         self.shown_password = None;
@@ -1178,7 +1171,6 @@ impl Warden {
         self.refresh_detail_on_return = false;
         self.detail_ticket = None;
         self.detail_loading_started_at = None;
-        self.detail_transition_started_at = None;
         self.busy = false;
         self.login_stage = None;
         self.awaiting_biometric = false;
@@ -1795,13 +1787,6 @@ impl Warden {
                     let generate_totp = current && details.has_totp;
                     let detail_id = details.id.clone();
                     if current {
-                        if self
-                            .details
-                            .as_ref()
-                            .is_none_or(|shown| shown.id != details.id)
-                        {
-                            self.detail_transition_started_at = Some(self.frame_time.now);
-                        }
                         self.shown_custom_field = None;
                         self.details = Some(details.clone());
                     }
@@ -2094,7 +2079,6 @@ impl Warden {
                     if self.selected == details.id {
                         self.item_confirmation.revealed_item = Some(details.id.clone());
                         self.item_confirmation.locked_details = None;
-                        self.detail_transition_started_at = Some(self.frame_time.now);
                         self.shown_custom_field = None;
                         self.details = Some(*details);
                     }
