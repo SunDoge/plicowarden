@@ -16,10 +16,12 @@ pub mod model;
 pub mod preview;
 mod reprompt;
 pub mod security;
+mod settings_schema;
 mod shortcuts;
 pub mod transfer;
 mod ui;
 pub use model::Warden;
+mod vault_schema;
 
 impl plico_tree::TreeView for Warden {
     fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
@@ -28,7 +30,7 @@ impl plico_tree::TreeView for Warden {
         ui.provide(self.appearance.language.resolved(), |ui| self.show_ui(ui));
     }
     fn theme(&self) -> plico::Theme {
-        plico_ui::desktop_theme(self.appearance.theme.is_dark(self.system_dark))
+        ui::radix::theme(self.appearance.theme.is_dark(self.system_dark))
     }
     fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
         if self.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
@@ -156,7 +158,7 @@ pub struct PreviewConfig {
     pub query: String,
     pub filter: Option<String>,
     pub selected: Option<String>,
-    /// Render the solid fallback even on desktops that support compositing.
+    /// Accepted for older capture plans. All windows now use solid backgrounds.
     pub opaque: bool,
     #[serde(alias = "native_titlebar")]
     pub custom_titlebar: bool,
@@ -188,7 +190,6 @@ impl PreviewConfig {
         app.zoom.set(1.);
         app.appearance.language = crate::i18n::Language::English;
         app.custom_titlebar = self.custom_titlebar;
-        app.opaque_window = self.opaque;
         app.query = self.query.clone();
         if let Some(filter) = &self.filter {
             app.filter = filter.clone();
@@ -409,6 +410,11 @@ impl PreviewConfig {
                 app.details = Some(synthetic_card_details());
             }
             "settings" => app.settings_open = true,
+            "palette" => app.palette_modal_open = true,
+            "statistics" => {
+                app.settings_open = true;
+                app.settings_tab = "stats".into();
+            }
             "browser-approval" => {
                 use plicowarden_sdk::service::browser::{Approval, Browser};
                 app.authenticated = true;

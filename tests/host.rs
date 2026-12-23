@@ -75,7 +75,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     click(&mut ui, "Settings");
     if cfg!(target_os = "linux") {
         ui.execute(Command::Click {
-            role: "checkbox".into(),
+            role: "switch".into(),
             label: "Use custom title bar".into(),
             occurrence: None,
         })

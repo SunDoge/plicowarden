@@ -36,11 +36,11 @@ impl Language {
             "1 passkey" => "1 个通行密钥",
             "2 files" => "2 个文件",
             "API URL" => "API 地址",
-            "About" => "关于",
             "About Plicowarden" => "关于 Plicowarden",
-            "Account" => "账户",
+            "Access" => "访问方式",
             "Account name unavailable" => "账户名不可用",
             "Accounts" => "账户",
+            "Active" => "有效",
             "Active items" => "使用中的条目",
             "Add a note" => "添加备注",
             "Add account" => "添加账户",
@@ -66,7 +66,7 @@ impl Language {
             "Allow one SSH signature?" => "允许本次 SSH 签名？",
             "Allowed" => "已允许",
             "Answering…" => "正在回复…",
-            "Appearance" => "外观",
+            "Anyone with the link" => "任何持有链接的人",
             "Applies to this device." => "仅对此设备生效。",
             "Approval notifications" => "审批通知",
             "Approve" => "批准",
@@ -129,6 +129,12 @@ impl Language {
             "Checks cover active logins and cards. Protected and unreadable items are skipped." => {
                 "检查范围包括使用中的登录信息和银行卡。跳过受保护及无法读取的条目。"
             }
+            "Deletes" => "删除时间",
+            "Disabled" => "已停用",
+            "Email verification" => "邮箱验证",
+            "Expired" => "已过期",
+            "Limit reached" => "已达上限",
+            "Pending deletion" => "待删除",
             "Require master password on restart" => "重启应用后需要主密码",
             "Set up a new PIN each time you quit and reopen the app." => {
                 "退出应用后 PIN 会失效，下次打开需要重新设置。"
@@ -196,7 +202,6 @@ impl Language {
             }
             "Connect your account to enable SSH agent." => "连接账户后可启用 SSH 代理。",
             "Connect your account to update selected items." => "连接账户后可更新所选条目。",
-            "Connection" => "连接",
             "Connection progress" => "连接进度",
             "Continue" => "继续",
             "Copied" => "已复制",
@@ -298,9 +303,6 @@ impl Language {
             }
             "Errors and device signing requests appear here." => "错误和设备签名请求将显示在这里。",
             "Every login," => "所有登录信息，",
-            "Every signature is approved once. No app receives standing access, so there are no grants to end here." => {
-                "每个签名请求都需要单独批准，应用不会获得长期授权。"
-            }
             "Excellent" => "非常强",
             "Expire after" => "到期时间",
             "Expires" => "到期时间",
@@ -321,9 +323,6 @@ impl Language {
             "Favorite" => "收藏",
             "Favorite selected" => "收藏所选条目",
             "Favorites" => "收藏夹",
-            "Fetches site icons from your server’s icon service. Turn off to show initials instead." => {
-                "从服务器的图标服务获取网站图标。关闭后改为显示首字母。"
-            }
             "Field name" => "字段名",
             "Field type" => "字段类型",
             "Field value" => "字段值",
@@ -334,14 +333,20 @@ impl Language {
             "Filter one-time codes" => "筛选一次性验证码",
             "Fingerprint" => "指纹",
             "Fingerprint phrase" => "指纹短语",
-            "Finished requests appear under History with the key, the requesting process and the outcome." => {
-                "已完成的请求会显示在历史记录中，包括密钥、请求进程和结果。"
-            }
             "First name" => "名",
             "Flight Recorder" => "诊断记录器",
             "Folder" => "文件夹",
             "Folder name" => "文件夹名称",
+            "Delete folder?" => "删除文件夹？",
+            "Move item to trash?" => "将条目移至回收站？",
+            "Delete permanently?" => "永久删除？",
+            "Delete attachment?" => "删除附件？",
             "Folders" => "文件夹",
+            "Close accounts" => "关闭账户列表",
+            "Forget this account?" => "忘记此账户？",
+            "This removes the saved vault from this device. Your server data stays intact." => {
+                "这会移除此设备上保存的密码库，服务器上的数据会保留。"
+            }
             "Forget" => "忘记账户",
             "Generate a strong password" => "生成强密码",
             "Generate a value to see it here." => "生成后，结果将显示在这里。",
@@ -356,7 +361,6 @@ impl Language {
             "Generated password" => "生成的密码",
             "Generated username" => "生成的用户名",
             "Generator" => "生成器",
-            "Global shortcuts" => "全局快捷键",
             "HTTP websites" => "HTTP 网站",
             "Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally." => {
                 "Have I Been Pwned 将收到你的 IP 地址及此密码 SHA-1 哈希值的前五个字符。完整匹配在本机进行。"
@@ -395,7 +399,6 @@ impl Language {
             "Interface zoom" => "界面缩放",
             "Item" => "条目",
             "Item ID" => "条目 ID",
-            "Item breakdown" => "条目分布",
             "Item name" => "条目名称",
             "Item type" => "条目类型",
             "Items" => "条目",
@@ -412,7 +415,6 @@ impl Language {
             "Keep running when closed" => "关闭窗口后继续运行",
             "Key file path" => "密钥文件路径",
             "Key file path (optional)" => "密钥文件路径（可选）",
-            "Language" => "语言",
             "Last 200 signing requests. Key listings and signatures are not recorded." => {
                 "最近 200 次签名请求。不记录密钥列表和签名内容。"
             }
@@ -491,7 +493,6 @@ impl Language {
             "Not configured" => "未配置",
             "Not yet" => "暂无",
             "Notes" => "备注",
-            "Nothing has lasting access" => "没有长期授权",
             "Nothing saved in this category yet." => "此分类暂无条目。",
             "Notifications" => "通知",
             "Numbers" => "数字",
@@ -512,9 +513,6 @@ impl Language {
             "Other" => "其他",
             "PIN unlock" => "PIN 解锁",
             "PINs do not match." => "两次输入的 PIN 不一致。",
-            "Panels, rows and controls keep one compact scale across the vault, forms and settings." => {
-                "密码库、表单和设置中的面板与控件使用统一的缩放比例。"
-            }
             "Passkey" => "通行密钥",
             "Passkeys" => "通行密钥",
             "Passkeys configured" => "已配置的通行密钥",
@@ -539,7 +537,6 @@ impl Language {
             "Possible duplicates" => "可能重复的条目",
             "Postal code" => "邮政编码",
             "Previous" => "上一页",
-            "Privacy & architecture" => "隐私与架构",
             "Private key" => "私钥",
             "Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting." => {
                 "私钥保留在已解锁的密码库中。锁定或停用代理会拒绝所有待处理请求。"
@@ -567,15 +564,11 @@ impl Language {
             "Replace predictable passwords with a generated password or passphrase." => {
                 "请用生成器创建的密码或口令短语替换容易猜测的密码。"
             }
-            "Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it." => {
-                "使用 Plicowarden 的紧凑标题栏替代系统窗口边框。立即生效，保存后下次启动仍然生效。"
-            }
             "Repository" => "代码仓库",
             "Require master password to open or change this item" => {
                 "打开或更改此条目时要求输入主密码"
             }
             "Reset" => "重置",
-            "Reset appearance" => "重置外观",
             "Restore" => "恢复",
             "Restore item" => "恢复条目",
             "Restore selected" => "恢复所选条目",
@@ -587,9 +580,9 @@ impl Language {
             }
             "Run a new check to see current results." => "请重新检查以查看最新结果。",
             "SSH Keys" => "SSH 密钥",
-            "SSH agent" => "SSH 代理",
             "SSH agent is unavailable on this platform." => "此平台不支持 SSH 代理。",
             "Local client PID" => "本地客户端 PID",
+            "Views" => "查看次数",
             "Windows OpenSSH named pipe" => "Windows OpenSSH 命名管道",
             "Copy pipe path" => "复制管道路径",
             "Use Windows OpenSSH. Run ssh-add -L in PowerShell to list public keys." => {
@@ -617,7 +610,6 @@ impl Language {
                 "示例数据 · 未连接 Bitwarden 或 Vaultwarden"
             }
             "Save PIN" => "保存 PIN",
-            "Save appearance" => "保存外观",
             "Save changes" => "保存更改",
             "Save item" => "保存条目",
             "Save recording…" => "保存记录…",
@@ -637,8 +629,6 @@ impl Language {
             "Secure Notes" => "安全笔记",
             "Secure note" => "安全笔记",
             "Secure notes" => "安全笔记",
-            "Security" => "安全",
-            "Security & organization" => "安全与整理",
             "Security code" => "安全码",
             "Select all visible" => "全选可见条目",
             "Self-hosted" => "自托管",
@@ -654,7 +644,6 @@ impl Language {
             "Sends unavailable" => "分享暂不可用",
             "Server" => "服务器",
             "Server URL" => "服务器网址",
-            "Session" => "会话",
             "Set PIN" => "设置 PIN",
             "Set PIN…" => "设置 PIN…",
             "Settings" => "设置",
@@ -675,7 +664,6 @@ impl Language {
             "Show master password" => "显示主密码",
             "Show password" => "显示密码",
             "Show password history" => "显示密码历史",
-            "Show website icons" => "显示网站图标",
             "Showing statistics for the demonstration vault." => "当前显示示例密码库的统计信息。",
             "Sign in" => "登录",
             "Sign in to open your vault." => "登录后打开密码库。",
@@ -683,9 +671,6 @@ impl Language {
                 "登录后通过链接分享加密文本和文件。"
             }
             "Sign in to your Plicowarden vault." => "登录你的 Plicowarden 密码库。",
-            "Sign with vault SSH keys from OpenSSH and Git." => {
-                "在 OpenSSH 和 Git 中使用密码库的 SSH 密钥签名。"
-            }
             "Sign-in cancelled." => "已取消登录。",
             "Sign-in request" => "登录请求",
             "Social security number" => "社会保障号",
@@ -695,7 +680,6 @@ impl Language {
             "Start recording" => "开始记录",
             "State" => "省 / 州",
             "State / province" => "省 / 州",
-            "Statistics" => "统计",
             "Status" => "状态",
             "Stop recording" => "停止记录",
             "Strong" => "强",
@@ -711,7 +695,6 @@ impl Language {
             "The destination and purpose are not verified. Only allow a request you just initiated. This request expires after 30 seconds." => {
                 "目标和用途未经验证。请仅批准刚刚由你发起的请求。请求将在 30 秒后过期。"
             }
-            "Theme" => "主题",
             "These cards expire by the end of next month or have already expired." => {
                 "这些银行卡已过期或将在下月底前到期。"
             }
@@ -753,16 +736,12 @@ impl Language {
             "Use at least 8 characters. You will need this password to restore the export." => {
                 "请至少使用 8 个字符。恢复此导出文件时需要这个密码。"
             }
-            "Use custom title bar" => "使用自定义标题栏",
             "Use master password" => "使用主密码",
             "Use website password rules" => "使用网站密码规则",
             "Username" => "用户名",
             "Utilities" => "工具",
             "VIRTUAL VAULT" => "虚拟密码库",
             "Vault" => "密码库",
-            "Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts." => {
-                "密码库解密、本地加密缓存和 SSH 私钥签名均在后台 SDK 工作线程中处理。界面仅显示签名请求的公开信息和审批提示。"
-            }
             "Vault health" => "密码库健康检查",
             "Vault is up to date." => "密码库已同步。",
             "Vault locked" => "密码库已锁定",
@@ -848,7 +827,7 @@ impl Language {
             }
             "Approve with Touch ID" => "用触控 ID 批准",
             "Approve once" => "仅批准本次",
-            _ => source,
+            _ => crate::settings_schema::Msg::translate(source).unwrap_or(source),
         }
     }
 }

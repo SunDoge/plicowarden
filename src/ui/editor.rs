@@ -121,7 +121,7 @@ fn edit_field_with_action(
                         80.
                     })
                 } else {
-                    ControlSize::Large.field(input)
+                    radix::form_field(input)
                 }
             });
         }

@@ -1,11 +1,13 @@
+use super::radix;
 use crate::i18n::Messages;
 use crate::{icons, model::Item};
 use plico::BoxShadow;
 use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
 
-pub(crate) const RADIUS: f32 = crate::display::CORNER_RADIUS as f32;
-pub(crate) use plico_ui::{ControlSize, SelectionState, TextRole};
+pub(crate) const RADIUS: f32 = 8.;
+pub(crate) use super::radix::TextRole;
+pub(crate) use plico_ui::{ControlSize, SelectionState};
 
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
 
@@ -28,10 +30,6 @@ pub(crate) fn unix_seconds() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs() as i64)
         .unwrap_or(0)
-}
-
-pub(crate) fn settings_card() -> Flex {
-    plico_ui::settings_group().padding(12.).gap(8.)
 }
 
 pub(crate) fn minutes_label(ui: &Ui, value: u32) -> String {
@@ -152,6 +150,14 @@ pub(crate) fn quiet_nav<'t>(
         .text_color(if selected { Color::Accent } else { INK })
 }
 
+pub(crate) fn accent_soft(ui: &Ui) -> Color {
+    Color::Literal(if ui.theme().is_dark() {
+        0x0d2847
+    } else {
+        0xe6f4fe
+    })
+}
+
 /// Primary content surfaces use a soft shadow and hairline border.
 #[track_caller]
 pub fn surface() -> Flex {
@@ -224,7 +230,7 @@ pub fn copyable_error(ui: &mut Ui, message: &str) -> bool {
         copied = button(ui.msg("Copy error"))
             .icon(icons::get("copy"))
             .radius(RADIUS)
-            .font_size(13.)
+            .font_size(TextRole::Body.style().size)
             .show(ui)
             .clicked();
     });
@@ -263,7 +269,7 @@ pub(super) fn tool_response(
     disabled: bool,
     ink: Color,
 ) -> Response {
-    plico_ui::icon_button(ui.msg(label), ControlSize::Large)
+    radix::regular_icon(plico_ui::icon_button(ui.msg(label), ControlSize::Large))
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
@@ -274,12 +280,22 @@ pub(super) fn tool_response(
 
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let size = ControlSize::Regular;
-    plico_ui::action_style(ui, plico_ui::toolbar_button(ui.msg(label), size), size)
+    radix::regular_button(plico_ui::action_style(
+        ui,
+        plico_ui::toolbar_button(ui.msg(label), size),
+        size,
+    ))
+    .radius(6.)
 }
 
 pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let size = ControlSize::Regular;
-    plico_ui::action_style(ui, plico_ui::icon_button(ui.msg(label), size), size)
+    radix::regular_icon(plico_ui::action_style(
+        ui,
+        plico_ui::icon_button(ui.msg(label), size),
+        size,
+    ))
+    .radius(6.)
 }
 
 /// A labeled action with the same height as icon-only toolbar controls.
@@ -306,7 +322,7 @@ pub fn toolbar_action(
     action
         .disabled(disabled)
         .show_children(ui, |ui| {
-            glyph(ui, icon_name, 14., icon_color);
+            glyph(ui, icon_name, radix::ICON_SIZE, icon_color);
             TextRole::Label.text(ui.msg(text_label)).color(fg).show(ui);
         })
         .response
@@ -319,7 +335,7 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
-            glyph_transition(ui, name, ControlSize::Regular.icon(), ICON);
+            glyph_transition(ui, name, radix::ICON_SIZE, ICON);
         })
         .response
         .clicked()
@@ -331,7 +347,7 @@ pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -
         .disabled(disabled)
         .tooltip(ui.msg(label))
         .show_children(ui, |ui| {
-            glyph(ui, name, 14., ICON);
+            glyph(ui, name, radix::ICON_SIZE, ICON);
         })
         .response
         .clicked()
@@ -348,9 +364,8 @@ pub(crate) fn reveal_password_input(
     disabled: bool,
     style: impl for<'a> FnOnce(plico_tree::widgets::TextInput<'a>) -> plico_tree::widgets::TextInput<'a>,
 ) -> TextInputResponse {
-    let size = ControlSize::Large;
-    let eye = ControlSize::Regular.height();
-    let inset = (size.height() - eye) * 0.5;
+    let eye = radix::COMPACT;
+    let inset = (radix::CONTROL - eye) * 0.5;
     let mut response = None;
     let mut toggled = false;
     let (show_label, hide_label) = toggle_labels;
@@ -361,7 +376,7 @@ pub(crate) fn reveal_password_input(
             let is_visible = *visible;
             response = Some(buffer_input(ui, aria, buffer, |input| {
                 style(
-                    size.field(input)
+                    radix::form_field(input)
                         .width_full()
                         .padding_right(eye + inset * 2.)
                         .password_visible(is_visible)

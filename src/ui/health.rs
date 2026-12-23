@@ -311,3 +311,6 @@ impl Warden {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

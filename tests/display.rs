@@ -110,8 +110,9 @@ fn platform_defaults_and_legacy_preferences_choose_independent_ui_scale() {
         display::window_options(false).linux_csd,
         cfg!(target_os = "linux")
     );
-    assert_eq!(display::window_options(true).corner_radius, 8);
-    assert_eq!(display::window_options(false).corner_radius, 8);
+    let window_radius = if cfg!(target_os = "linux") { 14 } else { 8 };
+    assert_eq!(display::window_options(true).corner_radius, window_radius);
+    assert_eq!(display::window_options(false).corner_radius, window_radius);
     assert!(display::window_options(true).has_shadow);
     assert!(display::window_options(false).has_shadow);
     assert_eq!(
@@ -223,7 +224,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
 }
 
 #[test]
-fn title_toolbar_uses_more_compact_controls_than_content_actions() {
+fn toolbar_and_content_actions_share_radix_medium_height() {
     let mut source = source(1.);
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
@@ -236,15 +237,15 @@ fn title_toolbar_uses_more_compact_controls_than_content_actions() {
     ] {
         let [_, top, _, bottom] = bounds(&source, label);
         assert!(
-            (bottom - top - 24.).abs() < 1.,
-            "{label} should use the compact 24px title-toolbar control: {top}..{bottom}"
+            (bottom - top - 32.).abs() < 1.,
+            "{label} should use the 32px title-toolbar control: {top}..{bottom}"
         );
     }
 
     let [_, top, _, bottom] = bounds(&source, "Copy username");
     assert!(
-        (bottom - top - 28.).abs() < 1.,
-        "content actions should use their 28px size: {top}..{bottom}"
+        (bottom - top - 32.).abs() < 1.,
+        "content actions should use their 32px size: {top}..{bottom}"
     );
 }
 
@@ -312,17 +313,16 @@ fn backdrop_shaders(scene: &plico_renderer::Scene) -> usize {
 }
 
 #[test]
-fn glass_is_local_to_vault_chrome_and_respects_system_preferences() {
+fn window_and_controls_never_request_backdrop_blur() {
     assert_eq!(
         display::window_options(false).background,
-        plico_desktop::WindowBackground::Blurred
+        plico_desktop::WindowBackground::Opaque
     );
-    for (screen, reduced, contrast, expected) in [
-        // Sidebar, toggle, search, settings, sign in and lock. Sync is disabled.
-        ("vault", false, false, 6),
-        ("vault", true, false, 0),
-        ("vault", false, true, 0),
-        ("login", false, false, 0),
+    for (screen, reduced, contrast) in [
+        ("vault", false, false),
+        ("vault", true, false),
+        ("vault", false, true),
+        ("login", false, false),
     ] {
         let app = plicowarden::PreviewConfig {
             screen: screen.into(),
@@ -342,7 +342,7 @@ fn glass_is_local_to_vault_chrome_and_respects_system_preferences() {
             .unwrap();
         assert_eq!(
             backdrop_shaders(&scene),
-            expected,
+            0,
             "{screen}: reduced={reduced}, contrast={contrast}"
         );
     }
@@ -483,7 +483,7 @@ fn first_launch_uses_full_layout_and_reopens_at_the_saved_logical_size() {
 }
 
 #[test]
-fn toolbar_glass_follows_hover_and_press_without_moving_the_hit_target() {
+fn solid_toolbar_keeps_hit_target_and_opens_settings_without_backdrop() {
     use plicowarden_test_support::Tester;
     use std::time::Duration;
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
@@ -505,38 +505,22 @@ fn toolbar_glass_follows_hover_and_press_without_moving_the_hit_target() {
             Modifiers::empty(),
         )
     };
-    // Only the hovered glass control should change its two feedback channels.
-    let feedback = |ui: &Tester<Warden>| {
-        ui.scene()
-            .flattened()
-            .commands
-            .iter()
-            .filter_map(|cmd| match cmd {
-                plico_renderer::PaintCommand::Shader { effect, .. } if effect.reads_backdrop() => {
-                    let v = effect.values();
-                    Some([v[16], v[17]])
-                }
-                _ => None,
-            })
-            .filter(|v| *v != [0., 0.])
-            .collect::<Vec<_>>()
-    };
-    assert!(feedback(&ui).is_empty());
-    ui.dispatch_event(pointer(PointerPhase::Move)).unwrap();
-    ui.advance(Duration::from_millis(60)).unwrap();
-    let hover = feedback(&ui);
-    assert_eq!(hover.len(), 1);
-    assert!(hover[0][0] > 0. && hover[0][0] < 1.);
-    assert_eq!(hover[0][1], 0.);
-    ui.dispatch_event(pointer(PointerPhase::Down)).unwrap();
-    ui.advance(Duration::from_millis(75)).unwrap();
-    let pressed = feedback(&ui);
-    assert_eq!(pressed.len(), 1);
-    assert_eq!(pressed[0][0], 1.);
-    assert!(pressed[0][1] > 0. && pressed[0][1] < 1.);
-    ui.advance(Duration::from_millis(80)).unwrap();
-    assert_eq!(feedback(&ui), [[1., 1.]]);
-    assert_eq!(settings(&ui), b);
+    for phase in [PointerPhase::Move, PointerPhase::Down] {
+        ui.dispatch_event(pointer(phase)).unwrap();
+        ui.advance(Duration::from_millis(75)).unwrap();
+        assert_eq!(settings(&ui), b);
+        assert_eq!(backdrop_shaders(ui.scene()), 0);
+    }
+    ui.dispatch_event(UiEvent::mouse(
+        PointerPhase::Up,
+        Point::center_of(b),
+        Some(PointerButton::Primary),
+        0,
+        Modifiers::empty(),
+    ))
+    .unwrap();
+    assert!(ui.view().settings_open);
+    assert_eq!(backdrop_shaders(ui.scene()), 0);
 }
 
 #[test]

@@ -118,9 +118,7 @@ impl Warden {
         let mut copy_id: Option<String> = None;
         let mut refresh_item: Option<String> = None;
 
-        surface()
-            .padding_x(24.)
-            .padding_y(20.)
+        radix::card(ui)
             .gap(16.)
             .show(ui, |ui| {
                 row()

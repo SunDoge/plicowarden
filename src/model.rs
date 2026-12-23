@@ -391,7 +391,6 @@ pub struct Warden {
     pub bulk_modal_open: bool,
     pub sidebar: bool,
     pub custom_titlebar: bool,
-    pub opaque_window: bool,
     pub(crate) window_active: bool,
     pub reveal: bool,
     pub show_item_id: bool,
@@ -500,9 +499,7 @@ pub struct Warden {
     /// Narrow windows switch panes instead of squeezing three columns.
     pub compact_sidebar: bool,
     pub compact_detail: bool,
-    pub sidebar_items_open: bool,
-    pub sidebar_folders_open: bool,
-    pub sidebar_utilities_open: bool,
+    pub(crate) sections: crate::vault_schema::Sections,
     pub palette_modal_open: bool,
     pub palette_query: String,
     pub palette_index: usize,
@@ -569,7 +566,6 @@ impl Default for Warden {
             bulk_modal_open: false,
             sidebar: true,
             custom_titlebar: Appearance::default().custom_titlebar,
-            opaque_window: false,
             window_active: true,
             reveal: false,
             show_item_id: false,
@@ -655,9 +651,11 @@ impl Default for Warden {
             sync_progress_open: false,
             compact_sidebar: false,
             compact_detail: false,
-            sidebar_items_open: true,
-            sidebar_folders_open: true,
-            sidebar_utilities_open: true,
+            sections: crate::vault_schema::Sections {
+                items: true,
+                folders: true,
+                tools: true,
+            },
             palette_modal_open: false,
             palette_query: String::new(),
             palette_index: 0,
@@ -742,12 +740,19 @@ pub fn folder_path(name: &str) -> String {
 }
 impl Warden {
     pub fn visible(&self) -> Vec<Item> {
+        self.sorted_indices()
+            .into_iter()
+            .map(|i| self.items[i].clone())
+            .collect()
+    }
+
+    pub(crate) fn matching_indices(&self) -> impl Iterator<Item = usize> + '_ {
         let query = self.query.to_lowercase();
-        let query_terms: Vec<_> = query.split_whitespace().collect();
-        let mut result: Vec<_> = self
-            .items
+        let query_terms: Vec<_> = query.split_whitespace().map(str::to_owned).collect();
+        self.items
             .iter()
-            .filter(|i| {
+            .enumerate()
+            .filter(move |(_, i)| {
                 (if self.filter == "Trash" {
                     i.deleted
                 } else {
@@ -807,9 +812,13 @@ impl Warden {
                         query_terms.iter().all(|part| target.contains(part))
                     }
             })
-            .cloned()
-            .collect();
-        result.sort_by_cached_key(|item| {
+            .map(|(i, _)| i)
+    }
+
+    pub(crate) fn sorted_indices(&self) -> Vec<usize> {
+        let mut result: Vec<_> = self.matching_indices().collect();
+        result.sort_by_cached_key(|&i| {
+            let item = &self.items[i];
             let rank = if self.sort_by_type {
                 kind_rank(&item.kind)
             } else {

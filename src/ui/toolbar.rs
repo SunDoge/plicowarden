@@ -8,14 +8,14 @@ impl Warden {
         ui: &mut Ui,
         header_height: f32,
         viewport_width: f32,
-        narrow: bool,
-        single: bool,
+        view: &crate::vault_schema::Workspace,
     ) {
         let [left, right] = if self.custom_titlebar {
             self.header_bar(ui).control_insets(ui)
         } else {
             [0., 0.]
         };
+        let style = vault_layout::style(ui);
         let available = viewport_width - left - right;
         row()
             .position(plico::Position::Relative)
@@ -24,46 +24,31 @@ impl Warden {
             .shrink(0.)
             .padding_x(VAULT_EDGE_INSET + 4.)
             .align(Align::Center)
-            .gap(10.)
+            .gap(style.toolbar_gap as f32)
             .show(ui, |ui| {
-                if narrow {
-                    if self.compact_sidebar {
-                        if toolbar_tool(ui, "back", "Back", false) {
-                            self.compact_sidebar = false;
-                        }
-                    } else if single && self.compact_detail {
-                        if toolbar_tool(ui, "back", "Back", false) {
-                            self.compact_detail = false;
-                        }
-                    } else if toolbar_tool(ui, "sidebar-open", "Toggle sidebar", false) {
-                        self.compact_sidebar = true;
-                    }
-                } else if toolbar_tool(
-                    ui,
-                    if self.sidebar {
-                        "sidebar-close"
-                    } else {
-                        "sidebar-open"
-                    },
-                    "Toggle sidebar",
-                    false,
-                ) {
-                    self.sidebar = !self.sidebar;
+                use crate::vault_schema::{HeaderAction, NavEvent, Tool};
+                let (icon, label) = match view.header {
+                    HeaderAction::Back => ("back", "Back"),
+                    HeaderAction::Collapse => ("sidebar-close", "Toggle sidebar"),
+                    HeaderAction::Expand | HeaderAction::Open => ("sidebar-open", "Toggle sidebar"),
+                };
+                if toolbar_tool(ui, icon, label, false) {
+                    self.navigate(ui, NavEvent::Header);
                 }
                 self.show_window_drag_region(ui, true);
                 if viewport_width >= 1120. && available >= 960. {
-                    let pill = 300.;
+                    let pill = style.search_width as f32;
                     // Keep the search pill centered until the trailing tools need the space.
                     let x = (viewport_width * 0.5 - pill * 0.5 - left)
                         .clamp(120., available - pill - 340.);
-                    let y = (header_height - ControlSize::Regular.height()) * 0.5;
+                    let y = (header_height - radix::CONTROL) * 0.5;
                     if toolbar_button(ui, "Search or run a command")
                         .absolute(x, y)
                         .width(pill)
                         .padding_left(10.)
                         .padding_right(6.)
                         .gap(8.)
-                        .radius(ControlSize::Regular.height() * 0.5)
+                        .radius(6.)
                         .border(1., EDGE)
                         .background(Color::Panel)
                         .hover_background(Color::Control)
@@ -79,7 +64,7 @@ impl Warden {
                                     .show(ui);
                             });
                             row()
-                                .height(18.)
+                                .height(20.)
                                 .padding_x(5.)
                                 .radius(4.)
                                 .background(Color::Control)
@@ -142,71 +127,42 @@ impl Warden {
                         self.toggle_notifications();
                     }
                 }
-                let show_global_actions = !(single && self.compact_detail && !self.compact_sidebar);
-                if show_global_actions {
-                    let actions_disabled = self.busy || self.editor.is_some();
-                    if !narrow && available >= 800. {
-                        if toolbar_action(
-                            ui,
-                            "settings",
-                            "Settings",
-                            "Settings",
-                            false,
-                            actions_disabled,
-                        ) {
-                            self.settings_open = true;
-                        }
-                        if self.authenticated {
-                            if toolbar_action(
+                for item in view.actions.iter().flatten() {
+                    ui.keyed(item.tool, |ui| {
+                        let (icon, title, label) = match item.tool {
+                            Tool::Settings => ("settings", "Settings", "Settings"),
+                            Tool::NewItem => ("plus", "New item", "New item"),
+                            Tool::Connect => ("login", "Sign in", "Connect account"),
+                        };
+                        let disabled =
+                            item.tool != Tool::Connect && (self.busy || self.editor.is_some());
+                        let clicked = if item.labelled {
+                            toolbar_action(
                                 ui,
-                                "plus",
-                                "New item",
-                                "New item",
-                                true,
-                                actions_disabled,
-                            ) {
-                                self.editor = Some(crate::model::Editor::new());
-                                self.settings_open = false;
-                            }
-                        } else if toolbar_action(
-                            ui,
-                            "login",
-                            "Sign in",
-                            "Connect account",
-                            true,
-                            false,
-                        ) {
-                            self.open_login();
-                            self.notice.clear();
-                        }
-                    } else {
-                        if toolbar_tool(ui, "settings", "Settings", actions_disabled) {
-                            self.settings_open = true;
-                        }
-                        if self.authenticated {
-                            if toolbar_tool(ui, "plus", "New item", actions_disabled) {
-                                self.editor = Some(crate::model::Editor::new());
-                                self.settings_open = false;
-                            }
+                                icon,
+                                title,
+                                label,
+                                item.tool != Tool::Settings,
+                                disabled,
+                            )
                         } else {
-                            let connect = if available < 360. {
-                                toolbar_tool(ui, "login", "Connect account", false)
-                            } else {
-                                toolbar_action(
-                                    ui,
-                                    "login",
-                                    "Sign in",
-                                    "Connect account",
-                                    true,
-                                    false,
-                                )
-                            };
-                            if connect {
-                                self.open_login();
-                                self.notice.clear();
+                            toolbar_tool(ui, icon, label, disabled)
+                        };
+                        if clicked {
+                            match item.tool {
+                                Tool::Settings => self.settings_open = true,
+                                Tool::NewItem if self.authenticated => {
+                                    self.editor = Some(crate::model::Editor::new());
+                                    self.settings_open = false;
+                                }
+                                Tool::Connect if !self.authenticated => {
+                                    self.open_login();
+                                    self.notice.clear();
+                                }
+                                _ => {}
                             }
                         }
-                    }
+                    });
                 }
                 // The settings modal owns input while open. Keep the controls
                 // mounted so the toolbar does not reflow behind the sheet.

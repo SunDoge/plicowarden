@@ -9,6 +9,7 @@ use plicowarden_sdk::Request;
 #[component]
 fn region_selector(ui: &mut Ui, selected: &mut usize, disabled: bool) {
     row()
+        .width_full()
         .gap(2.)
         .padding(4.)
         .radius(RADIUS)
@@ -19,12 +20,11 @@ fn region_selector(ui: &mut Ui, selected: &mut usize, disabled: bool) {
                 .enumerate()
             {
                 ui.keyed(index as u64, |ui| {
-                    let control = ControlSize::Large
-                        .button(ui.msg(label))
-                        .height(30.)
+                    let control = radix::form_button(ui.msg(label))
+                        .grow(1.)
                         .padding_x(8.)
                         .radius(RADIUS)
-                        .font_size(13.);
+                        .font_size(TextRole::Body.style().size);
                     let control = if *selected == index {
                         control.background(Color::Panel).border(1., EDGE)
                     } else {
@@ -54,57 +54,38 @@ fn compact_server_target(value: &str) -> String {
 #[component]
 fn login_server_identity(ui: &mut Ui, target: &str, description: &str, disabled: bool) -> bool {
     let mut change = false;
-    inset_card()
+    row()
         .width_full()
-        .padding_x(12.)
-        .padding_y(9.)
+        .align(Align::Center)
         .gap(10.)
         .show(ui, |ui| {
-            row()
-                .width_full()
-                .align(Align::Center)
-                .gap(10.)
+            glyph(ui, "globe", 18., MUTED);
+            column()
+                .width(0.)
+                .grow(1.)
+                .min_width(0.)
+                .gap(2.)
                 .show(ui, |ui| {
-                    column()
-                        .size(30., 30.)
-                        .shrink(0.)
-                        .radius(RADIUS)
-                        .center()
-                        .background(Color::Panel)
-                        .border(1., EDGE)
-                        .show(ui, |ui| {
-                            glyph(ui, "globe", 15., Color::Accent);
-                        });
-                    column()
-                        .width(0.)
-                        .grow(1.)
-                        .min_width(0.)
-                        .gap(2.)
-                        .show(ui, |ui| {
-                            TextRole::Body
-                                .text(target)
-                                .weight(650)
-                                .color(INK)
-                                .ellipsis(true)
-                                .show(ui);
-                            TextRole::Subheadline
-                                .text(description)
-                                .color(MUTED)
-                                .ellipsis(true)
-                                .show(ui);
-                        });
-                    if ControlSize::Large
-                        .button(ui.msg("Change server"))
-                        .ghost()
-                        .height(28.)
-                        .padding_x(8.)
-                        .disabled(disabled)
-                        .show(ui)
-                        .clicked()
-                    {
-                        change = true;
-                    }
+                    TextRole::Headline
+                        .text(target)
+                        .color(INK)
+                        .ellipsis(true)
+                        .show(ui);
+                    TextRole::Subheadline
+                        .text(description)
+                        .color(MUTED)
+                        .ellipsis(true)
+                        .show(ui);
                 });
+            if radix::form_button(ui.msg("Change server"))
+                .font_size(TextRole::Subheadline.style().size)
+                .padding_x(8.)
+                .disabled(disabled)
+                .show(ui)
+                .clicked()
+            {
+                change = true;
+            }
         });
     change
 }
@@ -272,8 +253,8 @@ impl Warden {
 
     #[component]
     pub(crate) fn show_account(&mut self, ui: &mut Ui) {
-        let width = (ui.viewport_width() - 48.).clamp(240., 432.);
-        let top = if ui.viewport_size()[1] < 760. { 24 } else { 48 };
+        let auth = vault_layout::style(ui).auth;
+        let width = (ui.viewport_width() - 48.).clamp(240., auth.card_width as f32);
         let focus = std::mem::take(&mut self.login_focus);
         self.sync_persisted_login_identity(ui);
         let locked = self.lock_screen && self.factors.is_empty();
@@ -306,36 +287,25 @@ impl Warden {
                         .min_height(height)
                         .center()
                         .padding(24.)
-                        .padding_top(if split { 40. } else { top as f32 })
+                        .padding_top(40.)
                         .gap(20.)
                         .show(ui, |ui| {
-                            if !split && !locked {
-                                row().gap(10.).align(Align::Center).show(ui, |ui| {
-                                    glyph(ui, "shield", 24., Color::Accent);
-                                    TextRole::Title1
-                                        .emphasized()
-                                        .text("Plicowarden")
-                                        .color(INK)
-                                        .show(ui);
-                                });
-                            }
                             column()
                                 .width(width)
-                                .gap(16.)
+                                .gap(8.)
                                 .padding_bottom(24.)
                                 .show(ui, |ui| {
-                                    self.show_login_header(ui, locked, split);
-                                    self.show_login_card(ui, locked, focus);
                                     if !locked
                                         && !self.login_password_step
                                         && self.factors.is_empty()
                                         && self.environment_open
                                     {
                                         self.show_server_config_card(ui);
+                                    } else {
+                                        self.show_login_card(ui, locked, focus);
                                     }
                                     if !self.saved_accounts.is_empty()
-                                        && ControlSize::Large
-                                            .button(ui.msg("Switch account"))
+                                        && radix::form_button(ui.msg("Switch account"))
                                             .ghost()
                                             .width_full()
                                             .disabled(self.busy)
@@ -345,8 +315,7 @@ impl Warden {
                                         self.accounts_modal_open = true;
                                     }
                                     if !locked
-                                        && ControlSize::Large
-                                            .button(ui.msg("Browse demo vault"))
+                                        && radix::form_button(ui.msg("Browse demo vault"))
                                             .icon(icons::get("grid"))
                                             .ghost()
                                             .width_full()
@@ -362,8 +331,7 @@ impl Warden {
                                         self.notice.clear();
                                     }
                                     if self.flight_status != crate::logging::Status::Unavailable
-                                        && ControlSize::Large
-                                            .button(ui.msg("Flight Recorder"))
+                                        && radix::form_button(ui.msg("Flight Recorder"))
                                             .ghost()
                                             .width_full()
                                             .show(ui)
@@ -379,114 +347,109 @@ impl Warden {
     }
 
     #[component]
-    fn show_login_header(&self, ui: &mut Ui, locked: bool, split: bool) {
-        column()
+    fn show_login_header(&self, ui: &mut Ui, locked: bool) {
+        let verifying = !self.factors.is_empty();
+        let (icon, title) = if verifying {
+            ("shield", "Verify your identity")
+        } else if locked {
+            ("lock", "Vault locked")
+        } else {
+            (
+                if self.login_password_step {
+                    "key"
+                } else {
+                    "shield"
+                },
+                "Welcome back",
+            )
+        };
+        row()
             .width_full()
             .align(Align::Center)
-            .gap(6.)
+            .gap(14.)
             .show(ui, |ui| {
-                if locked {
-                    column()
-                        .size(52., 52.)
-                        .radius(12.)
-                        .background(Color::Control)
-                        .border(1., EDGE)
-                        .center()
-                        .show(ui, |ui| {
-                            glyph(ui, "lock", 24., INK);
-                        });
-                } else if self.login_password_step || !split {
-                    column()
-                        .size(44., 44.)
-                        .radius(12.)
-                        .background(Color::Selection)
-                        .border(1., ui.theme().subtle_border(Color::Accent))
-                        .center()
-                        .show(ui, |ui| {
-                            glyph(
-                                ui,
-                                if self.login_password_step {
-                                    "key"
+                column()
+                    .size(44., 44.)
+                    .shrink(0.)
+                    .radius(12.)
+                    .background(accent_soft(ui))
+                    .center()
+                    .show(ui, |ui| glyph(ui, icon, 22., Color::Accent));
+                column()
+                    .width(0.)
+                    .grow(1.)
+                    .min_width(0.)
+                    .gap(2.)
+                    .show(ui, |ui| {
+                        TextRole::LargeTitle
+                            .emphasized()
+                            .text(ui.msg(title))
+                            .color(INK)
+                            .show(ui);
+                        if self.login_password_step {
+                            TextRole::Body
+                                .text(&self.email)
+                                .color(if locked { INK } else { MUTED })
+                                .ellipsis(true)
+                                .show(ui);
+                            if locked {
+                                TextRole::Callout
+                                    .text(self.login_server_target())
+                                    .color(MUTED)
+                                    .ellipsis(true)
+                                    .show(ui);
+                            }
+                        } else if !verifying {
+                            TextRole::Body
+                                .text(ui.msg(if locked {
+                                    "Sign in to open your vault."
                                 } else {
-                                    "shield"
-                                },
-                                22.,
-                                Color::Accent,
-                            );
-                        });
-                }
-                TextRole::Title1
-                    .emphasized()
-                    .text(if !self.factors.is_empty() {
-                        ui.msg("Verify your identity")
-                    } else if locked {
-                        ui.msg("Vault locked")
-                    } else {
-                        ui.msg("Welcome back")
-                    })
-                    .color(INK)
-                    .show(ui);
-                if locked && self.login_password_step {
-                    TextRole::Title3
-                        .emphasized()
-                        .text(&self.email)
-                        .color(INK)
-                        .show(ui);
-                    TextRole::Callout
-                        .text(self.login_server_target())
-                        .color(MUTED)
-                        .show(ui);
-                } else if locked {
-                    TextRole::Body
-                        .text(ui.msg("Sign in to open your vault."))
-                        .color(MUTED)
-                        .show(ui);
-                } else if self.login_password_step {
-                    TextRole::Body.text(&self.email).color(MUTED).show(ui);
-                } else if self.factors.is_empty() {
-                    TextRole::Body
-                        .text(ui.msg("Sign in to your Plicowarden vault."))
-                        .color(MUTED)
-                        .show(ui);
-                }
+                                    "Sign in to your Plicowarden vault."
+                                }))
+                                .color(MUTED)
+                                .show(ui);
+                        }
+                    });
             });
     }
 
     #[component]
     fn show_pin_unlock(&mut self, ui: &mut Ui, focus: bool) {
-        column().width_full().gap(8.).show(ui, |ui| {
-            TextRole::Label.text("PIN").color(INK).show(ui);
-            let placeholder = ui.msg("Enter PIN");
-            let submitted = buffer_input(ui, "PIN", &self.unlock_pin, |input| {
-                ControlSize::Large
-                    .field(input)
-                    .autofocus(true)
-                    .request_focus(focus)
-                    .placeholder(placeholder)
-                    .width_full()
-                    .disabled(self.busy)
-            })
-            .submitted();
-            let ready = !self.busy && !self.unlock_pin.is_empty();
-            let clicked = ControlSize::Large
-                .button(if self.busy {
-                    ui.msg("Unlocking…")
-                } else {
-                    ui.msg("Unlock")
+        let submitted = column()
+            .width_full()
+            .gap(8.)
+            .show(ui, |ui| {
+                TextRole::Label.text("PIN").color(INK).show(ui);
+                let placeholder = ui.msg("Enter PIN");
+                buffer_input(ui, "PIN", &self.unlock_pin, |input| {
+                    radix::form_field(input)
+                        .autofocus(true)
+                        .request_focus(focus)
+                        .placeholder(placeholder)
+                        .width_full()
+                        .disabled(self.busy)
                 })
-                .primary()
-                .width_full()
-                .disabled(!ready)
-                .show(ui)
-                .clicked();
-            if ready && (submitted || clicked) {
-                self.commands.push(HostCommand::Disconnect);
-                self.request(Request::UnlockPin {
-                    config: self.account_configuration(),
-                    pin: self.unlock_pin.take(),
-                });
-            }
-        });
+                .submitted()
+            })
+            .inner;
+        let ready = !self.busy && !self.unlock_pin.is_empty();
+        let clicked = radix::form_button(if self.busy {
+            ui.msg("Unlocking…")
+        } else {
+            ui.msg("Unlock")
+        })
+        .primary()
+        .width_full()
+        .disabled(!ready)
+        .show(ui)
+        .clicked();
+        if ready && (submitted || clicked) {
+            self.commands.push(HostCommand::Disconnect);
+            self.request(Request::UnlockPin {
+                config: self.account_configuration(),
+                pin: self.unlock_pin.take(),
+            });
+        }
     }
 
     #[component]
@@ -510,58 +473,62 @@ impl Warden {
                 self.login();
             }
         });
-        if ControlSize::Large
-            .button(if self.busy {
-                if locked {
-                    ui.msg("Unlocking…")
-                } else {
-                    ui.msg("Logging in…")
-                }
-            } else if self.has_cached_account() {
-                ui.msg("Unlock")
+        if radix::form_button(if self.busy {
+            if locked {
+                ui.msg("Unlocking…")
             } else {
-                ui.msg("Sign in")
-            })
-            .primary()
-            .radius(RADIUS)
-            .corner_smoothing(1.)
-            .elevation(Elevation::CONTROL)
-            .width_full()
-            .disabled(self.busy || self.password.is_empty())
-            .show(ui)
-            .clicked()
+                ui.msg("Logging in…")
+            }
+        } else if self.has_cached_account() {
+            ui.msg("Unlock")
+        } else {
+            ui.msg("Sign in")
+        })
+        .primary()
+        .radius(RADIUS)
+        .corner_smoothing(1.)
+        .elevation(Elevation::CONTROL)
+        .width_full()
+        .disabled(self.busy || self.password.is_empty())
+        .show(ui)
+        .clicked()
         {
             self.login();
         }
-        if ControlSize::Large
-            .button(ui.msg("Log in with another device"))
-            .ghost()
-            .width_full()
-            .disabled(self.busy)
-            .show(ui)
-            .clicked()
-        {
-            self.login_with_device();
-        }
-        if (self.has_cached_account() || !self.error.is_empty())
-            && ControlSize::Large
-                .button(ui.msg("Connect to server instead"))
-                .ghost()
+        column().width_full().gap(4.).show(ui, |ui| {
+            if radix::form_button(ui.msg("Log in with another device"))
                 .width_full()
-                .disabled(self.busy || self.password.is_empty())
+                .disabled(self.busy)
                 .show(ui)
                 .clicked()
-        {
-            self.reconnect();
-        }
+            {
+                self.login_with_device();
+            }
+            if (self.has_cached_account() || !self.error.is_empty())
+                && radix::form_button(ui.msg("Connect to server instead"))
+                    .ghost()
+                    .width_full()
+                    .disabled(self.busy || self.password.is_empty())
+                    .show(ui)
+                    .clicked()
+            {
+                self.reconnect();
+            }
+        });
     }
 
     #[component]
     fn show_login_card(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
-        surface().width_full().padding(24.).gap(16.).show(ui, |ui| {
-            let server_target = self.login_server_target();
-            let server_description = self.login_server_description();
-            if !locked && login_server_identity(ui, &server_target, server_description, self.busy) {
+        let auth = vault_layout::style(ui).auth;
+        let (inset, gap) = if ui.viewport_size()[1] < 720. || ui.viewport_width() < 900. {
+            (auth.compact_inset, auth.compact_gap)
+        } else {
+            (auth.inset, auth.gap)
+        };
+        surface().width_full().radius(14.).padding(inset as f32).gap(gap as f32).show(ui, |ui| {
+            self.show_login_header(ui, locked);
+            hairline_divider(ui);
+            if !locked && login_server_identity(ui, &self.login_server_target(), self.login_server_description(), self.busy) {
                 self.edit_login_server();
             }
             if let Some(phrase) = self.device_login_phrase.clone() {
@@ -581,7 +548,7 @@ impl Warden {
                 }
             } else if self.factors.is_empty() {
                 if locked && !self.login_password_step {
-                    if ControlSize::Large.button(ui.msg("Sign in")).primary().width_full().show(ui).clicked() {
+                    if radix::form_button(ui.msg("Sign in")).primary().width_full().show(ui).clicked() {
                         self.back_to_email();
                     }
                 } else if !self.login_password_step {
@@ -589,7 +556,7 @@ impl Warden {
                         TextRole::Label.text(ui.msg("Email address"))
                             .color(INK)
                             .show(ui);
-                        let submitted = text_input(ui.msg("Email address"), &mut self.email)
+                        let submitted = radix::form_field(text_input(ui.msg("Email address"), &mut self.email))
                             .autofocus(true)
                             .request_focus(focus)
                             .placeholder("you@example.com")
@@ -601,7 +568,7 @@ impl Warden {
                             self.continue_login();
                         }
                     });
-                    if ControlSize::Large.button(ui.msg("Continue"))
+                    if radix::form_button(ui.msg("Continue"))
                         .primary()
                         .radius(RADIUS)
                         .corner_smoothing(1.)
@@ -623,7 +590,7 @@ impl Warden {
                         self.show_password_login(ui, locked, focus);
                     }
                     if available
-                        && ControlSize::Large.button(if use_pin { ui.msg("Use master password") } else { ui.msg("Use PIN") })
+                        && radix::form_button(if use_pin { ui.msg("Use master password") } else { ui.msg("Use PIN") })
                             .ghost()
                             .width_full()
                             .disabled(self.busy)
@@ -642,7 +609,7 @@ impl Warden {
                         && self
                             .selected_cached_account()
                             .is_some_and(|account| account.biometric_unlock)
-                        && ControlSize::Large.button(format!("Unlock with {}", plicowarden_sdk::biometric::NAME))
+                        && radix::form_button(format!("Unlock with {}", plicowarden_sdk::biometric::NAME))
                             .width_full()
                             .disabled(self.busy)
                             .show(ui)
@@ -678,18 +645,20 @@ impl Warden {
                     TextRole::Body.text(hint).color(MUTED).show(ui);
                 }
                 if supported {
-                    TextRole::Label.text(ui.msg("Verification code"))
-                        .color(INK)
-                        .show(ui);
-                    let submitted = buffer_input(ui, "Verification code", &self.otp, |input| {
-                        input
-                            .autofocus(true)
-                            .request_focus(focus)
-                            .width_full()
-                            .disabled(self.busy)
-                    })
-                    .submitted();
-                    if ControlSize::Large.button(if self.busy { ui.msg("Verifying…") } else { ui.msg("Verify") })
+                    let submitted = column().width_full().gap(8.).show(ui, |ui| {
+                        TextRole::Label.text(ui.msg("Verification code"))
+                            .color(INK)
+                            .show(ui);
+                        buffer_input(ui, "Verification code", &self.otp, |input| {
+                            radix::form_field(input)
+                                .autofocus(true)
+                                .request_focus(focus)
+                                .width_full()
+                                .disabled(self.busy)
+                        })
+                        .submitted()
+                    }).inner;
+                    if radix::form_button(if self.busy { ui.msg("Verifying…") } else { ui.msg("Verify") })
                         .primary()
                         .radius(RADIUS)
                         .corner_smoothing(1.)
@@ -708,7 +677,7 @@ impl Warden {
                         .show(ui);
                 }
                 if self.factor == "email"
-                    && ControlSize::Large.button(ui.msg("Send email code"))
+                    && radix::form_button(ui.msg("Send email code"))
                         .icon(icons::get("mail"))
                         .ghost()
                         .disabled(self.busy)
@@ -718,9 +687,11 @@ impl Warden {
                     self.request(Request::SendEmail);
                 }
             }
-            self.show_login_progress(ui);
+            if self.busy || self.factors.is_empty() {
+                self.show_login_progress(ui);
+            }
             if self.busy
-                && ControlSize::Large.button(ui.msg("Cancel sign-in"))
+                && radix::form_button(ui.msg("Cancel sign-in"))
                     .icon(icons::get("close"))
                     .ghost()
                     .show(ui)
@@ -739,7 +710,7 @@ impl Warden {
             if !locked
                 && (self.login_password_step || !self.factors.is_empty())
                 && !self.busy
-                && ControlSize::Large.button(ui.msg("Back")).width_full().height(32.).show(ui).clicked()
+                && radix::form_button(ui.msg("Back")).ghost().icon(icons::get("arrow-left")).width_full().show(ui).clicked()
             {
                 self.back_to_email();
             }
@@ -748,62 +719,67 @@ impl Warden {
 
     #[component]
     fn show_server_config_card(&mut self, ui: &mut Ui) {
-        surface().padding(20.).gap(12.).show(ui, |ui| {
-            TextRole::Title3
-                .emphasized()
-                .text(ui.msg("Server"))
-                .show(ui);
-            let mut region = match self.region.as_str() {
-                "us" => 1,
-                "eu" => 2,
-                _ => 0,
-            };
-            region_selector(ui, &mut region, self.busy);
-            let next_region = ["self-hosted", "us", "eu"][region.min(2)];
-            if self.region != next_region {
-                self.environment_error.clear();
-            }
-            self.region = next_region.into();
-            if self.region == "self-hosted" {
-                TextRole::Label.text(ui.msg("Server URL")).show(ui);
-                text_input(ui.msg("Server URL"), &mut self.server)
-                    .placeholder("https://vault.example.com")
-                    .width_full()
-                    .disabled(self.busy)
+        surface()
+            .width_full()
+            .radius(14.)
+            .padding(20.)
+            .gap(12.)
+            .show(ui, |ui| {
+                TextRole::Title1
+                    .emphasized()
+                    .text(ui.msg("Server"))
                     .show(ui);
-                checkbox(ui.msg("Custom service endpoints"), &mut self.advanced).show(ui);
-                if self.advanced {
-                    for (label, value) in [
-                        ("API URL", &mut self.api_url),
-                        ("Identity URL", &mut self.identity_url),
-                        ("Icons URL", &mut self.icons_url),
-                    ] {
-                        TextRole::Body.text(ui.msg(label)).color(MUTED).show(ui);
-                        text_input(ui.msg(label), value)
-                            .placeholder(ui.msg("Optional override"))
-                            .width_full()
-                            .disabled(self.busy)
-                            .show(ui);
+                let mut region = match self.region.as_str() {
+                    "us" => 1,
+                    "eu" => 2,
+                    _ => 0,
+                };
+                region_selector(ui, &mut region, self.busy);
+                let next_region = ["self-hosted", "us", "eu"][region.min(2)];
+                if self.region != next_region {
+                    self.environment_error.clear();
+                }
+                self.region = next_region.into();
+                if self.region == "self-hosted" {
+                    TextRole::Label.text(ui.msg("Server URL")).show(ui);
+                    radix::form_field(text_input(ui.msg("Server URL"), &mut self.server))
+                        .placeholder("https://vault.example.com")
+                        .width_full()
+                        .disabled(self.busy)
+                        .show(ui);
+                    checkbox(ui.msg("Custom service endpoints"), &mut self.advanced).show(ui);
+                    if self.advanced {
+                        for (label, value) in [
+                            ("API URL", &mut self.api_url),
+                            ("Identity URL", &mut self.identity_url),
+                            ("Icons URL", &mut self.icons_url),
+                        ] {
+                            TextRole::Body.text(ui.msg(label)).color(MUTED).show(ui);
+                            radix::form_field(text_input(ui.msg(label), value))
+                                .placeholder(ui.msg("Optional override"))
+                                .width_full()
+                                .disabled(self.busy)
+                                .show(ui);
+                        }
                     }
                 }
-            }
-            if copyable_error(ui, &self.environment_error) {
-                self.commands
-                    .push(HostCommand::CopyError(self.environment_error.clone()));
-            }
-            if ControlSize::Large
-                .button(ui.msg("Done"))
-                .radius(RADIUS)
-                .icon(icons::get("check"))
-                .width_full()
-                .show(ui)
-                .clicked()
-                && self.validate_login_server()
-            {
-                self.persist_login_settings = true;
-                self.environment_open = false;
-            }
-        });
+                if copyable_error(ui, &self.environment_error) {
+                    self.commands
+                        .push(HostCommand::CopyError(self.environment_error.clone()));
+                }
+                if radix::form_button(ui.msg("Done"))
+                    .primary()
+                    .radius(RADIUS)
+                    .icon(icons::get("check"))
+                    .width_full()
+                    .show(ui)
+                    .clicked()
+                    && self.validate_login_server()
+                {
+                    self.persist_login_settings = true;
+                    self.environment_open = false;
+                }
+            });
     }
 
     #[component]
@@ -838,10 +814,9 @@ impl Warden {
                                     .show(ui);
                             });
                         if !self.router.show(Page::Login)
-                            && ControlSize::Large
-                                .button(ui.msg("Hide progress"))
+                            && radix::form_button(ui.msg("Hide progress"))
                                 .ghost()
-                                .height(28.)
+                                .height(radix::CONTROL)
                                 .show(ui)
                                 .clicked()
                         {

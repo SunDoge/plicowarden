@@ -96,86 +96,88 @@ impl Drop for PinSetup {
 
 impl Warden {
     #[component]
-    pub fn show_security_settings(&mut self, ui: &mut Ui) {
-        settings_card().show(ui, |ui| {
-            text(ui.msg("Applies to this device."))
-                .font_size(13.)
+    pub(crate) fn security_device(&mut self, ui: &mut Ui) {
+        text(ui.msg("Applies to this device."))
+            .font_size(13.)
+            .color(MUTED)
+            .show(ui);
+        let mut lock = self.security.auto_lock_minutes.to_string();
+        let locks: Vec<_> = plicowarden_sdk::security::AUTO_LOCK_MINUTES
+            .iter()
+            .map(|value| (value.to_string(), minutes_label(ui, *value)))
+            .collect();
+        let mut clipboard = self.security.clipboard_seconds.to_string();
+        let clipboards: Vec<_> = plicowarden_sdk::security::CLIPBOARD_SECONDS
+            .iter()
+            .map(|value| {
+                (
+                    value.to_string(),
+                    if ui.chinese() {
+                        format!("{value} 秒")
+                    } else {
+                        format!("{value} seconds")
+                    },
+                )
+            })
+            .collect();
+        column()
+            .width_full()
+            .gap(8.)
+            .disabled(self.security_saving)
+            .show(ui, |ui| {
+                text(ui.msg("Auto-lock after"))
+                    .font_size(14.)
+                    .weight(600)
+                    .show(ui);
+                picker(ui, "Auto-lock after", &mut lock, &locks);
+                text(ui.msg("Clear clipboard after"))
+                    .font_size(14.)
+                    .weight(600)
+                    .show(ui);
+                picker(ui, "Clear clipboard after", &mut clipboard, &clipboards);
+                switch(
+                    ui.msg("Minimize after copying"),
+                    &mut self.security.minimize_on_copy,
+                )
+                .show(ui);
+            });
+        self.security.auto_lock_minutes = lock.parse().unwrap_or(5);
+        self.security.clipboard_seconds = clipboard.parse().unwrap_or(30);
+        column().width_full().show(ui, |ui| {
+            text(ui.msg("Clipboard expiry leaves newer clipboard content untouched."))
+                .font_size(12.)
                 .color(MUTED)
                 .show(ui);
-            let mut lock = self.security.auto_lock_minutes.to_string();
-            let locks: Vec<_> = plicowarden_sdk::security::AUTO_LOCK_MINUTES
-                .iter()
-                .map(|value| (value.to_string(), minutes_label(ui, *value)))
-                .collect();
-            let mut clipboard = self.security.clipboard_seconds.to_string();
-            let clipboards: Vec<_> = plicowarden_sdk::security::CLIPBOARD_SECONDS
-                .iter()
-                .map(|value| {
-                    (
-                        value.to_string(),
-                        if ui.chinese() {
-                            format!("{value} 秒")
-                        } else {
-                            format!("{value} seconds")
-                        },
-                    )
-                })
-                .collect();
-            column()
-                .width_full()
-                .gap(8.)
-                .disabled(self.security_saving)
-                .show(ui, |ui| {
-                    text(ui.msg("Auto-lock after"))
-                        .font_size(14.)
-                        .weight(600)
-                        .show(ui);
-                    picker(ui, "Auto-lock after", &mut lock, &locks);
-                    text(ui.msg("Clear clipboard after"))
-                        .font_size(14.)
-                        .weight(600)
-                        .show(ui);
-                    picker(ui, "Clear clipboard after", &mut clipboard, &clipboards);
-                    switch(
-                        ui.msg("Minimize after copying"),
-                        &mut self.security.minimize_on_copy,
-                    )
-                    .show(ui);
-                });
-            self.security.auto_lock_minutes = lock.parse().unwrap_or(5);
-            self.security.clipboard_seconds = clipboard.parse().unwrap_or(30);
-            column().width_full().show(ui, |ui| {
-                text(ui.msg("Clipboard expiry leaves newer clipboard content untouched."))
-                    .font_size(12.)
-                    .color(MUTED)
-                    .show(ui);
-            });
-            row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-                if button(ui.msg("Save changes"))
-                    .icon(crate::icons::get("save"))
-                    .primary()
-                    .radius(RADIUS)
-                    .elevation(Elevation::CONTROL)
-                    .disabled(self.security_saving)
-                    .show(ui)
-                    .clicked()
-                {
-                    self.security = self.security.validated();
-                    self.security_saving = true;
-                    self.commands.push(HostCommand::SaveSecurity(self.security));
-                }
-                if button(ui.msg("Reset"))
-                    .icon(crate::icons::get("restore"))
-                    .ghost()
-                    .radius(RADIUS)
-                    .disabled(self.security_saving)
-                    .show(ui)
-                    .clicked()
-                {
-                    self.security = Default::default();
-                }
-            });
         });
+        row().width_full().gap(10.).wrap(true).show(ui, |ui| {
+            if button(ui.msg("Save changes"))
+                .icon(crate::icons::get("save"))
+                .primary()
+                .radius(RADIUS)
+                .elevation(Elevation::CONTROL)
+                .disabled(self.security_saving)
+                .show(ui)
+                .clicked()
+            {
+                self.security = self.security.validated();
+                self.security_saving = true;
+                self.commands.push(HostCommand::SaveSecurity(self.security));
+            }
+            if button(ui.msg("Reset"))
+                .icon(crate::icons::get("restore"))
+                .ghost()
+                .radius(RADIUS)
+                .disabled(self.security_saving)
+                .show(ui)
+                .clicked()
+            {
+                self.security = Default::default();
+            }
+        });
+    }
+
+    #[component]
+    pub(crate) fn security_error(&mut self, ui: &mut Ui) {
         if self.pin_setup.is_none() && !self.biometric_modal_open && !self.error.is_empty() {
             column().width_full().show(ui, |ui| {
                 text(&self.error)
@@ -184,9 +186,17 @@ impl Warden {
                     .show(ui);
             });
         }
+    }
+
+    #[component]
+    pub(crate) fn security_browser(&mut self, ui: &mut Ui) {
         if self.authenticated && browser::SUPPORTED {
             self.show_browser_settings(ui);
         }
+    }
+
+    #[component]
+    pub(crate) fn security_pin(&mut self, ui: &mut Ui) {
         if self.authenticated
             && let Some(id) = &self.active_account_id
         {
@@ -232,6 +242,10 @@ impl Warden {
                 });
             });
         }
+    }
+
+    #[component]
+    pub(crate) fn security_biometric(&mut self, ui: &mut Ui) {
         if biometric::SUPPORTED
             && self.authenticated
             && let Some(account) = self
@@ -278,7 +292,6 @@ impl Warden {
             });
         }
     }
-
     #[component]
     pub(crate) fn show_pin_setup(&mut self, ui: &mut Ui) {
         if !self.authenticated || !self.settings_open || self.settings_tab != "security" {
@@ -290,8 +303,7 @@ impl Warden {
         let mut cancel = false;
         let mut submit = false;
         let busy = self.busy;
-        let response = modal(ui.msg("Set PIN"), true)
-            .width(420.)
+        let response = radix::dialog(ui, ui.msg("Set PIN"), true, radix::Dialog::Prompt)
             .dismiss_on_escape(!busy)
             .dismiss_on_backdrop(false)
             .show(ui, |ui| {
@@ -435,7 +447,7 @@ impl Warden {
         let mut state = std::mem::take(&mut self.biometric_modal_open);
         let open = state;
         let title = format!("Enable {}", biometric::NAME);
-        let response = modal(&title, state).width(420.).dismiss_on_escape(!self.busy).dismiss_on_backdrop(false).show(ui, |ui| {
+        let response = radix::dialog(ui, &title, state, radix::Dialog::Prompt).dismiss_on_escape(!self.busy).dismiss_on_backdrop(false).show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
                     text(&title).font_size(18.).weight(650).show(ui);
                     #[cfg(target_os = "macos")]
@@ -508,75 +520,78 @@ impl Warden {
             return;
         };
         let mut decision = None;
-        let response = modal(ui.msg("Bitwarden extension"), true)
-            .width(480.)
-            .dismiss_on_backdrop(false)
-            .show(ui, |ui| {
-                column().width_full().gap(12.).show(ui, |ui| {
-                    text(ui.msg(if approval.unlock {
-                        "Unlock browser extension?"
-                    } else {
-                        "Confirm browser sign-in?"
-                    }))
-                    .font_size(18.)
-                    .weight(650)
+        let response = radix::dialog(
+            ui,
+            ui.msg("Bitwarden extension"),
+            true,
+            radix::Dialog::Prompt,
+        )
+        .dismiss_on_backdrop(false)
+        .show(ui, |ui| {
+            column().width_full().gap(12.).show(ui, |ui| {
+                text(ui.msg(if approval.unlock {
+                    "Unlock browser extension?"
+                } else {
+                    "Confirm browser sign-in?"
+                }))
+                .font_size(18.)
+                .weight(650)
+                .show(ui);
+                text(format!(
+                    "{} · {}",
+                    approval.browser.name(),
+                    self.account_email
+                ))
+                .weight(600)
+                .show(ui);
+                text(&approval.server).font_size(13.).color(MUTED).show(ui);
+                text(ui.msg(if approval.unlock {
+                    "Approval shares this account’s vault key with the extension."
+                } else {
+                    "This request only verifies your identity."
+                }))
+                .show(ui);
+                text(ui.msg("Only approve requests you started. Expires after 45 seconds."))
+                    .color(MUTED)
                     .show(ui);
-                    text(format!(
-                        "{} · {}",
-                        approval.browser.name(),
-                        self.account_email
-                    ))
-                    .weight(600)
-                    .show(ui);
-                    text(&approval.server).font_size(13.).color(MUTED).show(ui);
-                    text(ui.msg(if approval.unlock {
-                        "Approval shares this account’s vault key with the extension."
-                    } else {
-                        "This request only verifies your identity."
-                    }))
-                    .show(ui);
-                    text(ui.msg("Only approve requests you started. Expires after 45 seconds."))
-                        .color(MUTED)
-                        .show(ui);
-                    let placeholder = ui.msg("Master password");
-                    buffer_input(ui, "Master password", &self.browser_password, |input| {
-                        input
-                            .placeholder(placeholder)
-                            .width_full()
-                            .disabled(self.busy)
-                    });
-                    row()
-                        .gap(8.)
+                let placeholder = ui.msg("Master password");
+                buffer_input(ui, "Master password", &self.browser_password, |input| {
+                    input
+                        .placeholder(placeholder)
                         .width_full()
-                        .wrap(true)
-                        .justify(Justify::End)
-                        .show(ui, |ui| {
-                            if button(ui.msg("Deny")).ghost().show(ui).clicked() {
-                                decision = Some(Decision::Deny);
-                            }
-                            if biometric::SUPPORTED
-                                && self.saved_accounts.iter().any(|a| {
-                                    a.biometric_unlock
-                                        && self.active_account_id.as_ref() == Some(&a.id)
-                                })
-                                && button(ui.msg("Approve with Touch ID"))
-                                    .disabled(self.busy)
-                                    .show(ui)
-                                    .clicked()
-                            {
-                                decision = Some(Decision::Biometric);
-                            }
-                            if button(ui.msg("Approve once"))
-                                .primary()
-                                .disabled(self.busy || self.browser_password.is_empty())
+                        .disabled(self.busy)
+                });
+                row()
+                    .gap(8.)
+                    .width_full()
+                    .wrap(true)
+                    .justify(Justify::End)
+                    .show(ui, |ui| {
+                        if button(ui.msg("Deny")).ghost().show(ui).clicked() {
+                            decision = Some(Decision::Deny);
+                        }
+                        if biometric::SUPPORTED
+                            && self.saved_accounts.iter().any(|a| {
+                                a.biometric_unlock && self.active_account_id.as_ref() == Some(&a.id)
+                            })
+                            && button(ui.msg("Approve with Touch ID"))
+                                .disabled(self.busy)
                                 .show(ui)
                                 .clicked()
-                            {
-                                decision = Some(Decision::Password(self.browser_password.take()));
-                            }
-                        });
-                });
+                        {
+                            decision = Some(Decision::Biometric);
+                        }
+                        if button(ui.msg("Approve once"))
+                            .primary()
+                            .disabled(self.busy || self.browser_password.is_empty())
+                            .show(ui)
+                            .clicked()
+                        {
+                            decision = Some(Decision::Password(self.browser_password.take()));
+                        }
+                    });
             });
+        });
         if response.dismissed() {
             decision = Some(Decision::Deny);
         }

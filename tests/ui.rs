@@ -2,25 +2,8 @@ use plico_renderer::testing::Command;
 use plicowarden::{PreviewConfig, Warden};
 use plicowarden_test_support::Tester;
 
-fn click(ui: &mut Tester<Warden>, label: &str) {
-    ui.execute(Command::Click {
-        role: "button".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
-}
-fn text(ui: &mut Tester<Warden>, label: &str, value: &str) {
-    ui.execute(Command::Focus {
-        role: "textbox".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
-    ui.execute(Command::Key { key: "Home".into() }).unwrap();
-    // The test resets the bound query directly before typing through native input.
-    ui.execute(Command::Text { text: value.into() }).unwrap();
-}
+mod common;
+use common::{click, text};
 #[test]
 fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
@@ -579,9 +562,9 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         .into_iter()
         .find(|n| n.label.as_deref() == Some("Select GitHub"))
         .unwrap();
-    // 244 px sidebar + 1 px separator + 6 px list padding.
+    // 264 px sidebar + 6 px list padding.
     assert!(
-        selected.bounds[0] >= 250. && selected.bounds[0] <= 252.,
+        (selected.bounds[0] - 270.).abs() <= 1.,
         "selection bounds {:?}",
         selected.bounds
     );
@@ -1057,7 +1040,7 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     let [_, top, right, bottom] = reveal_bounds(&ui, TextInput, "Master password");
     let eye @ [x, y, r, b] = reveal_bounds(&ui, Button, "Show master password");
     assert_eq!((r - x, b - y), (24., 24.));
-    assert_eq!((y - top, right - r, bottom - b), (2., 2., 2.));
+    assert_eq!((y - top, right - r, bottom - b), (4., 4., 4.));
     click(&mut ui, "Show master password");
     assert_eq!(reveal_bounds(&ui, Button, "Hide master password"), eye);
     assert!(ui.view().login_show_password);
@@ -1170,7 +1153,11 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 
 #[test]
 fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
-    for (width, height, sidebar, list) in [(1440, 1000, 244., 360.), (1000, 720, 204., 280.)] {
+    for (width, height, sidebar, list) in [
+        (1440, 1000, 264., 360.),
+        (1200, 800, 240., 300.),
+        (1000, 720, 220., 280.),
+    ] {
         let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
@@ -1185,9 +1172,11 @@ fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
             .iter()
             .find(|n| n.label.as_deref() == Some("Select GitHub"))
             .unwrap();
-        // The row inset exposes the panel width: 10 px on each side of the
-        // navigation row, 6 px of list padding on each side of the item row.
-        let sidebar_width = nav.bounds[2] - nav.bounds[0] + 20.;
+        // The full-height navigation rail has 8 px of menu padding.
+        // Measure its slot from the list edge independently of the row.
+        let sidebar_width = item.bounds[0] - 6.;
+        assert!((nav.bounds[0] - 8.).abs() <= 1.);
+        assert!((sidebar_width - nav.bounds[2] - 8.).abs() <= 1.);
         let list_width = item.bounds[2] - item.bounds[0] + 12.;
         assert!(
             (sidebar_width - sidebar).abs() <= 2.,
@@ -2180,6 +2169,8 @@ fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
     assert!(has_text(&ui, "Active items"));
     assert!(has_text(&ui, "Item breakdown"));
     assert!(has_text(&ui, "Security & organization"));
+    assert!(has_text(&ui, "SSH signing history"));
+    assert!(has_text(&ui, "Passkeys configured"));
     assert!(has_text(&ui, "12"));
 
     click(&mut ui, "About");
@@ -2188,6 +2179,10 @@ fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
     assert!(has_text(&ui, "GPL-3.0-only"));
     assert!(has_text(&ui, "Plico (Apache-2.0)"));
     assert!(has_text(&ui, &format!("v{}", env!("CARGO_PKG_VERSION"))));
+    click(&mut ui, "Copy repository URL");
+    assert!(
+        matches!(ui.view().commands.last(), Some(plicowarden::model::HostCommand::Account { request, .. }) if matches!(request.as_ref(), plicowarden_sdk::Request::CopyText(text) if text.as_str() == env!("CARGO_PKG_REPOSITORY")))
+    );
 }
 
 #[test]
@@ -2228,6 +2223,48 @@ fn send_editor_routes_secrets_to_worker_and_discards_on_lock() {
             .iter()
             .any(|cmd| matches!(cmd, HostCommand::Account { .. }))
     );
+}
+
+#[test]
+fn send_page_keeps_outer_gutters_and_aligns_editor_actions() {
+    for (width, height, sidebar, gutter) in [
+        (820, 640, 0., 16.),
+        (960, 720, 220., 16.),
+        (1440, 1000, 264., 28.),
+    ] {
+        let app = PreviewConfig {
+            screen: "send".into(),
+            ..Default::default()
+        }
+        .app();
+        let mut ui = Tester::new(app, width, height).unwrap();
+        let bounds = |ui: &Tester<Warden>, label: &str| {
+            ui.snapshot()
+                .exposed_nodes()
+                .into_iter()
+                .find(|node| node.label.as_deref() == Some(label))
+                .unwrap_or_else(|| panic!("missing {label} at {width}"))
+                .bounds
+        };
+        let check = |actual: f32, expected: f32| {
+            assert!(
+                (actual - expected).abs() <= 1.,
+                "{width}: {actual} expected {expected}"
+            );
+        };
+        let left = sidebar + gutter;
+        let right = width as f32 - gutter;
+        check(bounds(&ui, "Search Sends")[0], left);
+        check(bounds(&ui, "New file")[2], right);
+        if sidebar == 0. {
+            check(bounds(&ui, "Search Sends")[2], right);
+        }
+        click(&mut ui, "New text");
+        let field = bounds(&ui, "Send name");
+        check(field[0], left + 16.);
+        check(field[2], right - 16.);
+        check(bounds(&ui, "Create Send")[2], field[2]);
+    }
 }
 
 #[test]
@@ -2294,7 +2331,7 @@ fn appearance_overrides_the_system_and_can_disable_icons() {
     click(&mut ui, "System");
     assert_eq!(ui.view().appearance.theme, ThemeMode::System);
     ui.execute(Command::Click {
-        role: "checkbox".into(),
+        role: "switch".into(),
         label: "Show website icons".into(),
         occurrence: None,
     })
@@ -2426,7 +2463,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
             .iter()
             .find_map(|node| {
                 let text = node.text_style()?;
-                let body_size = plico_ui::TextRole::Body.style().size;
+                let body_size = 14.;
                 if text.content != label || text.font_size != body_size {
                     return None;
                 }
@@ -2737,4 +2774,370 @@ fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
         assert!(secret[3] - secret[1] > 24.);
         assert!(secret[3] < rect("Previous password 2", 0)[1]);
     }
+}
+
+#[test]
+fn settings_keep_native_rows_separate() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "Settings");
+    let bounds = |ui: &Tester<Warden>, label: &str| {
+        ui.nodes()
+            .into_iter()
+            .find(|node| node.text() == Some(label))
+            .unwrap_or_else(|| panic!("missing text {label}"))
+            .rect
+    };
+    if cfg!(target_os = "linux") {
+        let label = bounds(&ui, "Use custom title bar");
+        let switch = ui
+            .snapshot()
+            .exposed_nodes()
+            .iter()
+            .find(|node| node.label.as_deref() == Some("Use custom title bar"))
+            .unwrap()
+            .bounds;
+        let hint = bounds(
+            &ui,
+            "Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.",
+        );
+        assert!(switch[1] <= label[1] && hint[3] <= switch[3]);
+        assert!(label[3] <= hint[1], "{label:?} {hint:?}");
+    }
+    click(&mut ui, "Account");
+    let mut bottom = 0.;
+    for label in [
+        "Connection",
+        "Server",
+        "Region",
+        "Last sync",
+        "Change the server from the lock screen.",
+        "Session",
+    ] {
+        let rect = bounds(&ui, label);
+        assert!(
+            rect[1] >= bottom,
+            "{label} starts at {} before previous row ends at {bottom}",
+            rect[1]
+        );
+        bottom = rect[3];
+    }
+}
+
+#[test]
+fn appearance_switch_keyboard_and_persistent_actions() {
+    for (w, h) in [(768, 504), (1440, 1000)] {
+        let mut ui = Tester::new(Warden::default(), w, h).unwrap();
+        click(&mut ui, "Settings");
+        let snapshot = ui.snapshot();
+        let save = snapshot
+            .exposed_nodes()
+            .iter()
+            .find(|node| node.label.as_deref() == Some("Save appearance"))
+            .unwrap()
+            .bounds;
+        assert!(
+            save[1] > 0. && save[3] <= h as f32 && save[3] - save[1] >= 30.,
+            "{save:?}"
+        );
+        ui.execute(Command::Focus {
+            role: "switch".into(),
+            label: "Show website icons".into(),
+            occurrence: None,
+        })
+        .unwrap();
+        let initial = ui.view().appearance.site_icons;
+        for (key, expected) in [("Space", !initial), ("Enter", initial)] {
+            ui.execute(Command::Key { key: key.into() }).unwrap();
+            assert_eq!(ui.view().appearance.site_icons, expected, "{key}");
+        }
+    }
+}
+
+#[test]
+fn theme_previews_keep_their_bounds_when_selection_moves() {
+    for (w, h) in [(768, 504), (1440, 1000)] {
+        let mut ui = Tester::new(Warden::default(), w, h).unwrap();
+        click(&mut ui, "Settings");
+        let bounds = |ui: &Tester<Warden>| {
+            let snapshot = ui.snapshot();
+            ["System", "Light", "Dark"].map(|name| {
+                snapshot
+                    .exposed_nodes()
+                    .iter()
+                    .find(|node| {
+                        node.role == plico_renderer::SemanticRole::Button
+                            && node.label.as_deref() == Some(name)
+                    })
+                    .unwrap()
+                    .bounds
+            })
+        };
+        let original = bounds(&ui);
+        for pair in original.windows(2) {
+            assert!(pair[0][2] < pair[1][0]);
+            assert_eq!(pair[0][1], pair[1][1]);
+            assert_eq!(pair[0][3], pair[1][3]);
+        }
+        for name in ["Light", "Dark", "System"] {
+            click(&mut ui, name);
+            assert_eq!(bounds(&ui), original, "{name}");
+        }
+    }
+}
+
+#[test]
+fn vault_panes_share_vertical_bounds_below_the_toolbar() {
+    use plico_tree::widgets::ShaderWidget;
+    for (width, height, nav, list) in [
+        (1440, 1000, 264., 360.),
+        (1200, 800, 240., 300.),
+        (1000, 720, 220., 280.),
+    ] {
+        for custom_titlebar in [true, false] {
+            let app = PreviewConfig {
+                screen: "vault".into(),
+                custom_titlebar,
+                ..Default::default()
+            }
+            .app();
+            let ui = Tester::new(app, width, height).unwrap();
+            let nodes = ui.nodes();
+            let rail = nodes
+                .iter()
+                .find(|n| {
+                    n.widget.as_any().is::<ShaderWidget>() && n.rect[0] == 0. && n.rect[2] == nav
+                })
+                .expect("vault sidebar wash")
+                .rect;
+            let detail = nodes
+                .iter()
+                .find(|n| n.scroll().is_some() && n.rect[0] == nav + list + 1.)
+                .expect("detail viewport")
+                .rect;
+            assert!(detail[1] >= 44.);
+            assert_eq!(detail[3], height as f32);
+            assert_eq!(rail, [0., detail[1], nav, detail[3]]);
+            assert!(
+                nodes
+                    .iter()
+                    .any(|n| n.rect == [nav, detail[1], nav + list, detail[3]]),
+                "list viewport"
+            );
+            let divider_y = |x: f32| {
+                nodes
+                    .iter()
+                    .filter(|n| {
+                        n.rect[0] == x && n.rect[3] - n.rect[1] == 1. && n.rect[2] - x > 200.
+                    })
+                    .map(|n| n.rect[1])
+                    .min_by(f32::total_cmp)
+                    .expect("header divider")
+            };
+            assert_eq!(
+                divider_y(nav),
+                divider_y(detail[0] + if width < 1120 { 16. } else { 28. })
+            );
+        }
+    }
+}
+
+#[test]
+fn sidebar_toggles_preserve_selection_and_other_sections() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let exposed = |ui: &Tester<Warden>, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .iter()
+            .any(|n| n.label.as_deref() == Some(label))
+    };
+    click(&mut ui, "Select Linear");
+    for (group, row, other) in [
+        ("Items", "All Items", "Generator"),
+        ("Utilities", "Generator", "All Items"),
+    ] {
+        for _ in 0..2 {
+            click(&mut ui, group);
+            assert!(!exposed(&ui, row));
+            assert!(exposed(&ui, other));
+            click(&mut ui, group);
+            assert!(exposed(&ui, row));
+            assert_eq!(ui.view().selected, "linear");
+        }
+    }
+}
+
+#[test]
+fn account_picker_forgets_only_the_confirmed_server() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::Request;
+    let app = PreviewConfig {
+        screen: "accounts".into(),
+        ..Default::default()
+    }
+    .app();
+    let second = app.saved_accounts[1].id.clone();
+    let mut ui = Tester::new(app, 390, 480).unwrap();
+    let forget = "Forget account same@example.invalid on https://two.example.invalid";
+    let requested = |app: &Warden| {
+        app.commands.iter().any(|command| {
+            matches!(command, HostCommand::Account {request, ..}
+            if matches!(request.as_ref(), Request::ForgetAccount(id) if id == &second))
+        })
+    };
+    click(&mut ui, forget);
+    assert!(ui.text_evidence().contains("Forget this account?"));
+    assert!(ui.text_evidence().contains("https://two.example.invalid"));
+    assert!(!requested(ui.view()));
+    click(&mut ui, "Cancel");
+    assert!(!requested(ui.view()));
+    click(&mut ui, forget);
+    click(&mut ui, "Forget");
+    assert!(requested(ui.view()));
+    assert!(!ui.view().accounts_modal_open);
+}
+
+#[test]
+fn account_picker_many_accounts_keep_add_action_visible() {
+    let mut app = PreviewConfig {
+        screen: "accounts".into(),
+        ..Default::default()
+    }
+    .app();
+    for index in 0..10 {
+        let mut account = app.saved_accounts[0].clone();
+        account.id = format!("sample-{index}");
+        account.config.email = format!("long-account-name-{index}@example.invalid");
+        app.saved_accounts.push(account);
+    }
+    let mut ui = Tester::new(app, 390, 420).unwrap();
+    assert!(
+        ui.nodes()
+            .iter()
+            .any(|n| n.scroll().is_some_and(|s| s.max_scroll() > 400.)
+                && n.rect[1] > 90.
+                && n.rect[3] < 380.)
+    );
+    click(&mut ui, "Add account");
+    assert!(ui.view().adding_account);
+    assert!(!ui.view().accounts_modal_open);
+}
+
+#[test]
+fn palette_keeps_the_autofocus_ring_inside_the_modal_scrollport() {
+    for (width, height) in [(600, 500), (1440, 1000)] {
+        let mut app = Warden::default();
+        app.palette_modal_open = true;
+        let ui = Tester::new(app, width, height).unwrap();
+        let snapshot = ui.snapshot();
+        let nodes = snapshot.exposed_nodes();
+        let [left, top, right, bottom] = nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some("Search vault or commands"))
+            .unwrap()
+            .bounds;
+        let dialog = nodes
+            .iter()
+            .find(|n| n.role == plico_renderer::SemanticRole::Dialog)
+            .unwrap()
+            .bounds;
+        let clip = ui
+            .nodes()
+            .into_iter()
+            .find(|n| {
+                let [x0, y0, x1, y1] = n.rect;
+                n.scroll().is_some()
+                    && x0 >= dialog[0]
+                    && x1 <= dialog[2]
+                    && y0 <= top
+                    && y1 >= bottom
+                    && x0 <= left
+                    && x1 >= right
+            })
+            .expect("modal body")
+            .rect;
+        assert!(
+            clip[0] <= left - 2.
+                && clip[1] <= top - 2.
+                && clip[2] >= right + 2.
+                && clip[3] >= bottom + 2.,
+            "{clip:?}"
+        );
+    }
+}
+
+#[test]
+fn palette_keyboard_crosses_into_items_and_resets_on_search() {
+    let mut app = Warden::default();
+    app.palette_modal_open = true;
+    let mut ui = Tester::new(app, 600, 500).unwrap();
+    for _ in 0..12 {
+        ui.execute(Command::Key {
+            key: "ArrowDown".into(),
+        })
+        .unwrap();
+    }
+    assert_eq!(ui.view().palette_index, 12);
+    let snapshot = ui.snapshot();
+    let label = format!(
+        "Open {}",
+        ui.view()
+            .items
+            .iter()
+            .find(|item| !item.deleted && !item.archived)
+            .unwrap()
+            .name
+    );
+    let item = snapshot
+        .exposed_nodes()
+        .iter()
+        .find(|node| node.label.as_deref() == Some(&label))
+        .copied()
+        .unwrap();
+    assert!(
+        item.bounds[1] > 0. && item.bounds[3] < 500.,
+        "{:?}",
+        item.bounds
+    );
+    ui.execute(Command::Text {
+        text: "github".into(),
+    })
+    .unwrap();
+    assert_eq!(ui.view().palette_index, 0);
+    ui.execute(Command::Key {
+        key: "Enter".into(),
+    })
+    .unwrap();
+    assert_eq!(ui.view().selected, "github");
+    assert!(!ui.view().palette_modal_open);
+}
+
+#[test]
+fn generator_keeps_native_fields_and_mode_specific_options() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "Generator");
+    let toggle = |ui: &mut Tester<Warden>, label: &str| {
+        ui.execute(Command::Click {
+            role: "checkbox".into(),
+            label: label.into(),
+            occurrence: None,
+        })
+        .unwrap();
+    };
+    let initial = ui.view().generator_options.numbers;
+    toggle(&mut ui, "Numbers");
+    assert_ne!(ui.view().generator_options.numbers, initial);
+    toggle(&mut ui, "Numbers");
+    toggle(&mut ui, "Use website password rules");
+    assert!(ui.view().generator_options.use_rules);
+    text(&mut ui, "Password rules", "minlength: 16;");
+    assert_eq!(ui.view().generator_options.rules, "minlength: 16;");
+    toggle(&mut ui, "Use website password rules");
+    click(&mut ui, "Passphrase");
+    toggle(&mut ui, "Capitalize words");
+    assert!(ui.view().generator_options.capitalize);
+    click(&mut ui, "Username");
+    assert!(!ui.view().generator_options.username_capitalize);
+    toggle(&mut ui, "Capitalize words");
+    assert!(ui.view().generator_options.username_capitalize);
+    assert!(ui.view().generator_options.capitalize);
 }

@@ -100,27 +100,24 @@ fn material(ui: &mut Ui, asset: &'static ShaderAsset, radius: f32, values: &[f32
     let _ = surface.show(ui);
 }
 
-// Draw only under chrome. Keep alpha for the native compositor, and let the
-// glass sample the gradient before the foreground controls are painted.
-static CHROME_WASH: ShaderAsset = ShaderAsset::new(
+// Static, local to the navigation rail. The window material samples it
+// before the foreground is painted. No frame clock or pointer tracking.
+static SIDEBAR_WASH: ShaderAsset = ShaderAsset::new(
     r#"fn plico_effect(uv: vec2<f32>) -> vec4<f32> {
-        let dark = plico.values[0].x > 0.5;
-        let sidebar = plico.values[0].y > 0.5;
-        let sky = select(vec3f(0.50, 0.76, 1.0), vec3f(0.10, 0.31, 0.53), dark);
-        let iris = select(vec3f(0.73, 0.64, 1.0), vec3f(0.32, 0.20, 0.55), dark);
-        let rose = select(vec3f(1.0, 0.72, 0.78), vec3f(0.49, 0.18, 0.34), dark);
-        let t = select(uv.x + 0.09 * (uv.y - 0.5), uv.y + 0.18 * (uv.x - 0.5), sidebar);
-        let base = mix(sky, iris, smoothstep(0.0, 0.48, t));
-        let color = mix(base, rose, smoothstep(0.52, 1.0, t));
-        let toolbar_alpha = mix(0.105, 0.025, smoothstep(0.0, 1.0, uv.y));
-        let alpha = select(toolbar_alpha, 0.09, sidebar);
-        return vec4f(color * alpha, alpha);
+        let indigo = vec3f(0.36, 0.45, 0.97);
+        let cyan = vec3f(0.22, 0.78, 0.89);
+        let top = length((uv - vec2f(0.04, 0.0)) * vec2f(0.65, 2.8));
+        let bottom = length((uv - vec2f(0.94, 1.0)) * vec2f(0.7, 3.2));
+        let weight = vec2f(1.0) - smoothstep(vec2f(0.0), vec2f(1.0), vec2f(top, bottom));
+        let alpha = plico.values[0].x * (weight.x + weight.y);
+        return vec4f(mix(indigo, cyan, weight.y) * alpha, alpha);
     }"#,
 );
 
-pub(crate) fn chrome_wash(ui: &mut Ui, sidebar: bool) {
-    let values = [f32::from(ui.theme().is_dark()), f32::from(sidebar)];
-    material(ui, &CHROME_WASH, 0., &values, false);
+pub(crate) fn sidebar_wash(ui: &mut Ui, percent: u32) {
+    if percent > 0 {
+        material(ui, &SIDEBAR_WASH, 0., &[percent as f32 / 100., 0.], false);
+    }
 }
 
 static TINT_FINISH: ShaderAsset = ShaderAsset::new(
@@ -935,33 +932,36 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    plico_ui::icon_button(ui.msg(label), plico_ui::ControlSize::Large)
-        .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
-        .background(ui.theme().with_alpha(
-            if copied {
-                Color::Literal(0xdcfce7)
-            } else {
-                Color::Panel
-            },
-            if copied { 1. } else { 0. },
-        ))
-        .hover_background(if copied {
+    radix::regular_icon(plico_ui::icon_button(
+        ui.msg(label),
+        plico_ui::ControlSize::Large,
+    ))
+    .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
+    .background(ui.theme().with_alpha(
+        if copied {
             Color::Literal(0xdcfce7)
         } else {
-            Color::ControlHover
-        })
-        .center()
-        .disabled(disabled)
-        .show_children(ui, |ui| {
-            glyph_transition(
-                ui,
-                if copied { "check" } else { "copy" },
-                15. * scale,
-                if copied { Color::Success } else { MUTED },
-            );
-        })
-        .response
-        .clicked()
+            Color::Panel
+        },
+        if copied { 1. } else { 0. },
+    ))
+    .hover_background(if copied {
+        Color::Literal(0xdcfce7)
+    } else {
+        Color::ControlHover
+    })
+    .center()
+    .disabled(disabled)
+    .show_children(ui, |ui| {
+        glyph_transition(
+            ui,
+            if copied { "check" } else { "copy" },
+            15. * scale,
+            if copied { Color::Success } else { MUTED },
+        );
+    })
+    .response
+    .clicked()
 }
 
 struct ForgePulseState {

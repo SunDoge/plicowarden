@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="iris" x1="8" y1="3" x2="23" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A392FF"/>
+      <stop offset=".5" stop-color="#715DEA"/>
+      <stop offset="1" stop-color="#4937AC"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#iris)" stroke="#E7E1FF" stroke-width="1.2"
+        d="M16 1.6C18 1.6 21 5 27 5.6Q29.4 5.9 29.4 8.4V13
+           C29.4 21.3 24.6 26.9 17.3 30Q16 30.7 14.7 30
+           C7.4 26.9 2.6 21.3 2.6 13V8.4Q2.6 5.9 5 5.6C11 5 14 1.6 16 1.6Z"/>
+  <path fill="white" d="M13.9 17A4.5 4.5 0 1 1 18.1 17L19.2 22Q19.4 23 18.3 23H13.7Q12.6 23 12.8 22Z"/>
+</svg>

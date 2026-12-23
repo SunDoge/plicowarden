@@ -1,4 +1,5 @@
 pub(crate) use crate::i18n::Messages;
+mod accounts;
 mod detail;
 mod editor;
 pub(crate) mod effects;
@@ -8,16 +9,20 @@ mod list;
 mod login;
 mod modals;
 mod overlays;
+
+pub(crate) mod radix;
 pub(crate) mod sends;
-mod settings;
+pub(crate) mod settings;
 mod sidebar;
 mod toolbar;
 mod totp;
+mod vault_layout;
 mod widgets;
 
 pub(crate) use widgets::*;
 
-use crate::model::{HostCommand, Item, Page, Warden};
+use crate::model::{HostCommand, Page, Warden};
+pub(crate) use list::VisibleItems;
 use plico_tree::prelude::*;
 use plicowarden_sdk::Request;
 
@@ -83,45 +88,30 @@ struct VaultContentLayout {
 }
 
 impl Warden {
-    fn glass_chrome(&self, ui: &Ui) -> bool {
-        let prefs = ui.display_preferences();
-        !self.opaque_window
-            && !prefs.reduce_transparency
-            && !prefs.high_contrast
-            && !self.router.show(Page::Login)
-    }
-
-    fn window_material(&self, ui: &Ui, interactive: bool) -> LiquidGlass {
-        LiquidGlass {
-            enabled: self.glass_chrome(ui),
-            interactive,
-            frost: if interactive { 0.35 } else { 0.52 },
-            rim: if interactive { 0.5 } else { 0.12 },
-            fallback: if interactive {
-                Color::Panel
-            } else {
-                Color::Surface
-            },
-            ..LiquidGlass::window()
-        }
+    #[component]
+    pub fn show_ui(&mut self, ui: &mut Ui) {
+        let design = vault_layout::layout();
+        ui.provide(design.style, |ui| self.show_layout(ui, design));
     }
 
     #[component]
-    pub fn show_ui(&mut self, ui: &mut Ui) {
+    fn show_layout(&mut self, ui: &mut Ui, design: &crate::vault_schema::VaultLayout) {
         self.apply_deferred_snapshot();
         if !self.router.show(Page::Send) {
             self.sends.close_editor();
         }
         self.update_local_search();
-        let visible = self.visible();
+        let visible = self.visible_items(ui);
         self.bulk_selected
-            .retain(|id| visible.iter().any(|item| &item.id == id));
+            .retain(|id| visible.iter().any(|row| &self.items[row.index].id == id));
         if self.editor.is_none()
             && !self.busy
             && !visible.is_empty()
-            && !visible.iter().any(|i| i.id == self.selected)
+            && !visible
+                .iter()
+                .any(|row| self.items[row.index].id == self.selected)
         {
-            self.select(&visible[0].id);
+            self.select(&self.items[visible[0].index].id.clone());
         }
         if self.refresh_detail_on_return
             && self.router.show(Page::Vault)
@@ -131,36 +121,10 @@ impl Warden {
         {
             self.request(Request::Details(self.selected.clone()));
         }
-        let compact = ui.viewport_width() < 1120.;
-        let viewport_width = ui.viewport_width();
-        // Give names and account subtitles room as the window widens.
-        let navigation_width = (viewport_width * 0.18).round().clamp(204., 244.);
-        let list_width = (viewport_width * 0.25).round().clamp(280., 360.);
-        let narrow = viewport_width < 900.;
-        let single = viewport_width < 640.;
-        let utility_page = self.router.show(Page::Health)
-            || self.router.show(Page::Send)
-            || self.router.show(Page::Totp)
-            || self.router.show(Page::Generator);
-        let hide_list = utility_page || (single && self.compact_detail && !self.compact_sidebar);
-        let hide_detail = !utility_page && single && !self.compact_detail && !self.compact_sidebar;
-        let layout = VaultContentLayout {
-            hide_list,
-            hide_detail,
-            single,
-            narrow,
-            viewport_width,
-            list_width,
-            compact,
-        };
         column()
             .position(plico::Position::Relative)
             .size_full()
-            .background(if self.glass_chrome(ui) {
-                ui.theme().with_alpha(Color::Surface, 0.36)
-            } else {
-                Color::Surface
-            })
+            .background(Color::Surface)
             .show(ui, |ui| {
                 if self.router.show(Page::Login) {
                     self.show_account(ui);
@@ -181,6 +145,23 @@ impl Warden {
                     }
                     return;
                 }
+                use crate::vault_schema::PaneSet;
+                let view = self.workspace(ui);
+                let viewport_width = ui.viewport_width();
+                let navigation_width = design.navigation.width(viewport_width);
+                let list_width = design.list.width(viewport_width);
+                let (single, narrow, compact) = (view.single, view.narrow, view.compact);
+                let hide_list = matches!(view.panes, PaneSet::Utility | PaneSet::Detail);
+                let hide_detail = view.panes == PaneSet::List;
+                let layout = VaultContentLayout {
+                    hide_list,
+                    hide_detail,
+                    single,
+                    narrow,
+                    viewport_width,
+                    list_width,
+                    compact,
+                };
                 // The custom window controls keep OS point size, so at UI zoom
                 // levels below 100% the header must grow in logical units to keep
                 // the panes clear of them.
@@ -189,115 +170,90 @@ impl Warden {
                 } else {
                     44.
                 };
+                let extent = if narrow {
+                    if self.compact_sidebar {
+                        viewport_width
+                    } else {
+                        0.
+                    }
+                } else {
+                    navigation_width
+                        * ui.animate_to_keyed(
+                            "vault.sidebar.visibility",
+                            if self.sidebar { 1. } else { 0. },
+                            Animation::tween(
+                                std::time::Duration::from_millis(250),
+                                Easing::EaseOut,
+                            ),
+                        )
+                };
                 column().size_full().gap(0.).show(ui, |ui| {
                     column()
                         .width_full()
                         .shrink(0.)
-                        .position(plico::Position::Relative)
+                        .background(Color::Surface)
                         .show(ui, |ui| {
-                            if self.glass_chrome(ui) {
-                                effects::chrome_wash(ui, false);
-                            }
                             let bar = self.custom_titlebar.then(|| self.header_bar(ui));
-                            plico_ui::toolbar_surface(self.window_material(ui, true)).show(
-                                ui,
-                                |ui| {
-                                    let mut content = |ui: &mut Ui| {
-                                        self.show_vault_header(
-                                            ui,
-                                            header_height,
-                                            viewport_width,
-                                            narrow,
-                                            single,
-                                        )
-                                    };
-                                    if let Some(bar) = bar {
-                                        if let Some(command) = bar.show(ui, content) {
-                                            self.commands.push(HostCommand::Window(command));
-                                        }
-                                    } else {
-                                        content(ui);
+                            plico_ui::SurfaceRole::Toolbar.show(ui, |ui| {
+                                let mut content = |ui: &mut Ui| {
+                                    self.show_vault_header(ui, header_height, viewport_width, &view)
+                                };
+                                if let Some(bar) = bar {
+                                    if let Some(command) = bar.show(ui, content) {
+                                        self.commands.push(HostCommand::Window(command));
                                     }
-                                },
-                            );
+                                } else {
+                                    content(ui);
+                                }
+                            });
                         });
-                    if ui.display_preferences().high_contrast {
-                        hairline_divider(ui);
-                    }
+                    hairline_divider(ui);
                     row()
                         .position(plico::Position::Relative)
                         .width_full()
                         .height(0.)
                         .grow(1.)
                         .show(ui, |ui| {
-                            if narrow && self.compact_sidebar {
-                                if self.glass_chrome(ui) {
-                                    effects::chrome_wash(ui, true);
-                                }
-                                self.show_sidebar(
-                                    ui,
-                                    viewport_width.max(1.),
-                                    true,
-                                    false,
-                                    false,
-                                    1.,
-                                );
-                            } else {
-                                if !narrow {
-                                    let target = if self.sidebar { 1. } else { 0. };
-                                    let visibility = ui.animate_to_keyed(
-                                        "vault.sidebar.visibility",
-                                        target,
-                                        // Match MyGO's sidebar cadence. With the same cubic
-                                        // ease-out curve, 180 ms front-loads about 70% of the
-                                        // travel into the first 60 ms and looks like a jump.
-                                        Animation::tween(
-                                            std::time::Duration::from_millis(250),
-                                            Easing::EaseOut,
-                                        ),
-                                    );
-                                    if visibility > f32::EPSILON {
-                                        // Animate the participating width and slide a fixed-width
-                                        // panel through its clipped viewport. Plico owns
-                                        // retargeting, frame scheduling and the reduced-motion
-                                        // policy.
-                                        let full_extent = navigation_width + 1.;
-                                        let extent = full_extent * visibility;
-                                        column()
-                                            .key("vault-sidebar-slot")
-                                            .position(plico::Position::Relative)
-                                            .width(extent)
+                            // The backdrop and the three panes share the same body bounds.
+                            if extent > f32::EPSILON {
+                                column()
+                                    .absolute(0., 0.)
+                                    .width(extent)
+                                    .height_full()
+                                    .clip(true)
+                                    .show(ui, |ui| {
+                                        let prefs = ui.display_preferences();
+                                        if !prefs.high_contrast && !prefs.reduce_transparency {
+                                            effects::sidebar_wash(ui, design.wash);
+                                        }
+                                        box_()
+                                            .absolute_right(0., 0.)
+                                            .width(1.)
                                             .height_full()
-                                            .shrink(0.)
-                                            .clip(true)
-                                            .show(ui, |ui| {
-                                                column()
-                                                    .position(plico::Position::Relative)
-                                                    .width(full_extent)
-                                                    .height_full()
-                                                    .shrink(0.)
-                                                    .translate(extent - full_extent, 0.)
-                                                    .show(ui, |ui| {
-                                                        if self.glass_chrome(ui) {
-                                                            effects::chrome_wash(ui, true);
-                                                        }
-                                                        box_()
-                                                            .absolute_right(0., 0.)
-                                                            .width(1.)
-                                                            .height_full()
-                                                            .background(EDGE)
-                                                            .show(ui);
-                                                        self.show_sidebar(
-                                                            ui,
-                                                            navigation_width,
-                                                            self.sidebar,
-                                                            false,
-                                                            false,
-                                                            1.,
-                                                        );
-                                                    });
-                                            });
-                                    }
+                                            .background(EDGE)
+                                            .show(ui);
+                                    });
+                            }
+                            if narrow && self.compact_sidebar {
+                                self.show_sidebar(ui, true, design);
+                            } else {
+                                if !narrow && extent > f32::EPSILON {
+                                    column()
+                                        .key("vault-sidebar-slot")
+                                        .width(extent)
+                                        .height_full()
+                                        .shrink(0.)
+                                        .clip(true)
+                                        .show(ui, |ui| {
+                                            column()
+                                                .width(navigation_width)
+                                                .height_full()
+                                                .shrink(0.)
+                                                .translate(extent - navigation_width, 0.)
+                                                .show(ui, |ui| {
+                                                    self.show_sidebar(ui, self.sidebar, design)
+                                                });
+                                        });
                                 }
                                 self.show_vault_content(ui, &visible, layout);
                             }
@@ -318,7 +274,7 @@ impl Warden {
                 self.show_biometric_confirmation(ui);
                 self.show_item_confirmation(ui);
                 let mut palette_state = std::mem::take(&mut self.palette_modal_open);
-                self.show_palette(ui, &mut palette_state);
+                self.show_palette(ui, &mut palette_state, &design.commands);
                 self.palette_modal_open = palette_state;
                 self.show_accounts_modal(ui);
                 self.show_transfer_modal(ui);
@@ -333,7 +289,12 @@ impl Warden {
     }
 
     #[component]
-    fn show_vault_content(&mut self, ui: &mut Ui, visible: &[Item], layout: VaultContentLayout) {
+    fn show_vault_content(
+        &mut self,
+        ui: &mut Ui,
+        visible: &VisibleItems,
+        layout: VaultContentLayout,
+    ) {
         let VaultContentLayout {
             hide_list,
             hide_detail,
@@ -542,7 +503,7 @@ impl Warden {
         &mut self,
         ui: &mut Ui,
         pane: ActivePane,
-        visible: &[Item],
+        visible: &VisibleItems,
         presented_id: &str,
         pane_key: plico_tree::Key,
         detail_key: u64,
@@ -638,12 +599,15 @@ impl Warden {
                 .gap(12.)
                 .show(ui, content);
         } else {
-            scroll()
-                .key(pane_key)
-                .size_full()
-                .padding_bottom(12.)
-                .gap(12.)
-                .show(ui, content);
+            let scroller = scroll().key(pane_key).size_full();
+            if pane == ActivePane::Vault {
+                // Vault details own their inset inside the animated layer.
+                scroller.padding_bottom(12.).gap(12.).show(ui, content);
+            } else {
+                scroller.show(ui, |ui| {
+                    radix::page(ui, compact).show(ui, content);
+                });
+            }
         }
     }
 }

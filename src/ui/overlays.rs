@@ -1,16 +1,28 @@
 use super::*;
-use crate::model::{AppNotification, Item, NotificationKind, Warden};
+use crate::model::{AppNotification, NotificationKind, Warden};
+use crate::vault_schema::PaletteCommand;
 use plico::BoxShadow;
 use plico_tree::prelude::*;
 use plicowarden_sdk::Request;
 
 enum PaletteEntry {
-    Command {
-        icon: &'static str,
-        label: &'static str,
-    },
-    Item(Box<Item>),
+    Command(PaletteCommand),
+    Item(usize),
 }
+
+#[track_caller]
+fn palette_row(label: &str, selected: bool, height: u32) -> plico_tree::widgets::Button<'_> {
+    quiet_nav(label, selected)
+        .height(height as f32)
+        .shrink(0.)
+        .padding_x(8.)
+        .padding_y(0.)
+        .gap(8.)
+        .radius(RADIUS)
+        .border(0., EDGE)
+        .justify(Justify::Start)
+}
+
 #[component]
 fn notification_row(
     ui: &mut Ui,
@@ -105,312 +117,259 @@ impl Warden {
     /// and the few global actions that do not need a trip to Settings. Arrow
     /// keys move the highlight, Enter runs the highlighted entry.
     #[component]
-    pub(super) fn show_palette(&mut self, ui: &mut Ui, state: &mut bool) {
+    pub(super) fn show_palette(
+        &mut self,
+        ui: &mut Ui,
+        state: &mut bool,
+        commands: &[PaletteCommand],
+    ) {
+        let dialog = radix::dialog(ui, ui.msg("Search"), *state, radix::Dialog::Panel)
+            .motion(plico::Motion::None);
+        if !*state {
+            dialog.show(ui, |_| {});
+            return;
+        }
+        let style = radix::dialog_style(ui);
         let query = self.palette_query.trim().to_lowercase();
-        let mut entries: Vec<PaletteEntry> = [
-            ("plus", "New item"),
-            ("clock", "One-time Codes"),
-            ("sliders", "Generator"),
-            ("shield", "Vault health"),
-            ("mail", "Send"),
-            ("settings", "Settings"),
-            ("grid", "Vault statistics"),
-            ("globe", "About Plicowarden"),
-            (
-                "terminal",
-                if self.show_item_id {
-                    "Hide item IDs"
-                } else {
-                    "Show item IDs"
-                },
-            ),
-            ("sync", "Sync now"),
-            ("lock", "Lock vault"),
-            ("person", "Accounts"),
-        ]
-        .into_iter()
-        .filter(|(_, label)| {
-            query.is_empty()
-                || label.to_lowercase().contains(&query)
-                || ui.msg(label).contains(&query)
-        })
-        .map(|(icon, label)| PaletteEntry::Command { icon, label })
-        .collect();
+        let mut entries: Vec<_> = commands
+            .iter()
+            .copied()
+            .filter(|command| {
+                let (_, label) = command.presentation(self.show_item_id);
+                query.is_empty()
+                    || label.to_lowercase().contains(&query)
+                    || ui.msg(label).contains(&query)
+            })
+            .map(PaletteEntry::Command)
+            .collect();
+        let command_count = entries.len();
         entries.extend(
             self.items
                 .iter()
-                .filter(|item| !item.deleted && !item.archived)
-                .filter(|item| {
+                .enumerate()
+                .filter(|(_, item)| !item.deleted && !item.archived)
+                .filter(|(_, item)| {
                     query.is_empty()
                         || item.name.to_lowercase().contains(&query)
                         || item.user.to_lowercase().contains(&query)
                         || item.site.to_lowercase().contains(&query)
                 })
-                .take(8)
-                .cloned()
-                .map(|item| PaletteEntry::Item(Box::new(item))),
+                .take(style.result_limit as usize)
+                .map(|(index, _)| PaletteEntry::Item(index)),
         );
         let len = entries.len();
         self.palette_index = self.palette_index.min(len.saturating_sub(1));
         let mut activate = false;
         let mut cancel = false;
-        let response = modal(ui.msg("Search"), *state)
-            .width(560.)
-            .motion(plico::Motion::None)
-            .show(ui, |ui| {
-                let mut scroll_to = None;
-                column().width_full().gap(10.).show(ui, |ui| {
-                    let response =
-                        text_input(ui.msg("Search vault or commands"), &mut self.palette_query)
-                            .navigation(true)
-                            .autofocus(true)
-                            .width_full()
-                            .placeholder(ui.msg("Search items or commands"))
-                            .show(ui);
-                    if response.changed() {
-                        self.palette_index = 0;
-                    }
-                    if let Some(navigation) = response.navigation() {
-                        let step = match navigation {
-                            InputNavigation::Previous => -1,
-                            InputNavigation::Next => 1,
-                            InputNavigation::PageUp => -5,
-                            InputNavigation::PageDown => 5,
-                            InputNavigation::Cancel | InputNavigation::EmptyBackspace => 0,
-                        };
-                        if matches!(navigation, InputNavigation::Cancel) {
-                            cancel = true;
-                        } else if step != 0 {
-                            self.palette_index = (self.palette_index as i32 + step)
-                                .clamp(0, len.saturating_sub(1) as i32)
-                                as usize;
-                            // Keep the keyboard highlight visible in the scroll
-                            // sheet: row heights differ between commands and items.
-                            let commands = entries
-                                .iter()
-                                .filter(|entry| matches!(entry, PaletteEntry::Command { .. }))
-                                .count();
-                            let index = self.palette_index;
-                            let top = if index < commands {
-                                54. + index as f32 * 44.
-                            } else {
-                                54. + commands as f32 * 44. + 24. + (index - commands) as f32 * 54.
-                            };
-                            scroll_to = Some((top - 48.).max(0.));
+        let response = dialog.show(ui, |ui| {
+            let mut scroll_to = None;
+            column().width_full().gap(10.).show(ui, |ui| {
+                let response = radix::form_field(text_input(
+                    ui.msg("Search vault or commands"),
+                    &mut self.palette_query,
+                ))
+                .navigation(true)
+                .autofocus(true)
+                .width_full()
+                .placeholder(ui.msg("Search items or commands"))
+                .show(ui);
+                if response.changed() {
+                    self.palette_index = 0;
+                    scroll_to = Some(0.);
+                }
+                if let Some(navigation) = response.navigation() {
+                    let step = match navigation {
+                        InputNavigation::Previous => -1,
+                        InputNavigation::Next => 1,
+                        InputNavigation::PageUp => -5,
+                        InputNavigation::PageDown => 5,
+                        InputNavigation::Cancel | InputNavigation::EmptyBackspace => 0,
+                    };
+                    if matches!(navigation, InputNavigation::Cancel) {
+                        cancel = true;
+                    } else if step != 0 {
+                        self.palette_index = (self.palette_index as i32 + step)
+                            .clamp(0, len.saturating_sub(1) as i32)
+                            as usize;
+                        // Match the actual row and section pitches, including filtered lists.
+                        let section = (style.section_row + style.row_gap) as f32;
+                        let command = (style.command_row + style.row_gap) as f32;
+                        let item = (style.item_row + style.row_gap) as f32;
+                        let index = self.palette_index;
+                        let mut top = section + command * index.min(command_count) as f32;
+                        if index >= command_count {
+                            if command_count > 0 {
+                                top += section;
+                            }
+                            top += item * (index - command_count) as f32;
                         }
+                        scroll_to = Some((top - section).max(0.));
                     }
-                    if response.submitted() {
-                        activate = true;
-                    }
-                    scroll()
-                        .width_full()
-                        .max_height(352.)
-                        .gap(4.)
-                        .show(ui, |ui| {
-                            if let Some(offset) = scroll_to {
-                                ui.scroll_content_to(offset);
-                            }
-                            let highlighted = self.palette_index;
-                            let mut command_at = 0;
-                            let mut item_at = 0;
-                            if entries
-                                .iter()
-                                .any(|entry| matches!(entry, PaletteEntry::Command { .. }))
-                            {
-                                column()
-                                    .padding_x(8.)
-                                    .padding_top(4.)
-                                    .padding_bottom(2.)
-                                    .width_full()
-                                    .show(ui, |ui| {
-                                        TextRole::Caption
-                                            .text(ui.msg("COMMANDS"))
-                                            .weight(650)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    });
-                            }
-                            for (index, entry) in entries.iter().enumerate() {
-                                let PaletteEntry::Command { icon, label } = entry else {
-                                    continue;
-                                };
-                                let selected = index == highlighted;
-                                command_at += 1;
-                                ui.keyed(
-                                    crate::model::business_key(&format!("command {command_at}")),
-                                    |ui| {
-                                        if button_base(ui.msg(label))
-                                            .width_full()
-                                            .height(32.)
-                                            .padding_x(8.)
-                                            .gap(8.)
-                                            .radius(RADIUS)
-                                            .border(0., EDGE)
-                                            .justify(Justify::Start)
-                                            .background(ui.theme().with_alpha(
-                                                Color::Selection,
-                                                if selected { 1. } else { 0. },
-                                            ))
-                                            .hover_background(if selected {
-                                                Color::Selection
-                                            } else {
-                                                Color::ControlHover
-                                            })
-                                            .show_children(ui, |ui| {
-                                                glyph(
-                                                    ui,
-                                                    icon,
-                                                    15.,
-                                                    if selected { Color::Accent } else { MUTED },
-                                                );
-                                                column().width(0.).grow(1.).min_width(0.).show(
-                                                    ui,
-                                                    |ui| {
-                                                        TextRole::Body
-                                                            .text(ui.msg(label))
-                                                            .color(if selected {
-                                                                Color::Accent
-                                                            } else {
-                                                                INK
-                                                            })
-                                                            .weight(if selected {
-                                                                600
-                                                            } else {
-                                                                400
-                                                            })
-                                                            .show(ui);
-                                                    },
-                                                );
-                                            })
-                                            .response
-                                            .clicked()
-                                        {
-                                            self.palette_index = index;
-                                            activate = true;
-                                        }
-                                    },
-                                );
-                            }
-                            if entries
-                                .iter()
-                                .any(|entry| matches!(entry, PaletteEntry::Item(_)))
-                            {
-                                column()
-                                    .padding_x(8.)
-                                    .padding_top(8.)
-                                    .padding_bottom(2.)
-                                    .width_full()
-                                    .show(ui, |ui| {
-                                        TextRole::Caption
-                                            .text(ui.msg("ITEMS"))
-                                            .weight(650)
-                                            .color(MUTED)
-                                            .show(ui);
-                                    });
-                            }
-                            for (index, entry) in entries.iter().enumerate() {
-                                let PaletteEntry::Item(item) = entry else {
-                                    continue;
-                                };
-                                let selected = index == highlighted;
-                                item_at += 1;
-                                let label = format!("Open {}", item.name);
-                                ui.keyed(
-                                    crate::model::business_key(&format!("palette {item_at}")),
-                                    |ui| {
-                                        if button_base(&label)
-                                            .width_full()
-                                            .height(44.)
-                                            .padding_x(8.)
-                                            .gap(10.)
-                                            .radius(RADIUS)
-                                            .border(0., EDGE)
-                                            .justify(Justify::Start)
-                                            .background(ui.theme().with_alpha(
-                                                Color::Selection,
-                                                if selected { 1. } else { 0. },
-                                            ))
-                                            .hover_background(if selected {
-                                                Color::Selection
-                                            } else {
-                                                Color::ControlHover
-                                            })
-                                            .show_children(ui, |ui| {
-                                                brand(ui, item, 30.);
-                                                column()
-                                                    .width(0.)
-                                                    .grow(1.)
-                                                    .min_width(0.)
-                                                    .gap(1.)
-                                                    .show(ui, |ui| {
-                                                        TextRole::Label
-                                                            .text(&item.name)
-                                                            .ellipsis(true)
-                                                            .show(ui);
-                                                        TextRole::Subheadline
-                                                            .text(&item.user)
-                                                            .color(MUTED)
-                                                            .ellipsis(true)
-                                                            .show(ui);
-                                                    });
-                                            })
-                                            .response
-                                            .clicked()
-                                        {
-                                            self.palette_index = index;
-                                            activate = true;
-                                        }
-                                    },
-                                );
-                            }
-                            if entries.is_empty() {
-                                column().padding(12.).width_full().show(ui, |ui| {
-                                    TextRole::Body
-                                        .text(ui.msg("No matches"))
+                }
+                if response.submitted() {
+                    activate = true;
+                }
+                scroll()
+                    .width_full()
+                    .max_height(
+                        (style.list_height as f32).min((ui.viewport_size()[1] - 132.).max(80.)),
+                    )
+                    .gap(style.row_gap as f32)
+                    .show(ui, |ui| {
+                        if let Some(offset) = scroll_to {
+                            ui.scroll_content_to(offset);
+                        }
+                        let highlighted = self.palette_index;
+
+                        if command_count > 0 {
+                            column()
+                                .padding_x(8.)
+                                .height(style.section_row as f32)
+                                .shrink(0.)
+                                .justify(Justify::Center)
+                                .width_full()
+                                .show(ui, |ui| {
+                                    TextRole::Caption
+                                        .text(ui.msg("COMMANDS"))
+                                        .weight(650)
                                         .color(MUTED)
                                         .show(ui);
                                 });
-                            }
-                        });
-                });
+                        }
+                        for (index, entry) in entries.iter().enumerate() {
+                            let PaletteEntry::Command(command) = entry else {
+                                continue;
+                            };
+                            let selected = index == highlighted;
+                            let (icon, label) = command.presentation(self.show_item_id);
+
+                            ui.keyed(("command", *command), |ui| {
+                                if palette_row(ui.msg(label), selected, style.command_row)
+                                    .show_children(ui, |ui| {
+                                        glyph(
+                                            ui,
+                                            icon,
+                                            15.,
+                                            if selected { Color::Accent } else { MUTED },
+                                        );
+                                        column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
+                                            TextRole::Body
+                                                .text(ui.msg(label))
+                                                .color(if selected { Color::Accent } else { INK })
+                                                .weight(if selected { 600 } else { 400 })
+                                                .show(ui);
+                                        });
+                                    })
+                                    .response
+                                    .clicked()
+                                {
+                                    self.palette_index = index;
+                                    activate = true;
+                                }
+                            });
+                        }
+                        if entries.len() > command_count {
+                            column()
+                                .padding_x(8.)
+                                .height(style.section_row as f32)
+                                .shrink(0.)
+                                .justify(Justify::Center)
+                                .width_full()
+                                .show(ui, |ui| {
+                                    TextRole::Caption
+                                        .text(ui.msg("ITEMS"))
+                                        .weight(650)
+                                        .color(MUTED)
+                                        .show(ui);
+                                });
+                        }
+                        for (index, entry) in entries.iter().enumerate() {
+                            let PaletteEntry::Item(item_index) = entry else {
+                                continue;
+                            };
+                            let selected = index == highlighted;
+                            let item = &self.items[*item_index];
+
+                            let label = format!("Open {}", item.name);
+                            ui.keyed(("palette-item", &item.id), |ui| {
+                                if palette_row(&label, selected, style.item_row)
+                                    .show_children(ui, |ui| {
+                                        brand(ui, item, 30.);
+                                        column().width(0.).grow(1.).min_width(0.).gap(1.).show(
+                                            ui,
+                                            |ui| {
+                                                TextRole::Label
+                                                    .text(&item.name)
+                                                    .ellipsis(true)
+                                                    .show(ui);
+                                                TextRole::Subheadline
+                                                    .text(&item.user)
+                                                    .color(MUTED)
+                                                    .ellipsis(true)
+                                                    .show(ui);
+                                            },
+                                        );
+                                    })
+                                    .response
+                                    .clicked()
+                                {
+                                    self.palette_index = index;
+                                    activate = true;
+                                }
+                            });
+                        }
+                        if entries.is_empty() {
+                            column().padding(12.).width_full().show(ui, |ui| {
+                                TextRole::Body
+                                    .text(ui.msg("No matches"))
+                                    .color(MUTED)
+                                    .show(ui);
+                            });
+                        }
+                    });
             });
+        });
         if response.dismissed() || cancel {
             *state = false;
         }
         if activate && let Some(entry) = entries.get(self.palette_index) {
             match entry {
-                PaletteEntry::Command { label, .. } => match *label {
-                    "New item" => {
+                PaletteEntry::Command(command) => match command {
+                    PaletteCommand::NewItem => {
                         self.editor = Some(crate::model::Editor::new());
                         self.settings_open = false;
                     }
-                    "One-time Codes" => self.open_totp(),
-                    "Generator" => self.open_generator(),
-                    "Vault health" if !self.busy && self.editor.is_none() => self.open_health(),
-                    "Send" if !self.busy && self.editor.is_none() && !self.transfer_dialog => {
+                    PaletteCommand::Codes => self.open_totp(),
+                    PaletteCommand::Generator => self.open_generator(),
+                    PaletteCommand::Health if !self.busy && self.editor.is_none() => {
+                        self.open_health()
+                    }
+                    PaletteCommand::Send
+                        if !self.busy && self.editor.is_none() && !self.transfer_dialog =>
+                    {
                         self.open_sends()
                     }
-                    "Settings" => self.settings_open = true,
-                    "Vault statistics" => {
+                    PaletteCommand::Settings => self.settings_open = true,
+                    PaletteCommand::Statistics => {
                         self.settings_tab = "stats".into();
                         self.settings_open = true;
                     }
-                    "About Plicowarden" => {
+                    PaletteCommand::About => {
                         self.settings_tab = "about".into();
                         self.settings_open = true;
                     }
-                    "Show item IDs" | "Hide item IDs" => self.show_item_id = !self.show_item_id,
-                    "Sync now" => {
+                    PaletteCommand::ToggleIds => self.show_item_id = !self.show_item_id,
+                    PaletteCommand::Sync => {
                         if self.authenticated {
                             self.request(Request::Sync);
                         }
                     }
-                    "Lock vault" => self.lock(),
-                    "Accounts" => self.accounts_modal_open = true,
-                    _ => {}
+                    PaletteCommand::Lock => self.lock(),
+                    PaletteCommand::Accounts => self.accounts_modal_open = true,
+                    PaletteCommand::Health | PaletteCommand::Send => {}
                 },
-                PaletteEntry::Item(item) => {
-                    let id = item.id.clone();
+                PaletteEntry::Item(index) => {
+                    let id = self.items[*index].id.clone();
                     self.set_filter("All Items");
                     self.select(&id);
                     self.reveal_list_selection = true;

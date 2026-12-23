@@ -5,7 +5,7 @@ use crate::{
 };
 use plico_tree::prelude::*;
 
-use plico_ui::ROW_GAP;
+use crate::vault_schema::RowStyle;
 
 /// Compact list-header icon toggle. Keeps the search input unclipped at the
 /// 300 px compact list width and surfaces active sort/bulk state clearly.
@@ -123,7 +123,92 @@ fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'stati
     items
 }
 
+pub(crate) struct VisibleRow {
+    pub(crate) index: usize,
+    key: u64,
+    heading: bool,
+}
+
+pub(crate) struct VisibleItems {
+    rows: Vec<VisibleRow>,
+    hints: Vec<(usize, f32)>,
+    generation: u64,
+}
+
+impl std::ops::Deref for VisibleItems {
+    type Target = [VisibleRow];
+    fn deref(&self) -> &Self::Target {
+        &self.rows
+    }
+}
+
+fn item_height(style: RowStyle, ui: &Ui) -> f32 {
+    if ui.viewport_size()[1] < 780. {
+        style.compact_height as f32
+    } else {
+        style.height as f32
+    }
+}
+
 impl Warden {
+    #[component]
+    pub(super) fn visible_items(&self, ui: &mut Ui) -> std::rc::Rc<VisibleItems> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        use std::rc::Rc;
+
+        // Keep only the permutation and geometry, never copies of vault data.
+        let mut hash = DefaultHasher::new();
+        let style = vault_layout::style(ui).rows;
+        let pitch = item_height(style, ui) + style.gap as f32;
+        style.hash(&mut hash);
+        (self.sort_by_type, self.ascending, pitch.to_bits()).hash(&mut hash);
+        for i in self.matching_indices() {
+            let item = &self.items[i];
+            (i, &item.id, &item.kind, &item.name).hash(&mut hash);
+        }
+        let generation = hash.finish();
+        ui.local(
+            || None::<Rc<VisibleItems>>,
+            |cached, _| {
+                if let Some(rows) = cached.as_ref().filter(|v| v.generation == generation) {
+                    return Rc::clone(rows);
+                }
+                let mut hints = Vec::new();
+                let indices = self.sorted_indices();
+                let rows = indices
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &index)| {
+                        let item = &self.items[index];
+                        let heading = i == 0 || {
+                            let prev = &self.items[indices[i - 1]];
+                            if self.sort_by_type {
+                                prev.kind != item.kind
+                            } else {
+                                name_initial(&prev.name) != name_initial(&item.name)
+                            }
+                        };
+                        if heading {
+                            hints.push((i, pitch + style.heading as f32));
+                        }
+                        VisibleRow {
+                            index,
+                            key: crate::model::business_key(&item.id),
+                            heading,
+                        }
+                    })
+                    .collect();
+                let rows = Rc::new(VisibleItems {
+                    rows,
+                    hints,
+                    generation,
+                });
+                *cached = Some(Rc::clone(&rows));
+                rows
+            },
+        )
+    }
+
     #[component]
     pub(super) fn show_empty_vault(&mut self, ui: &mut Ui) {
         TextRole::Body
@@ -220,7 +305,7 @@ impl Warden {
     pub(super) fn show_item_list(
         &mut self,
         ui: &mut Ui,
-        visible: &[Item],
+        visible: &VisibleItems,
         width: f32,
         hide_detail: bool,
     ) {
@@ -234,8 +319,9 @@ impl Warden {
                 column()
                     .width_full()
                     .shrink(0.)
+                    .min_height(vault_layout::style(ui).pane_header as f32)
                     .padding_x(10.)
-                    .padding_top(10.)
+                    .padding_top(8.)
                     .padding_bottom(6.)
                     .gap(6.)
                     .show(ui, |ui| {
@@ -265,7 +351,7 @@ impl Warden {
                                     let chip_text_max = (width - 176.).max(56.);
                                     if button_base(ui.msg("Clear filter"))
                                         .align(Align::Center)
-                                        .height(26.)
+                                        .height(radix::COMPACT)
                                         .padding_x(8.)
                                         .gap(5.)
                                         .radius(6.)
@@ -325,7 +411,7 @@ impl Warden {
                                             "Z–A"
                                         };
                                         if button_base(ui.msg("Reverse sort"))
-                                            .height(26.)
+                                            .height(radix::COMPACT)
                                             .padding_x(8.)
                                             .gap(4.)
                                             .radius(6.)
@@ -424,31 +510,24 @@ impl Warden {
     }
 
     #[component]
-    fn show_item_rows(&mut self, ui: &mut Ui, visible: &[Item]) {
+    fn show_item_rows(&mut self, ui: &mut Ui, visible: &VisibleItems) {
         let first_mount = ui.local(|| true, |first, _| std::mem::take(first));
         let reveal = (std::mem::take(&mut self.reveal_list_selection) || first_mount)
-            .then(|| visible.iter().position(|item| item.id == self.selected))
+            .then(|| {
+                visible
+                    .iter()
+                    .position(|row| self.items[row.index].id == self.selected)
+            })
             .flatten();
         let sort_by_type = self.sort_by_type;
-        let tight = ui.viewport_size()[1] < 780.;
-        let row_height = if tight { 50. } else { 54. };
-        let row_pitch = row_height + ROW_GAP;
-        // A filter or sort change can move a heading to another row.
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut generation = DefaultHasher::new();
-        (
-            &self.filter,
-            &self.query,
-            sort_by_type,
-            self.ascending,
-            tight,
-        )
-            .hash(&mut generation);
-        let rows = each(visible)
-            .key(|item| item.id.as_str())
+        let style = vault_layout::style(ui).rows;
+        let row_height = item_height(style, ui);
+        let rows = each(&visible.rows)
+            .key(|row| row.key)
             .reveal(reveal)
-            .estimated_item_height(row_pitch)
-            .generation(generation.finish());
+            .estimated_item_height(row_height + style.gap as f32)
+            .item_height_hints(&visible.hints)
+            .generation(visible.generation);
         // Keep selection when focus moves to the detail pane or search field.
         // Only the active source list uses the accent (MyGO list_focus_look).
         ui.local(
@@ -456,35 +535,32 @@ impl Warden {
             |focus, ui| {
                 let active = *focus;
                 let mut focused_row = false;
-                rows.show_indexed(ui, |ui, index, item| {
-                    let previous = index.checked_sub(1).map(|i| &visible[i]);
-                    let heading = if sort_by_type {
-                        previous
-                            .is_none_or(|prev| prev.kind != item.kind)
-                            .then(|| ui.msg(kind_group_label(&item.kind)).to_owned())
-                    } else {
-                        let initial = name_initial(&item.name);
-                        previous
-                            .is_none_or(|prev| name_initial(&prev.name) != initial)
-                            .then(|| initial.to_string())
+                rows.show(ui, |ui, entry| {
+                    let Some(item) = self.items.get(entry.index).cloned() else {
+                        return;
                     };
-                    if let Some(heading) = heading {
+                    if entry.heading {
+                        let heading = if sort_by_type {
+                            ui.msg(kind_group_label(&item.kind)).to_owned()
+                        } else {
+                            name_initial(&item.name).to_string()
+                        };
                         // Variable-height groups need a shared root. Ordinary rows
                         // are already a single context-menu target.
                         column().width_full().shrink(0.).show(ui, |ui| {
                             row()
                                 .width_full()
-                                .height(26.)
+                                .height(style.heading as f32)
                                 .shrink(0.)
                                 .padding_x(14.)
                                 .align(Align::Center)
                                 .show(ui, |ui| {
                                     TextRole::Section.text(&heading).color(MUTED).show(ui);
                                 });
-                            focused_row |= self.show_item_row(ui, item, row_height, active);
+                            focused_row |= self.show_item_row(ui, &item, row_height, active);
                         });
                     } else {
-                        focused_row |= self.show_item_row(ui, item, row_height, active);
+                        focused_row |= self.show_item_row(ui, &item, row_height, active);
                     }
                 });
                 if active != focused_row {
@@ -525,13 +601,14 @@ impl Warden {
         let mut clicked = false;
         let mut focused = false;
         let can_act = self.authenticated && !self.busy && self.editor.is_none();
+        let style = vault_layout::style(ui).rows;
         let menu_items = item_context_menu(ui, item, can_act);
         let (_, ctx_command) = context_menu(&item.name).focusable(false).show(
             ui,
             row()
                 .width_full()
-                .height(row_height + ROW_GAP)
-                .padding_x(6.)
+                .height(row_height + style.gap as f32)
+                .padding_x(style.inset as f32)
                 .shrink(0.)
                 .gap(6.)
                 .align(Align::Center),
@@ -571,12 +648,13 @@ impl Warden {
                     .grow(1.)
                     .min_width(0.)
                     .height(row_height)
+                    .gap(style.icon_gap as f32)
                     .disabled(self.busy || self.editor.is_some());
                 // Keep the selection full-width. Reserve text space for the
                 // independently focusable controls painted above it.
                 let select_button = if quick_copy {
                     let count = actions.iter().filter(|action| action.3).count();
-                    select_button.padding_right(ControlSize::Large.height() * count as f32 + 10.)
+                    select_button.padding_right(radix::CONTROL * count as f32 + 10.)
                 } else {
                     select_button
                 };
@@ -597,12 +675,16 @@ impl Warden {
                             .show(ui, |ui| {
                                 TextRole::Label
                                     .text(&item.name)
+                                    .font_size(style.title as f32)
+                                    .line_height(style.title as f32 + 6.)
                                     .color(primary)
                                     .ellipsis(true)
                                     .show(ui);
                                 if !item.user.is_empty() {
                                     TextRole::Callout
                                         .text(&item.user)
+                                        .font_size(style.subtitle as f32)
+                                        .line_height(style.subtitle as f32 + 4.)
                                         .color(secondary)
                                         .ellipsis(true)
                                         .show(ui);
@@ -640,7 +722,7 @@ impl Warden {
                 focused = response.focused();
                 if quick_copy {
                     row()
-                        .absolute_right(6., ROW_GAP * 0.5)
+                        .absolute_right(style.inset as f32, style.gap as f32 * 0.5)
                         .height(row_height)
                         .align(Align::Center)
                         .gap(0.)

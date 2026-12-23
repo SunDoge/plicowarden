@@ -159,12 +159,7 @@ pub fn integration(language: crate::i18n::Language) -> (DesktopHost, TrayExtensi
         app_id: "plicowarden".into(),
         title: "Plicowarden".into(),
         window: plico_desktop::initial_window_resource_key(0),
-        image: TrayImage {
-            rgba: icon_rgba(),
-            width: 32,
-            height: 32,
-            macos_template: true,
-        },
+        image: tray_image(cfg!(target_os = "macos")),
         menu: vec![
             action("open", "Open Plicowarden", MenuAction::ShowWindow),
             action("lock", "Lock vault", MenuAction::Emit),
@@ -237,32 +232,38 @@ fn load_preferences(path: &std::path::Path) -> Option<Preferences> {
 fn preferences_path() -> Option<std::path::PathBuf> {
     crate::security::path().map(|path| path.with_file_name("desktop.json"))
 }
-/// Small supersampled shield/keyhole mark, with transparency for macOS templates.
-fn icon_rgba() -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(32 * 32 * 4);
-    for y in 0..32 {
-        for x in 0..32 {
-            let mut covered = 0;
-            for sy in 0..4 {
-                for sx in 0..4 {
-                    let x = (x as f32 + (sx as f32 + 0.5) / 4. - 16.) / 12.;
-                    let y = (y as f32 + (sy as f32 + 0.5) / 4. - 3.) / 26.;
-                    let shield = (0. ..=1.).contains(&y)
-                        && x.abs()
-                            < if y < 0.55 {
-                                1.
-                            } else {
-                                ((1. - y) / 0.45).sqrt()
-                            };
-                    let hole = x * x + (y - 0.4).powi(2) * 9. < 0.075
-                        || (x.abs() < 0.12 && (0.4..0.69).contains(&y));
-                    covered += u8::from(shield && !hole);
-                }
-            }
-            bytes.extend_from_slice(&[35, 85, 102, ((u16::from(covered) * 255) / 16) as u8]);
-        }
+
+fn tray_image(template: bool) -> TrayImage {
+    use resvg::{tiny_skia, usvg};
+
+    let source = if template {
+        include_str!("../packaging/icons/tray-template.svg")
+    } else {
+        include_str!("../packaging/icons/tray.svg")
+    };
+    let tree = usvg::Tree::from_str(source, &usvg::Options::default()).expect("bundled tray SVG");
+    let size = tree.size().to_int_size();
+    let mut pixels = tiny_skia::Pixmap::new(size.width(), size.height()).expect("tray pixmap");
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::identity(),
+        &mut pixels.as_mut(),
+    );
+    // TrayImage expects straight alpha, including on anti-aliased edges.
+    let rgba = pixels
+        .pixels()
+        .iter()
+        .flat_map(|pixel| {
+            let c = pixel.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    TrayImage {
+        rgba,
+        width: size.width(),
+        height: size.height(),
+        macos_template: template,
     }
-    bytes
 }
 
 #[cfg(test)]
@@ -310,9 +311,24 @@ mod tests {
         assert!(load_preferences(&path).is_none());
         std::fs::write(&path, vec![b' '; 16_385]).unwrap();
         assert!(load_preferences(&path).is_none());
-        let pixels = icon_rgba();
-        assert_eq!(pixels.len(), 32 * 32 * 4);
-        assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[3] == 0));
-        assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn tray_keyhole_is_white_in_color_and_cut_out_in_the_menu_bar() {
+        for template in [false, true] {
+            let image = tray_image(template);
+            assert_eq!((image.width, image.height), (32, 32));
+            assert_eq!(image.macos_template, template);
+            assert_eq!(image.rgba.len(), 32 * 32 * 4);
+            let pixels = image.rgba.as_chunks::<4>().0;
+            assert_eq!(pixels[0][3], 0);
+            assert_eq!(pixels[13 * 32 + 7][3], 255);
+            for y in [13, 20] {
+                assert_eq!(
+                    pixels[y * 32 + 16],
+                    if template { [0; 4] } else { [255; 4] }
+                );
+            }
+        }
     }
 }
