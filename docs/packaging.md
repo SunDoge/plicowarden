@@ -1,48 +1,57 @@
 # Packaging
 
-Install [mise](https://mise.jdx.dev/), Python 3.11 or later, Rust and the
-native build dependencies for your platform. From the workspace root, run
+Install [mise](https://mise.jdx.dev/), Rust and your platform's native build
+dependencies. From the workspace root, run `mise trust` and `mise install`.
+The repository pins Anvix 0.5.0 and the tool checksums in `mise.lock`.
+
+Run `mise run build` for a debug binary. The release script and local packages use the same Cargo target in `BUILD.ts`.
+
+To build just the Debian package on Linux, run
 
 ```sh
-mise trust
-mise install
-mise run package
+anvix package :deb
+(cd dist && sha256sum -c *.deb.sha256)
 ```
 
-The project pins Anvix 0.2.2 and records the tool checksums in `mise.lock`.
-The task builds the release binary with Cargo and writes versioned packages
-and SHA-256 files to `dist/`.
+Use `mise exec -- anvix package :deb` if mise shims are not on your PATH.
+The root `BUILD.ts` builds the locked Cargo release binary with bundled
+FreeType on Linux. The shared rules in `rules/packages.ts` read the version
+and description from `Cargo.toml`. Anvix writes versioned packages and SHA-256
+files to `dist/`. The Debian target does not download AppImage tools.
 
-| Host | Output | Additional requirements |
+Run `anvix package :all` or `mise run package` for all native formats.
+Use `anvix check :all` to check the root graph without building it.
+
+| Host | Targets | Additional requirements |
 | --- | --- | --- |
-| Linux x86_64 | tar.gz, DEB, AppImage | glibc 2.38 or later for Anvix, dpkg-deb, curl and binutils |
-| Linux arm64 | tar.gz, DEB | dpkg-deb |
-| Windows x64 | ZIP, per-user or all-users EXE installer | NSIS 3 with makensis on PATH or in its default installation directory |
-| macOS | ZIP containing Plicowarden.app, DMG | Xcode command line tools |
+| Linux x86_64 | `:portable` (tar.gz), `:deb`, `:appimage` | GNU install, dpkg-deb, Bash, curl and binutils for AppImage |
+| Linux arm64 | `:portable` (tar.gz), `:deb` | GNU install and dpkg-deb |
+| Windows x64 | `:portable` (ZIP), `:nsis` (EXE) | NSIS 3 with makensis on PATH for the installer |
+| macOS | `:portable` (ZIP with Plicowarden.app), `:dmg` | Xcode command line tools |
 
-The Linux task downloads pinned linuxdeploy tools and an AppImage runtime on
-first use. It verifies their SHA-256 hashes before use. To verify the Linux
-packages, run `cd dist && sha256sum -c *.sha256`. To run a downloaded AppImage,
-make it executable with `chmod +x plicowarden-*.AppImage`.
+The AppImage target extracts the Debian payload, downloads pinned linuxdeploy
+tools and an AppImage runtime on first use, and checks their SHA-256 hashes.
+Make a downloaded AppImage executable with `chmod +x plicowarden-*.AppImage`.
 
 ## Release workflow
 
-CI compiles each target once. The packaging job installs Anvix through mise
-and passes the extracted binaries to the packaging script. To repeat that
-step with an existing Linux build, run
+CI builds each target once. The packaging job uses `packaging/prebuilt.ts`
+as the entry point in an isolated directory containing the compiled binary.
+It uses the same package rules without a Cargo build. To repeat that step
+with an existing Linux binary, run
 
 ```sh
-mise exec -- python3 scripts/package.py --compiled target/release
+stage=$(mktemp -d)
+cp target/release/plicowarden Cargo.toml README.md LICENSE "$stage/"
+cp -R rules packaging "$stage/"
+cp packaging/prebuilt.ts "$stage/BUILD.ts"
+mise exec -- anvix package "$stage" :all --out-dir "$PWD/dist"
 ```
 
-`scripts/package.py` stages the binary, resources and metadata from
-`Cargo.toml` in a temporary Anvix project. `packaging/BUILD.ts` defines the
-portable archives and Debian package. The AppImage reuses the Debian payload.
-NSIS builds the Windows installer. Windows packages are unsigned.
-
-On macOS, local builds target the host architecture. CI combines both
-architectures with lipo before packaging. The script ad-hoc signs the bundle
-before Anvix archives it and hdiutil creates the disk image. Extract the ZIP
+Windows packages are unsigned. On macOS, local builds target the host
+architecture. CI combines both architectures with lipo before packaging.
+The ZIP contains the ad-hoc signed application. The DMG target extracts and
+verifies that same bundle before creating the disk image. Extract the ZIP
 to `dist/` to sign the app yourself.
 
 ### Windows installation
@@ -75,7 +84,7 @@ when the prompt should wait for the command to finish.
 ### Signing your macOS build for Touch ID
 
 Choose a bundle identifier registered to your Apple team and set it in the
-Info.plist settings in `scripts/package.py` before building the `.app`. Use an Apple Development
+Info.plist settings in `packaging/macos.sh` before building the `.app`. Use an Apple Development
 signing identity for a local development build and a macOS provisioning profile
 that authorizes the app identifier and its data protection Keychain access.
 Embed that profile as `Contents/embedded.provisionprofile`. Sign the bundle

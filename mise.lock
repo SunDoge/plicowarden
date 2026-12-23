@@ -3,36 +3,35 @@
 lockfile_version = 5
 
 [[tools."github:SunDoge/anvix"]]
-version = "0.2.2"
+version = "0.5.0"
 backend = "github:SunDoge/anvix"
-specifiers = ["0.2.2"]
+specifiers = ["0.5.0"]
 
 [tools."github:SunDoge/anvix"."platforms.linux-arm64"]
-checksum = "sha256:b897b78c7c8034fc95fa24e1812f56691c9f77dc0e91109bd55d07e4fde19380"
+checksum = "sha256:57156811b68b3edf07c657425117665d5f591b60aaa8c857e8d2f73bc16c294e"
 checksum_source = "mise-versions"
-url = "https://github.com/SunDoge/anvix/releases/download/v0.2.2/anvix-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/887271998"
+url = "https://github.com/SunDoge/anvix/releases/download/v0.5.0/anvix-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/914775285"
 
 [tools."github:SunDoge/anvix"."platforms.linux-x64"]
-checksum = "sha256:664af104b7c72e8885eb10209ed1ff2b9fef1804da6968c5e0fa65ac07c82e61"
-checksum_source = "mise-versions"
-url = "https://github.com/SunDoge/anvix/releases/download/v0.2.2/anvix-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/887271997"
+checksum = "sha256:4643a8cfe32f487c2ce287c3776b76d8d379b88b700dfbe1b990c72f79710bd1"
+url = "https://github.com/SunDoge/anvix/releases/download/v0.5.0/anvix-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/914775277"
 
 [tools."github:SunDoge/anvix"."platforms.macos-arm64"]
-checksum = "sha256:dfb21bf0350153e244b17b743d3d7d266e75acef535b5e79f5454b01b8cdc1e2"
+checksum = "sha256:c43a0186a56d312bc754a2287471ed4e9660c4cd44e2a1d03caa211959714aeb"
 checksum_source = "mise-versions"
-url = "https://github.com/SunDoge/anvix/releases/download/v0.2.2/anvix-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/887272002"
+url = "https://github.com/SunDoge/anvix/releases/download/v0.5.0/anvix-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/914775270"
 
 [tools."github:SunDoge/anvix"."platforms.macos-x64"]
-checksum = "sha256:d49436aeb1f6454780e3271270beacb6760b83631b9158c070b51aae8fc673ea"
+checksum = "sha256:94e84043a879d7f4ead586414e80d0bccedd0495114e46ca63902dacc2e0b7ce"
 checksum_source = "mise-versions"
-url = "https://github.com/SunDoge/anvix/releases/download/v0.2.2/anvix-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/887271999"
+url = "https://github.com/SunDoge/anvix/releases/download/v0.5.0/anvix-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/914775274"
 
 [tools."github:SunDoge/anvix"."platforms.windows-x64"]
-checksum = "sha256:6d2a1d76f3699ea0f686f40b799444cb06bfacc227d2111bba529326eb8428e5"
+checksum = "sha256:5358802188696e8d9cde724c9ede6912f246137ec5f766f385dd98f2a8d14627"
 checksum_source = "mise-versions"
-url = "https://github.com/SunDoge/anvix/releases/download/v0.2.2/anvix-x86_64-pc-windows-gnu.tar.gz"
-url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/887271996"
+url = "https://github.com/SunDoge/anvix/releases/download/v0.5.0/anvix-x86_64-pc-windows-gnu.tar.gz"
+url_api = "https://api.github.com/repos/SunDoge/anvix/releases/assets/914775269"

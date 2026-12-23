@@ -32,6 +32,8 @@ Normal launch opens a clearly labelled synthetic demo vault. Account
 credentials are accepted only through native inputs, never command-line flags,
 environment variables or preview fixtures.
 
+For development, `mise run dev` builds and starts the Rust app through Anvix.
+
 Generate an offscreen preview without starting account workers or reading saved
 preferences:
 
@@ -41,7 +43,8 @@ cargo run --locked -- --scenario scenarios/vault.json \
 ```
 
 To build [native packages](docs/packaging.md), run `mise trust`, `mise install`
-and `mise run package`. Anvix writes the packages to `dist/`.
+and `anvix package :all`. On Linux, `anvix package :deb` builds only the Debian
+package. Anvix writes packages and SHA-256 files to `dist/`.
 
 ## Review your vault
 

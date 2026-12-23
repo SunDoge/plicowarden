@@ -1,7 +1,14 @@
 [tools]
-"github:SunDoge/anvix" = "0.2.2"
+"github:SunDoge/anvix" = "0.5.0"
 
 [tasks.package]
 description = "Build and package Plicowarden for this host"
-run = "python3 scripts/package.py"
-run_windows = "python scripts/package.py"
+run = "anvix package :all"
+
+[tasks.build]
+description = "Build the desktop app with Anvix"
+run = "anvix build --debug --cargo-native :plicowarden"
+
+[tasks.dev]
+description = "Start the Rust desktop app"
+run = "anvix run --cargo-native :dev --"
