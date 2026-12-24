@@ -5,8 +5,8 @@ pr_body = """
 {% if release.package == "plicowarden" %}
 ## Plicowarden v{{ release.next_version }}
 
-Merging this PR creates the Git tag and GitHub Release, then builds unsigned
-Linux x86_64, Windows x86_64 and macOS Universal application archives.
+Merging this PR builds and publishes Linux x86_64 and Windows x86_64 packages
+plus separate macOS ZIPs for Apple Silicon (arm64) and Intel (x86_64).
 {% if release.changelog %}
 
 ### Changelog

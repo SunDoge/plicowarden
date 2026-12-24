@@ -289,9 +289,74 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  macos-zip:
+    name: Cross-compile macOS ZIPs
+    needs: plan
+    if: needs.plan.outputs.cache-only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - name: Get cross-packaging tools for older tags
+        if: inputs.tag != '' && hashFiles('scripts/macos-cross.sh') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: package-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            rules
+            packaging
+      - name: Stage cross-packaging tools for older tags
+        if: inputs.tag != '' && hashFiles('scripts/macos-cross.sh') == ''
+        run: |
+          cp package-tools/mise.{toml,lock} .
+          mkdir -p scripts rules packaging
+          cp package-tools/scripts/macos-cross*.sh scripts/
+          cp package-tools/rules/packages.ts rules/
+          cp package-tools/packaging/{prebuilt.ts,macos.sh} packaging/
+      - name: Install both macOS Rust targets
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
+          target: x86_64-apple-darwin,aarch64-apple-darwin
+          cache: false
+      - name: Install Anvix with mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+      - name: Install verified cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends file zip unzip
+          bash scripts/macos-cross-tools.sh "$RUNNER_TEMP/macos-tools"
+      - name: Build, sign and check each macOS ZIP
+        run: mise exec -- bash scripts/macos-cross.sh "$RUNNER_TEMP/macos-tools"
+      - name: Upload macOS arm64 ZIP
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-macos-arm64
+          path: dist/plicowarden-${{ needs.plan.outputs.tag }}-macos-arm64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload macOS x86_64 ZIP
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-macos-x86_64
+          path: dist/plicowarden-${{ needs.plan.outputs.tag }}-macos-x86_64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Create or validate GitHub Release
-    needs: [plan, package]
+    needs: [plan, package, macos-zip]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -345,7 +410,7 @@ jobs:
 
   publish-assets:
     name: Publish release assets
-    needs: [plan, release, package]
+    needs: [plan, release, package, macos-zip]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -11,7 +11,8 @@ function linuxFile(name: string, source: Source, mode = "644") {
   });
 }
 
-export function packages(binary: Source, architecture: string = target.arch) {
+export function packages(binary: Source) {
+  const architecture = target.os === "macos" && target.arch === "aarch64" ? "arm64" : target.arch;
   const manifest = readToml("Cargo.toml") as {
     workspace: { package: { version: string } };
     package: { description: string };
@@ -73,7 +74,7 @@ export function packages(binary: Source, architecture: string = target.arch) {
     const zip = genRule({
       name: "portable", package: true, out: prefix + ".zip",
       tool: "bash", srcs: ["packaging/macos.sh", binary, "packaging/icons/plicowarden.icns"],
-      args: ["{src:0}", "bundle", "{out}", "{src:1}", "{src:2}", version, architecture],
+      args: ["{src:0}", "bundle", "{out}", "{src:1}", "{src:2}", version],
     });
     genRule({
       name: "dmg", package: true, out: prefix + ".dmg",

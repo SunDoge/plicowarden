@@ -35,9 +35,10 @@ Make a downloaded AppImage executable with `chmod +x plicowarden-*.AppImage`.
 
 ## Release workflow
 
-CI currently publishes Linux x86_64 and Windows x64 packages. macOS builds
-and cache warming are paused because of limited hosted runner capacity.
-You can still build a ZIP or DMG locally on a Mac with the targets above.
+CI publishes Linux x86_64 and Windows x64 packages plus separate macOS ZIPs
+for Apple Silicon and Intel. One Ubuntu 24.04 job builds both ZIPs on
+release runs and manual rebuilds.
+Scheduled cache warming skips it. DMG creation remains local to macOS.
 
 CI builds each target once. The packaging job uses `packaging/prebuilt.ts`
 as the entry point in an isolated directory containing the compiled binary.
@@ -52,15 +53,41 @@ cp packaging/prebuilt.ts "$stage/BUILD.ts"
 mise exec -- anvix package "$stage" :all --out-dir "$PWD/dist"
 ```
 
-Windows packages are unsigned. On macOS, local builds target the host
-architecture.
-The ZIP contains the ad-hoc signed application. The DMG target extracts and
-verifies that same bundle before creating the disk image. Extract the ZIP
-to `dist/` to sign the app yourself.
+### macOS ZIPs from Linux
+
+To reproduce the release on Ubuntu 24.04 x86_64 with Rust and mise installed,
+run the following from the checkout.
+
+```sh
+sudo apt-get install file zip unzip
+rustup target add x86_64-apple-darwin aarch64-apple-darwin
+tools=$(mktemp -d)
+bash scripts/macos-cross-tools.sh "$tools"
+mise exec -- bash scripts/macos-cross.sh "$tools"
+```
+
+The installer verifies SHA-256 pins for Zig, cargo-zigbuild, rcodesign and
+the [macOS 15.4 SDK archive](https://github.com/joseluisq/macosx-sdks/releases/tag/15.4).
+The SDK stays in the tool directory. The build targets macOS 13 or later.
+Anvix packages each executable separately in an ad-hoc signed app bundle.
+
+| Mac | Release asset |
+| --- | --- |
+| Apple Silicon | `plicowarden-v<version>-macos-arm64.zip` |
+| Intel | `plicowarden-v<version>-macos-x86_64.zip` |
+
+The Linux job extracts each ZIP and checks the executable, icon, architecture
+and signature metadata before uploading either package. Neither build has
+a Developer ID signature or notarization.
+
+For native verification, extract the ZIP on a Mac and run
+`codesign --verify --deep --strict --verbose=2 Plicowarden.app`.
+Local Mac builds target the host architecture. The DMG target verifies the
+bundle from the native ZIP before creating the disk image.
 
 ### Windows installation
 
-New installations default to the current user, normally under
+Windows packages are unsigned. New installations default to the current user, normally under
 `%LOCALAPPDATA%\Programs\Plicowarden`. An administrator can select an
 all-users installation under `%ProgramFiles%\Plicowarden`. The installer
 allows either location to be customized. Upgrades reuse the existing
