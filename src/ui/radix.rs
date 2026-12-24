@@ -220,3 +220,25 @@ pub(super) fn card(ui: &Ui) -> plico_tree::widgets::Flex {
 pub(super) fn actions() -> plico_tree::widgets::Flex {
     row().width_full().align(Align::Center).gap(8.).wrap(true)
 }
+
+#[rustfmt::skip]
+#[plico_tree::component]
+pub(super) fn toast_region(ui: &mut Ui, next: Option<plico::widgets::Toast>) {
+    use plico_tree::prelude::{Component, Justify, ToastHost, toast_viewport};
+    ui.local(
+        || None::<ToastHost>,
+        |slot, ui| {
+            if let Some(toast) = next {
+                slot.get_or_insert_with(ToastHost::default).add(toast);
+            }
+            let Some(host) = slot else { return };
+            // Anchor the absolute viewport without reserving any space in the page.
+            let visible = column().absolute_bottom_right(0., 0.).width_full().height(0.).align(Align::End)
+                .justify(Justify::End).show(ui, |ui| toast_viewport(host).show(ui)).inner;
+            if !visible {
+                *slot = None;
+                ui.request_rebuild();
+            }
+        },
+    );
+}

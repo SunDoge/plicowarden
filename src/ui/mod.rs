@@ -211,6 +211,8 @@ impl Warden {
         {
             self.show_sync_progress_float(ui, header_height);
         }
+        let toast = self.session.sends.take_copy_toast(ui);
+        radix::toast_region(ui, toast);
         if let Some(action) = self.notifications.show(ui, header_height) {
             self.apply_notification(action);
         }

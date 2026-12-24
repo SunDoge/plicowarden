@@ -2328,10 +2328,30 @@ fn send_list_filters_and_requires_confirmation_before_deleting() {
     ))
     .unwrap();
     text(&mut ui, "Search Sends", "brief");
+    let bounds = |ui: &Tester<Warden>, label: &str| {
+        ui.snapshot()
+            .exposed_nodes()
+            .into_iter()
+            .find(|n| n.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .bounds
+    };
+    let before = bounds(&ui, "Copy link");
     click(&mut ui, "Copy link");
-    assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::CopyLink(target)) if *target==id))));
+    assert!(!ui.view().busy);
+    assert!(ui.view().pending.is_none());
+    assert_eq!(before, bounds(&ui, "Copy link"));
+    click(&mut ui, "Copy link");
+    let mut copies = ui.view().commands.iter().filter_map(|command| {
+        let HostCommand::Account { ticket, request } = command else {
+            return None;
+        };
+        matches!(request.as_ref(), Request::Send(Action::CopyLink(target)) if *target == id)
+            .then_some(*ticket)
+    });
+    let ticket = copies.next().unwrap();
+    assert_eq!(copies.next(), None);
     ui.update_view(|app| {
-        let ticket = app.pending.unwrap();
         app.commands.clear();
         app.apply(Event {
             ticket,
@@ -2339,12 +2359,98 @@ fn send_list_filters_and_requires_confirmation_before_deleting() {
         });
     })
     .unwrap();
+    ui.advance(std::time::Duration::from_millis(250)).unwrap();
+    assert_eq!(before, bounds(&ui, "Copy link"));
+    let close = bounds(&ui, "Close toast");
+    assert!(
+        close[0] > 1000. && close[1] > 800. && close[2] <= 1440. && close[3] <= 1000.,
+        "{close:?}"
+    );
+    assert!(ui.view().notice.is_empty());
+    ui.advance(std::time::Duration::from_secs(5)).unwrap();
+    ui.advance(std::time::Duration::from_millis(400)).unwrap();
+    assert!(!has_copy_toast(&ui));
+    assert_eq!(before, bounds(&ui, "Copy link"));
     click(&mut ui, "Delete Send");
     assert!(ui.view().pending.is_none());
     click(&mut ui, "Cancel");
     click(&mut ui, "Delete Send");
     click(&mut ui, "Delete permanently");
     assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::Delete(target)) if *target==id))));
+}
+
+fn has_copy_toast(ui: &Tester<Warden>) -> bool {
+    ui.snapshot()
+        .exposed_nodes()
+        .iter()
+        .any(|n| n.label.as_deref() == Some("Close toast"))
+}
+
+#[test]
+fn send_copy_does_not_consume_a_foreground_reply_or_survive_lock() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request, service::sends::Action};
+    let app = PreviewConfig {
+        screen: "send".into(),
+        ..Default::default()
+    }
+    .app();
+    let mut ui = Tester::new(app, 960, 720).unwrap();
+    click(&mut ui, "Copy link");
+    assert!(!has_copy_toast(&ui));
+    let (ticket, id) = ui
+        .view()
+        .commands
+        .iter()
+        .find_map(|cmd| {
+            let HostCommand::Account { ticket, request } = cmd else {
+                return None;
+            };
+            match request.as_ref() {
+                Request::Send(Action::CopyLink(id)) => Some((*ticket, *id)),
+                _ => None,
+            }
+        })
+        .unwrap();
+    ui.update_view(|app| {
+        app.request(Request::Send(Action::List));
+        let foreground = app.pending.unwrap();
+        app.apply(Event {
+            ticket,
+            result: Err("Clipboard unavailable".into()),
+        });
+        assert_eq!(app.pending, Some(foreground));
+        assert!(app.busy);
+        assert!(app.error.is_empty());
+    })
+    .unwrap();
+    ui.advance(std::time::Duration::from_millis(250)).unwrap();
+    assert!(has_copy_toast(&ui));
+    ui.update_view(|app| {
+        app.apply(Event {
+            ticket: app.pending.unwrap(),
+            result: Ok(Reply::Send(plicowarden_sdk::service::sends::Outcome::List(
+                vec![],
+            ))),
+        });
+        app.commands.clear();
+        app.request(Request::Send(Action::CopyLink(id)));
+    })
+    .unwrap();
+    let HostCommand::Account { ticket: late, .. } = ui.view().commands[0] else {
+        panic!()
+    };
+    assert_ne!(late, ticket);
+    ui.update_view(|app| app.lock()).unwrap();
+    assert!(!has_copy_toast(&ui));
+    ui.update_view(|app| {
+        app.apply(Event {
+            ticket: late,
+            result: Ok(Reply::Copied),
+        })
+    })
+    .unwrap();
+    assert!(!has_copy_toast(&ui));
 }
 
 #[test]

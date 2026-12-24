@@ -653,11 +653,30 @@ impl Warden {
         if self.busy {
             return;
         }
+        let copy_link = match &request {
+            Request::Send(sends::Action::CopyLink(id)) => Some(*id),
+            _ => None,
+        };
+        if copy_link.is_some_and(|id| {
+            !self.session.authenticated
+                || self
+                    .session
+                    .sends
+                    .copy_ticket
+                    .is_some_and(|(_, pending)| pending == id)
+        }) {
+            return;
+        }
         self.ticket = self.ticket.wrapping_add(1);
-        if matches!(&request, Request::Details(_)) {
-            self.session.refresh_detail_on_return = false;
-            self.session.detail_ticket = Some(self.ticket);
-            self.session.detail_loading_started_at = Some(self.frame_time.now);
+        if copy_link.is_some() || matches!(&request, Request::Details(_)) {
+            // Neither operation owns the foreground ticket or disables the page.
+            if let Some(id) = copy_link {
+                self.session.sends.copy_ticket = Some((self.ticket, id));
+            } else {
+                self.session.refresh_detail_on_return = false;
+                self.session.detail_ticket = Some(self.ticket);
+                self.session.detail_loading_started_at = Some(self.frame_time.now);
+            }
             self.commands.push(HostCommand::Account {
                 ticket: self.ticket,
                 request: Box::new(request),
@@ -1212,6 +1231,24 @@ impl Warden {
             self.expire_session();
             return;
         }
+        if self
+            .session
+            .sends
+            .copy_ticket
+            .is_some_and(|(ticket, _)| ticket == event.ticket)
+        {
+            self.session.sends.copy_ticket = None;
+            match event.result {
+                Ok(Reply::Copied) => {
+                    self.session.sends.copy_result =
+                        Some(Ok(self.settings.active_security.clipboard_seconds));
+                    self.minimize_after_copy();
+                }
+                Err(error) => self.session.sends.copy_result = Some(Err(error)),
+                _ => {}
+            }
+            return;
+        }
         if let Ok(Reply::SearchResults { query, ids }) = &event.result {
             if self.session.search.ticket == Some(event.ticket)
                 && query == &self.session.search.query
@@ -1748,10 +1785,7 @@ impl Warden {
                         "Copied. Clipboard clears after {} seconds if unchanged.",
                         self.settings.active_security.clipboard_seconds
                     );
-                    if self.settings.active_security.minimize_on_copy {
-                        self.commands
-                            .push(HostCommand::Window(plico_renderer::WindowCommand::Minimize));
-                    }
+                    self.minimize_after_copy();
                 }
                 Reply::Exposure { id, count } => {
                     if self.session.selected == id {
@@ -1871,6 +1905,13 @@ impl Warden {
 
     pub fn mark_copied(&mut self, key: impl Into<String>) {
         self.session.copied_feedback = Some((key.into(), self.frame_time.now));
+    }
+
+    fn minimize_after_copy(&mut self) {
+        if self.settings.active_security.minimize_on_copy {
+            self.commands
+                .push(HostCommand::Window(plico_renderer::WindowCommand::Minimize));
+        }
     }
 
     pub fn copy_text(&mut self, value: Zeroizing<String>) {

@@ -7,6 +7,8 @@ use plicowarden_sdk::service::sends::{Action, Draft, Outcome, SendId, Summary};
 #[derive(Default)]
 pub(crate) struct SendPage {
     pub(crate) loaded: bool,
+    pub(crate) copy_ticket: Option<(u64, SendId)>,
+    pub(crate) copy_result: Option<Result<u32, String>>,
     rows: Vec<Summary>,
     selected: Option<SendId>,
     confirm_delete: bool,
@@ -66,6 +68,32 @@ impl Drop for Editor {
 }
 
 impl SendPage {
+    pub(super) fn take_copy_toast(&mut self, ui: &Ui) -> Option<plico::widgets::Toast> {
+        use plico::widgets::{Toast, ToastKind};
+        let tr = ui.translator();
+        let (title, kind, description) = match self.copy_result.take()? {
+            Ok(seconds) => (
+                tr("Link copied"),
+                ToastKind::Success,
+                interpolate(
+                    tr("Clipboard clears after {seconds} seconds if unchanged."),
+                    &[("seconds", &seconds)],
+                ),
+            ),
+            Err(error) => (
+                tr("Could not copy link"),
+                ToastKind::Error,
+                tr(&error).to_owned(),
+            ),
+        };
+        Some(Toast {
+            id: "send-copy".into(),
+            kind,
+            description: Some(description),
+            ..Toast::message(title)
+        })
+    }
+
     pub(crate) fn editing(&self) -> bool {
         self.editor.is_some() || self.confirm_delete
     }
@@ -153,7 +181,7 @@ impl Warden {
             Some(Intent::File(draft)) => self.choose_transfer_file(TransferIntent::SendFile(draft)),
             Some(Intent::Error(message)) => self.error = message,
             Some(Intent::Submit(action)) => {
-                if !matches!(action, Action::Save(..)) {
+                if !matches!(action, Action::Save(..) | Action::CopyLink(_)) {
                     self.notice.clear();
                 }
                 self.request(Request::Send(action));
