@@ -103,12 +103,6 @@ jobs:
             runner: windows-2025
             targets: x86_64-pc-windows-msvc
             binary: plicowarden.exe
-          - platform: macos-universal
-            runner: macos-15
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            # actions/cache rejects commas in keys.
-            cache-target: universal-apple-darwin
-            binary: plicowarden
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,12 +138,12 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
           key: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-${{
             hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml') }}
           # Cargo validates the restored units after a lockfile change.
           restore-keys: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-
       - name: Install Anvix for the UI and application build
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
@@ -163,12 +157,11 @@ jobs:
           CACHE_ONLY: ${{ needs.plan.outputs.cache-only }}
         run: |
           set -euo pipefail
-          IFS=, read -ra targets <<< "$TARGETS"
           mode=build
           if [[ "$CACHE_ONLY" == true ]]; then
             mode=warm
           fi
-          bash scripts/release-build.sh "$mode" "${targets[@]}"
+          bash scripts/release-build.sh "$mode" "$TARGETS"
       - name: Save compiled release dependencies from main
         if: >-
           needs.plan.outputs.cache-only == 'true' &&
@@ -193,15 +186,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p compiled
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            lipo -create \
-              target/aarch64-apple-darwin/release/plicowarden \
-              target/x86_64-apple-darwin/release/plicowarden \
-              -output "compiled/$BINARY"
-            chmod 755 "compiled/$BINARY"
-          else
-            cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
-          fi
+          cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
           tar -C compiled -czf compiled.tar.gz "$BINARY"
       - name: Upload compiled binaries
         if: needs.plan.outputs.cache-only != 'true'
@@ -227,8 +212,6 @@ jobs:
             runner: ubuntu-24.04
           - platform: windows-x86_64
             runner: windows-2025
-          - platform: macos-universal
-            runner: macos-15
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -250,7 +233,6 @@ jobs:
             /rules/packages.ts
             /packaging/prebuilt.ts
             /packaging/appimage.sh
-            /packaging/macos.sh
             /packaging/installer.nsi
             /packaging/plicowarden.desktop
       - name: Stage packaging rules for older tags
@@ -300,7 +282,6 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
-            dist/*.dmg
             dist/*.exe
             dist/*.tar.gz
             dist/*.zip

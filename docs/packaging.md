@@ -35,6 +35,10 @@ Make a downloaded AppImage executable with `chmod +x plicowarden-*.AppImage`.
 
 ## Release workflow
 
+CI currently publishes Linux x86_64 and Windows x64 packages. macOS builds
+and cache warming are paused because of limited hosted runner capacity.
+You can still build a ZIP or DMG locally on a Mac with the targets above.
+
 CI builds each target once. The packaging job uses `packaging/prebuilt.ts`
 as the entry point in an isolated directory containing the compiled binary.
 It uses the same package rules without a Cargo build. To repeat that step
@@ -49,7 +53,7 @@ mise exec -- anvix package "$stage" :all --out-dir "$PWD/dist"
 ```
 
 Windows packages are unsigned. On macOS, local builds target the host
-architecture. CI combines both architectures with lipo before packaging.
+architecture.
 The ZIP contains the ad-hoc signed application. The DMG target extracts and
 verifies that same bundle before creating the disk image. Extract the ZIP
 to `dist/` to sign the app yourself.
