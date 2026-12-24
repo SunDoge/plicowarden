@@ -33,8 +33,8 @@ fn security_preferences_roundtrip_and_reject_unbounded_timeouts() {
 fn only_successful_copy_uses_the_saved_minimize_preference() {
     for (minimize, success) in [(false, true), (true, false), (true, true)] {
         let mut app = Warden::default();
-        app.active_security.minimize_on_copy = minimize;
-        app.active_security.clipboard_seconds = 10;
+        app.settings.active_security.minimize_on_copy = minimize;
+        app.settings.active_security.clipboard_seconds = 10;
         app.request(Request::CopyText(String::from("synthetic").into()));
         let ticket = app.pending.unwrap();
         app.commands.clear();
@@ -62,10 +62,10 @@ fn only_successful_copy_uses_the_saved_minimize_preference() {
 #[test]
 fn queued_configuration_acknowledgements_do_not_rollback_saved_settings() {
     let mut app = Warden::default();
-    app.active_security.auto_lock_minutes = 1;
+    app.settings.active_security.auto_lock_minutes = 1;
     app.apply(Event {
         ticket: 0,
         result: Ok(Reply::SecurityConfigured(SecuritySettings::default())),
     });
-    assert_eq!(app.active_security.auto_lock_minutes, 1);
+    assert_eq!(app.settings.active_security.auto_lock_minutes, 1);
 }

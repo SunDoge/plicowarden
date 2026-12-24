@@ -6,6 +6,18 @@ use crate::{
 use plico_tree::prelude::*;
 use plicowarden_sdk::{Request, service::ItemDetails};
 
+use super::item_action::ItemAction;
+use crate::model::{RevealedFields, TotpState};
+use actions::item_actions;
+use plicowarden_sdk::service::VaultFolder;
+use std::time::Duration;
+
+mod actions;
+mod credentials;
+mod fields;
+mod history;
+mod metadata;
+mod preview;
 fn attachment_row() -> plico_tree::widgets::Flex {
     row()
         .width_full()
@@ -53,20 +65,13 @@ fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
     })
 }
 
+#[rustfmt::skip]
 #[component]
 fn username_field(ui: &mut Ui, username: &str) {
-    column()
-        .width(0.)
-        .grow(1.)
-        .min_width(0.)
-        .gap(4.)
-        .show(ui, |ui| {
-            TextRole::Section
-                .text(ui.msg("Username"))
-                .color(MUTED)
-                .show(ui);
-            TextRole::Body.text(username).weight(500).show(ui);
-        });
+    column().width(0.).grow(1.).min_width(0.).gap(4.).show(ui, |ui| {
+        TextRole::Section.text(ui.msg("Username")).color(MUTED).show(ui);
+        TextRole::Body.text(username).weight(500).show(ui);
+    });
 }
 
 fn kind_label(kind: &str) -> &str {
@@ -123,6 +128,7 @@ fn mask_card_number(number: &str, brand: Option<&str>) -> String {
         .join(" ")
 }
 
+#[rustfmt::skip]
 #[component]
 fn copyable_field(
     ui: &mut Ui,
@@ -133,49 +139,26 @@ fn copyable_field(
     disabled: bool,
 ) -> bool {
     let mut copied = false;
-    row()
-        .key((action, index))
-        .width_full()
-        .shrink(0.)
-        .align(Align::Center)
-        .gap(10.)
-        .show(ui, |ui| {
-            column()
-                .width(0.)
-                .grow(1.)
-                .min_width(0.)
-                .gap(4.)
-                .show(ui, |ui| {
-                    TextRole::Section
-                        .text(label)
-                        .color(MUTED)
-                        .wrap(true)
-                        .show(ui);
-                    TextRole::Body
-                        .text(value)
-                        .wrap(true)
-                        .break_all(true)
-                        .show(ui);
-                });
-            copied = tool(ui, "copy", action, disabled);
+    row().key((action, index)).width_full().shrink(0.).align(Align::Center).gap(10.).show(ui, |ui| {
+        column().width(0.).grow(1.).min_width(0.).gap(4.).show(ui, |ui| {
+            TextRole::Section.text(label).color(MUTED).wrap(true).show(ui);
+            TextRole::Body.text(value).wrap(true).break_all(true).show(ui);
         });
+        copied = tool(ui, "copy", action, disabled);
+    });
     copied
 }
 
+#[rustfmt::skip]
 #[component]
 fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
-    row()
-        .width_full()
-        .align(Align::Center)
-        .gap(10.)
-        .padding_y(4.)
-        .show(ui, |ui| {
-            glyph(ui, icon_name, 16., MUTED);
-            column().grow(1.).show(ui, |ui| {
-                TextRole::Body.text(ui.msg(label)).color(INK).show(ui);
-            });
-            TextRole::Body.text(value).color(MUTED).show(ui);
+    row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
+        glyph(ui, icon_name, 16., MUTED);
+        column().grow(1.).show(ui, |ui| {
+            TextRole::Body.text(ui.msg(label)).color(INK).show(ui);
         });
+        TextRole::Body.text(value).color(MUTED).show(ui);
+    });
 }
 
 /// A continuous OTP ring that drains over the code's period, with the whole
@@ -188,6 +171,7 @@ pub(crate) struct Countdown {
     pub(crate) period: u32,
 }
 
+#[rustfmt::skip]
 #[component]
 pub(crate) fn totp_countdown(ui: &mut Ui, countdown: Countdown) {
     effects::totp_ring(ui, countdown);
@@ -231,1427 +215,192 @@ pub(crate) fn live_totp_remaining(
     countdown(ui, (code.valid_for as f32 - elapsed).max(0.), code.period)
 }
 
+#[rustfmt::skip]
 #[component]
 fn skeleton_bone(ui: &mut Ui, shade: f32) {
-    row()
-        .width_full()
-        .align(Align::Center)
-        .gap(10.)
-        .show(ui, |ui| {
-            column().width(0.).grow(1.).gap(8.).show(ui, |ui| {
-                column()
-                    .height(15.)
-                    .width_percent(72.)
-                    .radius(RADIUS)
-                    .background(ui.theme().with_alpha(Color::ControlPressed, shade))
-                    .show(ui, |_| {});
-                column()
-                    .height(13.)
-                    .width_percent(45.)
-                    .radius(RADIUS)
-                    .background(ui.theme().with_alpha(Color::ControlHover, shade))
-                    .show(ui, |_| {});
-            });
+    row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
+        column().width(0.).grow(1.).gap(8.).show(ui, |ui| {
+            column().height(15.).width_percent(72.).radius(RADIUS)
+                .background(ui.theme().with_alpha(Color::ControlPressed, shade)).show(ui, |_| {});
+            column().height(13.).width_percent(45.).radius(RADIUS)
+                .background(ui.theme().with_alpha(Color::ControlHover, shade)).show(ui, |_| {});
         });
+    });
+}
+
+#[rustfmt::skip]
+#[component]
+fn detail_identity(ui: &mut Ui, item: &Item, subtitle: &str, ellipsis: bool) {
+    let style = vault_layout::style(ui).detail;
+    brand(ui, item, style.icon as f32);
+    column().width(0.).grow(1.).min_width(0.).gap(3.).show(ui, |ui| {
+        TextRole::Title1.emphasized().text(&item.name).font_size(style.title as f32)
+            .line_height(style.title as f32 + 8.).show(ui);
+
+        TextRole::Body.text(subtitle).ellipsis(ellipsis).color(MUTED).show(ui);
+    });
+}
+
+#[rustfmt::skip]
+#[component]
+fn loading_details(ui: &mut Ui) {
+    // While details round-trip, keep the pane's shape: same-sized
+    // placeholder cards pulse in place of the real fields, so switching items never
+    // collapses and re-expands the layout. Screen readers get one Loading status.
+    hairline_divider(ui);
+    let pulse = loop_progress(ui, "detail-pulse", std::time::Duration::from_millis(1200), plico::Easing::EaseInOut);
+    let shade = 0.55 + 0.45 * pulse;
+    plico_ui::group().padding_x(14.).padding_y(12.).gap(8.).show(ui, |ui| {
+        TextRole::Callout.text(ui.msg("Loading details")).color(MUTED).show(ui);
+        skeleton_bone(ui, shade);
+    });
+    plico_ui::group().padding_x(14.).padding_y(12.).gap(8.).show(ui, |ui| {
+        TextRole::Callout.text(ui.msg("Loading fields")).color(MUTED).show(ui);
+        skeleton_bone(ui, shade);
+        skeleton_bone(ui, shade);
+    });
+}
+
+type Feedback<'a> = Option<&'a (String, Duration)>;
+
+struct DetailPane<'a> {
+    busy: bool,
+    feedback: Feedback<'a>,
+    visible: &'a mut bool,
+    revealed: &'a mut RevealedFields,
+    health: &'a health::HealthPage,
+}
+
+enum Action {
+    Copy(zeroize::Zeroizing<String>),
+    CopyField(&'static str),
+    CopyCard(Option<zeroize::Zeroizing<String>>),
+    CopyId,
+    Reveal,
+    RevealCardNumber,
+    RevealCustomField(String, usize),
+    CheckExposure,
+    Totp,
+    History(history::Intent),
+    Upload,
+    Download(String, String),
+    DeleteAttachment(String, String),
+    PreviewUsername,
+    PreviewAttachment,
+    Confirm,
+    Item(ItemAction),
 }
 
 impl Warden {
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_detail(&mut self, ui: &mut Ui, item: &Item, compact: bool) {
-        if self.authenticated {
-            self.show_live_detail(ui, item, compact);
-            return;
-        }
-        let style = vault_layout::style(ui).detail;
-        radix::page(ui, compact).clip(true).show(ui, |ui| {
-            detail_heading(ui, compact).show(ui, |ui| {
-                brand(ui, item, style.icon as f32);
-                column()
-                    .width(0.)
-                    .grow(1.)
-                    .min_width(0.)
-                    .gap(3.)
-                    .show(ui, |ui| {
-                        TextRole::Title1
-                            .emphasized()
-                            .text(&item.name)
-                            .font_size(style.title as f32)
-                            .line_height(style.title as f32 + 8.)
-                            .show(ui);
-                        TextRole::Body
-                            .text(if item.site.is_empty() {
-                                ui.msg("Personal vault")
-                            } else {
-                                &item.site
-                            })
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                if item.favorite {
-                    let amber = if ui.theme().is_dark() {
-                        Color::Literal(0xffcb74)
-                    } else {
-                        Color::Literal(0xb45309)
-                    };
-                    row()
-                        .padding_x(8.)
-                        .padding_y(4.)
-                        .radius(RADIUS)
-                        .background(ui.theme().subtle(amber))
-                        .border(1., ui.theme().subtle_border(amber))
-                        .align(Align::Center)
-                        .gap(5.)
-                        .show(ui, |ui| {
-                            glyph(ui, "star", 13., amber);
-                            TextRole::Section
-                                .text(ui.msg("Favorite"))
-                                .color(amber)
-                                .show(ui);
-                        });
-                }
-            });
-            hairline_divider(ui);
-            if item.kind == "card" {
-                effects::payment_card_visual(
-                    ui,
-                    &item.name,
-                    "•••• •••••• •1004",
-                    "DEMO USER",
-                    "08/29",
-                );
-            }
-            credentials_card(ui).show(ui, |ui| {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        username_field(ui, &item.user);
-                        let copied_user =
-                            effects::is_copied(ui, self.copied_feedback.as_ref(), "demo-username");
-                        if effects::copy_tool(ui, "Copy username", copied_user, false) {
-                            self.mark_copied("demo-username");
-                            self.preview_notice();
-                        }
-                    });
-                hairline_divider(ui);
-                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .justify(Justify::SpaceBetween)
-                        .show(ui, |ui| {
-                            TextRole::Section
-                                .text(ui.msg("Password"))
-                                .color(MUTED)
-                                .show(ui);
-                            if tool(
-                                ui,
-                                if self.reveal { "eye-off" } else { "eye" },
-                                if self.reveal {
-                                    "Hide password"
-                                } else {
-                                    "Show password"
-                                },
-                                false,
-                            ) {
-                                self.reveal = !self.reveal;
-                            }
-                        });
-                    let displayed_password = if self.reveal {
-                        effects::cipher_scramble(ui, "sample-only-7X!", true)
-                    } else {
-                        effects::cipher_scramble(ui, "", false);
-                        "••••••••••••••••".to_owned()
-                    };
-                    TextRole::Title2
-                        .emphasized()
-                        .text(&displayed_password)
-                        .font_family("monospace")
-                        .show(ui);
-                    effects::strength_meter(ui, 98., "Strong · unique");
-                });
-                hairline_divider(ui);
-                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                    TextRole::Section
-                        .text(ui.msg("One-time code"))
-                        .color(MUTED)
-                        .show(ui);
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .show(ui, |ui| {
-                            column().grow(1.).show(ui, |ui| {
-                                TextRole::Title1
-                                    .text("522 · 719")
-                                    .color(Color::Accent)
-                                    .weight(700)
-                                    .font_family("monospace")
-                                    .show(ui);
-                            });
-                            let countdown = demo_totp_remaining(ui, 30);
-                            totp_countdown(ui, countdown);
-                        });
-                    TextRole::Callout
-                        .text(ui.msg("Demonstration code"))
-                        .color(MUTED)
-                        .show(ui);
-                });
-            });
-            column().width_full().gap(8.).show(ui, |ui| {
-                TextRole::Section
-                    .text(ui.msg("Website"))
-                    .color(MUTED)
-                    .show(ui);
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        glyph(ui, "external", 16., Color::Accent);
-                        let site = if item.site.is_empty() {
-                            ui.msg("No website").into()
-                        } else {
-                            format!("https://{}", item.site)
-                        };
-                        column().width_full().grow(1.).show(ui, |ui| {
-                            TextRole::Body.text(&site).color(INK).show(ui);
-                        });
-                    });
-            });
-            plico_ui::group()
-                .padding_x(14.)
-                .padding_y(8.)
-                .gap(2.)
-                .show(ui, |ui| {
-                    meta(ui, "person", "Vault", ui.msg("My vault"));
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .padding_y(4.)
-                        .show(ui, |ui| {
-                            glyph(ui, "key", 16., Color::Literal(0x6366f1));
-                            column().grow(1.).show(ui, |ui| {
-                                TextRole::Body.text(ui.msg("Passkey")).color(INK).show(ui);
-                            });
-                            if item.has_passkey {
-                                row()
-                                    .padding_x(7.)
-                                    .padding_y(2.)
-                                    .radius(4.)
-                                    .background(ui.theme().subtle(Color::Accent))
-                                    .border(1., ui.theme().subtle_border(Color::Accent))
-                                    .show(ui, |ui| {
-                                        TextRole::Section
-                                            .text(ui.msg("1 passkey"))
-                                            .color(Color::Accent)
-                                            .show(ui);
-                                    });
-                            } else {
-                                TextRole::Body
-                                    .text(ui.msg("Not configured"))
-                                    .color(MUTED)
-                                    .show(ui);
-                            }
-                        });
-                    self.health.show_findings(ui, &item.id);
-                });
-            column().width_full().gap(6.).show(ui, |ui| {
-                TextRole::Section
-                    .text(ui.msg("Notes"))
-                    .color(MUTED)
-                    .show(ui);
-                TextRole::Body
-                    .text(ui.msg("Recovery codes are in the “Account recovery” note."))
-                    .show(ui);
-            });
-            hairline_divider(ui);
-            column().width_full().gap(8.).show(ui, |ui| {
-                row()
-                    .width_full()
-                    .justify(Justify::SpaceBetween)
-                    .align(Align::Center)
-                    .show(ui, |ui| {
-                        TextRole::Section
-                            .text(ui.msg("Attachments"))
-                            .color(MUTED)
-                            .show(ui);
-                        TextRole::Callout
-                            .text(ui.msg("2 files"))
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                for (name, size) in [
-                    ("recovery-codes.txt", "912 bytes"),
-                    ("backup-2fa.pdf", "48 KB"),
-                ] {
-                    ui.keyed(name, |ui| {
-                        attachment_row().show(ui, |ui| {
-                            glyph(ui, "note", 18., MUTED);
-                            column().grow(1.).gap(2.).show(ui, |ui| {
-                                TextRole::Body.text(name).weight(500).show(ui);
-                                TextRole::Callout.text(size).color(MUTED).show(ui);
-                            });
-                            if tool(ui, "eye", &format!("Preview {name}"), false) {
-                                self.preview_notice();
-                            }
-                        });
-                    });
-                }
-            });
-            self.show_item_id_section(ui, &item.id);
-            TextRole::Callout
-                .text(ui.msg("Sample data · no connection to Bitwarden or Vaultwarden"))
-                .color(MUTED)
-                .show(ui);
-        });
-    }
-
-    fn preview_notice(&mut self) {
-        self.notice = "Visual preview only · these are sample values and attachments.".into();
-    }
-
-    /// Item actions live in the window header, as in Triwarden, instead of
-    /// taking a row above the detail cards.
-    #[component]
-    pub(crate) fn show_item_actions(&mut self, ui: &mut Ui, item: &Item, editable: bool) {
-        if item.deleted {
-            column().max_width(90.).show(ui, |ui| {
-                text(ui.msg("In Trash"))
-                    .color(MUTED)
-                    .ellipsis(true)
-                    .show(ui);
-            });
-            if button(ui.msg("Restore item"))
-                .icon(icons::get("restore"))
-                .primary()
-                .disabled(self.busy)
-                .show(ui)
-                .clicked()
-            {
-                self.action(&item.id, "restore");
-            }
-            if toolbar_tool(ui, "trash", "Delete permanently", self.busy) {
-                self.ask(&item.id, "purge");
-            }
-            return;
-        }
-        if button_base(ui.msg("Edit item"))
-            .height(radix::CONTROL)
-            .padding_x(12.)
-            .gap(6.)
-            .radius(RADIUS)
-            .border(1., EDGE)
-            .background(Color::Panel)
-            .hover_background(Color::ControlHover)
-            .center()
-            .shrink(0.)
-            .disabled(self.busy || !editable)
-            .show_children(ui, |ui| {
-                glyph(ui, "edit", radix::ICON_SIZE, INK);
-                TextRole::Label.text(ui.msg("Edit")).color(INK).show(ui);
-            })
-            .response
-            .clicked()
-        {
-            self.request(Request::Edit(item.id.clone()));
-        }
-        row()
-            .height(radix::CONTROL)
-            .align(Align::Center)
-            .gap(1.)
-            .padding_x(2.)
-            .radius(RADIUS)
-            .background(Color::Control)
-            .border(1., EDGE)
-            .show(ui, |ui| {
-                for (icon_name, label, active, action) in [
-                    (
-                        "star",
-                        if item.favorite {
-                            "Unfavorite"
-                        } else {
-                            "Favorite"
-                        },
-                        item.favorite,
-                        "fav",
-                    ),
-                    ("copy", "Duplicate item", false, "clone"),
-                    (
-                        "archive",
-                        if item.archived {
-                            "Unarchive"
-                        } else {
-                            "Archive item"
-                        },
-                        item.archived,
-                        "archive",
-                    ),
-                    ("folder", "Move to folder", false, "move"),
-                    ("trash", "Move to trash", false, "trash"),
-                ] {
-                    if ui.keyed(action, |ui| {
-                        button_base(ui.msg(label))
-                            .size(26., 26.)
-                            .padding(0.)
-                            .radius(5.)
-                            .border(0., EDGE)
-                            .center()
-                            .background(Color::Rgba(0))
-                            .hover_background(Color::ControlHover)
-                            .disabled(self.busy || !editable)
-                            .tooltip(ui.msg(label))
-                            .show_children(ui, |ui| {
-                                glyph(
-                                    ui,
-                                    icon_name,
-                                    14.,
-                                    if active {
-                                        Color::Literal(0xc39831)
-                                    } else {
-                                        MUTED
-                                    },
-                                );
-                            })
-                            .response
-                            .clicked()
-                    }) {
-                        match action {
-                            "fav" => self.action(
-                                &item.id,
-                                if item.favorite {
-                                    "unfavorite"
-                                } else {
-                                    "favorite"
-                                },
-                            ),
-                            "clone" => self.action(&item.id, "clone"),
-                            "archive" => self.action(
-                                &item.id,
-                                if item.archived {
-                                    "unarchive"
-                                } else {
-                                    "archive"
-                                },
-                            ),
-                            "move" => self.open_move_dialog(vec![item.id.clone()]),
-                            "trash" => self.ask(&item.id, "trash"),
-                            _ => {}
-                        }
-                    }
-                }
-            });
-    }
-
-    #[component]
-    fn show_live_detail(&mut self, ui: &mut Ui, item: &Item, compact: bool) {
-        let details = self.details.take();
-        let editable = details.as_ref().is_some_and(|d| d.editable);
-        let style = vault_layout::style(ui).detail;
-        radix::page(ui, compact).clip(true).show(ui, |ui| {
-            detail_heading(ui, compact).wrap(true).show(ui, |ui| {
-                row()
-                    .width(0.)
-                    .grow(1.)
-                    .min_width(200.)
-                    .align(Align::Center)
-                    .gap(16.)
-                    .show(ui, |ui| {
-                        brand(ui, item, style.icon as f32);
-                        column()
-                            .width(0.)
-                            .grow(1.)
-                            .min_width(0.)
-                            .gap(3.)
-                            .show(ui, |ui| {
-                                TextRole::Title1
-                                    .emphasized()
-                                    .text(&item.name)
-                                    .font_size(style.title as f32)
-                                    .line_height(style.title as f32 + 8.)
-                                    .show(ui);
-                                TextRole::Body
-                                    .text(
-                                        details
-                                            .as_ref()
-                                            .and_then(|d| d.uris.first())
-                                            .map_or(ui.msg(kind_label(&item.kind)), String::as_str),
-                                    )
-                                    .ellipsis(true)
-                                    .color(MUTED)
-                                    .show(ui);
-                            });
-                    });
-                let loading_visible = self.detail_ticket.is_some()
-                    && self.selected != item.id
-                    && self.detail_loading_started_at.is_some_and(|started| {
-                        let reveal_at =
-                            started.saturating_add(std::time::Duration::from_millis(180));
-                        if ui.now() < reveal_at {
-                            ui.request_rebuild_at(reveal_at);
-                            false
-                        } else {
-                            true
-                        }
-                    });
-                if loading_visible {
-                    let progress = loop_progress(
-                        ui,
-                        "detail-switch-progress",
-                        std::time::Duration::from_millis(900),
-                        plico::Easing::Linear,
-                    );
-                    row()
-                        .shrink(0.)
-                        .align(Align::Center)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            progress_ring_sized(
-                                ui,
-                                progress.max(0.08),
-                                20.,
-                                2.,
-                                Color::Accent,
-                                EDGE,
-                            );
-                            TextRole::Callout
-                                .text(ui.msg("Opening…"))
-                                .color(MUTED)
-                                .show(ui);
-                        });
-                } else {
-                    row()
-                        .shrink(0.)
-                        .align(Align::Center)
-                        .gap(4.)
-                        .show(ui, |ui| {
-                            self.show_item_actions(ui, item, editable);
-                        });
-                }
-            });
-            // While details round-trip, keep the pane's shape: same-sized
-            // placeholder cards pulse in place of the real fields, so switching items never
-            // collapses and re-expands the layout. Screen readers get one Loading status.
-            if details.is_none()
-                && self.item_confirmation.locked_details.as_deref() == Some(item.id.as_str())
-            {
-                plico_ui::group().padding(16.).gap(8.).show(ui, |ui| {
-                    text(ui.msg("This item is protected by your master password."))
-                        .color(MUTED)
-                        .show(ui);
-                    if button(ui.msg("Confirm master password"))
-                        .disabled(self.busy)
-                        .show(ui)
-                        .clicked()
-                    {
-                        self.require_item_confirmation(
-                            Box::new(Request::Details(item.id.clone())),
-                            None,
-                        );
-                    }
-                });
-            }
-            if details.is_none() && self.detail_ticket.is_some() {
-                hairline_divider(ui);
-                let pulse = loop_progress(
-                    ui,
-                    "detail-pulse",
-                    std::time::Duration::from_millis(1200),
-                    plico::Easing::EaseInOut,
-                );
-                let shade = 0.55 + 0.45 * pulse;
-                plico_ui::group()
-                    .padding_x(14.)
-                    .padding_y(12.)
-                    .gap(8.)
-                    .show(ui, |ui| {
-                        TextRole::Callout
-                            .text(ui.msg("Loading details"))
-                            .color(MUTED)
-                            .show(ui);
-                        skeleton_bone(ui, shade);
-                    });
-                plico_ui::group()
-                    .padding_x(14.)
-                    .padding_y(12.)
-                    .gap(8.)
-                    .show(ui, |ui| {
-                        TextRole::Callout
-                            .text(ui.msg("Loading fields"))
-                            .color(MUTED)
-                            .show(ui);
-                        skeleton_bone(ui, shade);
-                        skeleton_bone(ui, shade);
-                    });
-            }
-            if let Some(detail) = &details {
-                hairline_divider(ui);
-                if detail.kind == "card" {
-                    self.show_live_card_section(ui, item, detail);
-                }
-                self.show_live_credentials_section(ui, item, detail);
-                self.health.show_findings(ui, &item.id);
-                self.show_live_passkeys_section(ui, detail);
-                self.show_live_metadata_section(ui, item, detail);
-                if !detail.fields.is_empty() {
-                    self.show_live_custom_fields(ui, detail);
-                }
-                let can_change_attachments = detail.editable && !detail.deleted;
-                if !detail.attachments.is_empty() || can_change_attachments {
-                    self.show_live_attachments(ui, item, detail, can_change_attachments);
-                }
-                self.show_item_id_section(ui, &item.id);
-            }
-            TextRole::Callout
-                .text(idle_lock_label(ui, self.active_security.auto_lock_minutes))
-                .color(MUTED)
-                .show(ui);
-        });
-        self.details = details;
-    }
-
-    #[component]
-    fn show_live_card_section(&mut self, ui: &mut Ui, item: &Item, detail: &ItemDetails) {
-        let display_num = detail
-            .card_number
-            .as_deref()
-            .map(|number| {
-                if self.reveal_card_number {
-                    self.shown_card_number.as_deref().map_or_else(
-                        || mask_card_number(number, detail.card_brand.as_deref()),
-                        |s| s.to_owned(),
-                    )
-                } else {
-                    mask_card_number(number, detail.card_brand.as_deref())
-                }
-            })
-            .unwrap_or_else(|| "•••• •••• •••• ••••".into());
-        let expiry = match (
-            detail.card_exp_month.as_deref(),
-            detail.card_exp_year.as_deref(),
-        ) {
-            (Some(m), Some(y)) => format!("{m}/{y}"),
-            _ => String::new(),
+        let session = &mut self.session;
+        let mut pane = DetailPane {
+            busy: self.busy,
+            feedback: session.copied_feedback.as_ref(),
+            visible: &mut session.show_item_id,
+            revealed: &mut session.revealed,
+            health: &session.health,
         };
-        row()
-            .width_full()
-            .gap(18.)
-            .wrap(true)
-            .align(Align::Stretch)
-            .show(ui, |ui| {
-                effects::payment_card_visual(
-                    ui,
-                    detail.card_brand.as_deref().unwrap_or(&detail.name),
-                    &display_num,
-                    detail.cardholder_name.as_deref().unwrap_or(""),
-                    &expiry,
-                );
-                plico_ui::group()
-                    .width(0.)
-                    .grow(1.)
-                    .min_width(240.)
-                    .min_height(216.)
-                    .padding(14.)
-                    .gap(6.)
-                    .justify(Justify::Center)
-                    .show(ui, |ui| {
-                        if let Some(number) = detail.card_number.as_deref() {
-                            let masked = mask_card_number(number, detail.card_brand.as_deref());
-                            let full_number_is_local =
-                                number.chars().filter(char::is_ascii_digit).count() > 4;
-                            row()
-                                .width_full()
-                                .align(Align::Center)
-                                .gap(6.)
-                                .show(ui, |ui| {
-                                    column().width(0.).grow(1.).min_width(0.).gap(2.).show(
-                                        ui,
-                                        |ui| {
-                                            TextRole::Section
-                                                .text(ui.msg("Card number"))
-                                                .color(MUTED)
-                                                .show(ui);
-                                            TextRole::Label
-                                                .text(if self.reveal_card_number {
-                                                    self.shown_card_number
-                                                        .as_deref()
-                                                        .map_or(masked.as_str(), |n| n.as_str())
-                                                } else {
-                                                    masked.as_str()
-                                                })
-                                                .font_family("monospace")
-                                                .ellipsis(true)
-                                                .show(ui);
-                                        },
-                                    );
-                                    let copied_card = effects::is_copied(
-                                        ui,
-                                        self.copied_feedback.as_ref(),
-                                        "card-number",
-                                    );
-                                    if effects::copy_tool(
-                                        ui,
-                                        "Copy card number",
-                                        copied_card,
-                                        self.busy,
-                                    ) {
-                                        self.mark_copied("card-number");
-                                        if full_number_is_local {
-                                            self.copy_text(zeroize::Zeroizing::new(
-                                                number.to_owned(),
-                                            ));
-                                        } else {
-                                            self.request(Request::CopyField {
-                                                id: item.id.clone(),
-                                                field: "cardNumber".into(),
-                                            });
-                                        }
-                                    }
-                                    let (icon_name, label) = if self.reveal_card_number {
-                                        ("eye-off", "Hide card number")
-                                    } else {
-                                        ("eye", "Show card number")
-                                    };
-                                    if tool(ui, icon_name, label, self.busy) {
-                                        if self.reveal_card_number {
-                                            self.reveal_card_number = false;
-                                            self.shown_card_number = None;
-                                            ui.request_rebuild();
-                                        } else if full_number_is_local {
-                                            self.shown_card_number =
-                                                Some(zeroize::Zeroizing::new(number.to_owned()));
-                                            self.reveal_card_number = true;
-                                            ui.request_rebuild();
-                                        } else {
-                                            self.request(Request::RevealCardNumber(
-                                                item.id.clone(),
-                                            ));
-                                        }
-                                    }
-                                });
-                            hairline_divider(ui);
-                        }
-                        if let Some(holder) = detail.cardholder_name.as_deref() {
-                            meta(ui, "person", "Cardholder", holder);
-                        }
-                        if let Some(brand_name) = detail.card_brand.as_deref() {
-                            meta(ui, "card", "Card brand", brand_name);
-                        }
-                        if !expiry.is_empty() {
-                            meta(ui, "clock", "Expires", &expiry);
-                        }
-                    });
-            });
-    }
-
-    #[component]
-    fn show_live_credentials_section(&mut self, ui: &mut Ui, item: &Item, detail: &ItemDetails) {
-        let username = detail.username.as_deref().filter(|s| !s.is_empty());
-        if username.is_none() && !detail.has_password && !detail.has_totp {
-            return;
-        }
-        credentials_card(ui).show(ui, |ui| {
-            if let Some(username) = username {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        username_field(ui, username);
-                        if tool(ui, "copy", "Copy username", self.busy) {
-                            self.request(Request::CopyField {
-                                id: item.id.clone(),
-                                field: "username".into(),
-                            });
-                        }
-                    });
-                if detail.has_password || detail.has_totp {
-                    hairline_divider(ui);
-                }
-            }
-            if detail.has_password {
-                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                    row()
-                        .width_full()
-                        .justify(Justify::SpaceBetween)
-                        .align(Align::Center)
-                        .show(ui, |ui| {
-                            TextRole::Section
-                                .text(ui.msg("Password"))
-                                .color(MUTED)
-                                .show(ui);
-                            row().gap(4.).show(ui, |ui| {
-                                if tool(
-                                    ui,
-                                    if self.reveal { "eye-off" } else { "eye" },
-                                    if self.reveal {
-                                        "Hide password"
-                                    } else {
-                                        "Show password"
-                                    },
-                                    self.busy,
-                                ) {
-                                    if self.reveal {
-                                        self.reveal = false;
-                                        self.shown_password = None;
-                                    } else {
-                                        self.request(Request::Reveal(item.id.clone()));
-                                    }
-                                }
-                                if tool(ui, "copy", "Copy password", self.busy) {
-                                    self.request(Request::CopyField {
-                                        id: item.id.clone(),
-                                        field: "password".into(),
-                                    });
-                                }
-                            });
-                        });
-                    let displayed_password = if self.reveal {
-                        let secret = self.shown_password.as_deref().map_or("", String::as_str);
-                        effects::cipher_scramble(ui, secret, true)
-                    } else {
-                        effects::cipher_scramble(ui, "", false);
-                        "••••••••••••".to_owned()
-                    };
-                    TextRole::Title2
-                        .emphasized()
-                        .text(&displayed_password)
-                        .font_family("monospace")
-                        .show(ui);
-                    if self.reveal
-                        && let Some(secret) = self.shown_password.as_deref()
-                        && !secret.is_empty()
-                    {
-                        let bits = effects::password_entropy_bits(secret);
-                        let (label, _) = effects::strength_meta(bits);
-                        effects::strength_meter(ui, bits, label);
-                    }
-                    if !item.deleted && !item.archived && item.id == self.selected {
-                        self.show_exposure(ui, &item.id);
-                    }
-                });
-            }
-            if detail.has_totp {
-                if detail.has_password {
-                    hairline_divider(ui);
-                }
-                column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                    TextRole::Section
-                        .text(ui.msg("One-time code"))
-                        .color(MUTED)
-                        .show(ui);
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .show(ui, |ui| {
-                            column().grow(1.).show(ui, |ui| {
-                                TextRole::Title1
-                                    .text(
-                                        self.code
-                                            .as_ref()
-                                            .map_or("— — — — — —", |c| c.code.as_str()),
-                                    )
-                                    .color(Color::Accent)
-                                    .weight(700)
-                                    .font_family("monospace")
-                                    .show(ui);
-                            });
-                            if let (Some(code), Some(received_at)) =
-                                (&self.code, self.code_received_at)
-                            {
-                                let countdown = live_totp_remaining(ui, code, received_at);
-                                totp_countdown(ui, countdown);
-                            }
-                        });
-                    row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                        if button(ui.msg("Generate current code"))
-                            .icon(icons::get("clock"))
-                            .ghost()
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.request(Request::Totp(item.id.clone()));
-                        }
-                        let current = self.code.as_ref().map(|code| code.code.clone());
-                        if button(ui.msg("Copy code"))
-                            .icon(icons::get("copy"))
-                            .ghost()
-                            .disabled(self.busy || current.is_none())
-                            .show(ui)
-                            .clicked()
-                            && let Some(code) = current
-                        {
-                            self.copy_text(zeroize::Zeroizing::new(code));
-                        }
-                    });
-                });
-            }
-        });
-    }
-
-    #[component]
-    fn show_exposure(&mut self, ui: &mut Ui, id: &str) {
-        if let Some((_, count)) = self.exposure.as_ref().filter(|(checked, _)| checked == id) {
-            if *count == 0 {
-                text(ui.msg("No match in Pwned Passwords."))
-                    .color(MUTED)
-                    .show(ui);
-            } else {
-                text(if ui.chinese() {
-                    format!("此密码已在泄露数据中出现 {count} 次，请更改密码。")
+        let action = if session.authenticated {
+            let loading = session.detail_ticket.is_some();
+            let data = LiveDetail {
+                details: session.details.as_ref(),
+                totp: &session.totp,
+                selected: &session.selected,
+                account_email: &session.account_email,
+                folders: &session.folders,
+                locked: session.item_confirmation.locked_details.as_deref()
+                    == Some(item.id.as_str()),
+                loading,
+                switch_started: if loading && session.selected != item.id {
+                    session.detail_loading_started_at
                 } else {
-                    format!("Seen {count} times in breaches. Change this password.")
-                })
-                .color(Color::Danger)
-                .show(ui);
-            }
+                    None
+                },
+                transfer_dialog: session.transfer_dialog,
+                auto_lock_minutes: self.settings.active_security.auto_lock_minutes,
+            };
+            pane.live(ui, item, compact, data)
+        } else {
+            pane.preview(ui, item, compact)
+        };
+        if let Some(action) = action {
+            self.apply_detail(ui, &item.id, action);
         }
-        if self.confirm_exposure.as_deref() == Some(id) {
-            TextRole::Callout.text(ui.msg("Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.")).color(MUTED).show(ui);
-            row().width_full().gap(6.).wrap(true).show(ui, |ui| {
-                if button(ui.msg("Cancel")).ghost().show(ui).clicked() {
-                    self.confirm_exposure = None;
+    }
+
+    fn apply_detail(&mut self, ui: &mut Ui, id: &str, action: Action) {
+        use crate::transfer::TransferIntent;
+        match action {
+            Action::Copy(value) => self.copy_text(value),
+            Action::CopyField(field) => self.request(Request::CopyField {
+                id: id.to_owned(),
+                field: field.into(),
+            }),
+            Action::CopyCard(number) => {
+                self.mark_copied("card-number");
+                if let Some(number) = number {
+                    self.copy_text(number);
+                } else {
+                    self.request(Request::CopyField {
+                        id: id.to_owned(),
+                        field: "cardNumber".into(),
+                    });
                 }
-                if button(ui.msg("Check online"))
-                    .disabled(self.busy)
-                    .show(ui)
-                    .clicked()
+            }
+            Action::CopyId => {
+                self.mark_copied("item-id");
+                self.copy_item_id(id);
+            }
+            Action::Reveal => self.request(Request::Reveal(id.to_owned())),
+            Action::RevealCardNumber => self.request(Request::RevealCardNumber(id.to_owned())),
+            Action::RevealCustomField(id, index) => {
+                self.request(Request::RevealCustomField { id, index })
+            }
+            Action::CheckExposure => self.request(Request::CheckExposure(id.to_owned())),
+            Action::Totp => self.request(Request::Totp(id.to_owned())),
+            Action::History(history::Intent::Copy(index)) => {
+                let history = &self.session.revealed.history;
+                if history.visible
+                    && let Some((_, password)) = history.entries.get(index)
                 {
-                    self.confirm_exposure = None;
-                    self.exposure = None;
-                    self.request(Request::CheckExposure(id.to_owned()));
+                    self.copy_text(password.clone());
                 }
-            });
-        } else if button(ui.msg("Check for breaches"))
-            .ghost()
-            .icon(icons::get("shield"))
-            .disabled(self.busy)
-            .show(ui)
-            .clicked()
-        {
-            self.confirm_exposure = Some(id.to_owned());
+            }
+            Action::History(history::Intent::Load) => {
+                self.request(Request::PasswordHistory(id.to_owned()));
+                self.session.revealed.history.ticket = self.pending;
+            }
+            Action::Upload => {
+                self.choose_transfer_file(TransferIntent::UploadAttachment { id: id.to_owned() })
+            }
+            Action::Download(attachment, filename) => {
+                self.choose_transfer_file(TransferIntent::DownloadAttachment {
+                    id: id.to_owned(),
+                    attachment,
+                    filename,
+                })
+            }
+            Action::DeleteAttachment(attachment, name) => {
+                self.session.confirm_action = None;
+                self.session.attachment_delete = Some((id.to_owned(), attachment, name));
+                self.session.confirm_modal_open = true;
+            }
+            Action::PreviewUsername | Action::PreviewAttachment => {
+                if matches!(action, Action::PreviewUsername) {
+                    self.mark_copied("demo-username");
+                }
+                self.notice =
+                    "Visual preview only · these are sample values and attachments.".into();
+            }
+            Action::Confirm => {
+                self.require_item_confirmation(Box::new(Request::Details(id.to_owned())), None)
+            }
+            Action::Item(command) => self.apply_item_action(ui, id.to_owned(), command),
         }
     }
-    #[component]
-    fn show_live_passkeys_section(&self, ui: &mut Ui, detail: &ItemDetails) {
-        if detail.passkeys.is_empty() {
-            return;
-        }
-        hairline_divider(ui);
-        column().width_full().gap(10.).show(ui, |ui| {
-            TextRole::Section
-                .text(format!("Passkeys · {}", detail.passkeys.len()))
-                .color(MUTED)
-                .show(ui);
-            for (index, passkey) in detail.passkeys.iter().enumerate() {
-                ui.keyed(index as u64, |ui| {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .padding_x(10.)
-                        .padding_y(8.)
-                        .radius(RADIUS)
-                        .background(Color::Control)
-                        .border(1., EDGE)
-                        .show(ui, |ui| {
-                            glyph(ui, "key", 16., Color::Accent);
-                            column()
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .gap(2.)
-                                .show(ui, |ui| {
-                                    TextRole::Label
-                                        .text(passkey.rp_name.as_deref().unwrap_or(&passkey.rp_id))
-                                        .ellipsis(true)
-                                        .show(ui);
-                                    let account = passkey
-                                        .user_display_name
-                                        .as_deref()
-                                        .or(passkey.user_name.as_deref())
-                                        .unwrap_or("Account name unavailable");
-                                    TextRole::Callout
-                                        .text(account)
-                                        .color(MUTED)
-                                        .ellipsis(true)
-                                        .show(ui);
-                                });
-                            TextRole::Callout
-                                .text(relative_time(ui, unix_seconds(), passkey.created_at))
-                                .color(MUTED)
-                                .show(ui);
-                        });
-                });
-            }
-        });
-    }
-
-    #[component]
-    fn show_live_metadata_section(&mut self, ui: &mut Ui, item: &Item, detail: &ItemDetails) {
-        hairline_divider(ui);
-        column().width_full().gap(8.).show(ui, |ui| {
-            for (index, uri) in detail.uris.iter().enumerate() {
-                if copyable_field(ui, index, ui.msg("Website"), uri, "Copy website", self.busy) {
-                    self.copy_text(zeroize::Zeroizing::new(uri.clone()));
-                }
-            }
-            meta(ui, "person", "Vault", &self.account_email);
-            if let Some(folder) = detail
-                .folder_id
-                .as_deref()
-                .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
-            {
-                let path = folder
-                    .name
-                    .split('/')
-                    .map(str::trim)
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" › ");
-                meta(ui, "folder", "Folder", &path);
-            }
-            for (label, value) in [
-                ("Title", detail.identity_title.as_deref()),
-                ("First name", detail.first_name.as_deref()),
-                ("Middle name", detail.middle_name.as_deref()),
-                ("Last name", detail.last_name.as_deref()),
-                ("Email", detail.email.as_deref()),
-                ("Phone", detail.phone.as_deref()),
-            ] {
-                if let Some(value) = value {
-                    ui.keyed(label, |ui| meta(ui, "person", label, value));
-                }
-            }
-            if detail.kind == "ssh-key" {
-                if let Some(public_key) = detail.ssh_public_key.as_deref() {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            column().grow(1.).show(ui, |ui| {
-                                TextRole::Callout
-                                    .text(ui.msg("Public key"))
-                                    .color(MUTED)
-                                    .show(ui);
-                            });
-                            if tool(ui, "copy", "Copy public key", self.busy) {
-                                self.copy_text(zeroize::Zeroizing::new(public_key.to_owned()));
-                            }
-                        });
-                    TextRole::Callout
-                        .text(public_key)
-                        .font_family("monospace")
-                        .show(ui);
-                }
-                if let Some(fingerprint) = detail.ssh_fingerprint.as_deref() {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .padding_y(4.)
-                        .show(ui, |ui| {
-                            glyph(ui, "key", 16., MUTED);
-                            column().grow(1.).show(ui, |ui| {
-                                text(ui.msg("Fingerprint")).show(ui);
-                            });
-                            TextRole::Callout
-                                .text(fingerprint)
-                                .font_family("monospace")
-                                .color(MUTED)
-                                .show(ui);
-                            if tool(ui, "copy", "Copy fingerprint", self.busy) {
-                                self.copy_text(zeroize::Zeroizing::new(fingerprint.to_owned()));
-                            }
-                        });
-                }
-                if detail.has_private_key {
-                    meta(ui, "lock", "Private key", "Available");
-                }
-            }
-            if detail.kind == "identity" {
-                let address = [
-                    detail.address1.as_deref(),
-                    detail.address2.as_deref(),
-                    detail.address3.as_deref(),
-                ]
-                .into_iter()
-                .flatten()
-                .filter(|line| !line.trim().is_empty())
-                .collect::<Vec<_>>()
-                .join(", ");
-                for (label, value) in [
-                    ("Company", detail.company.as_deref()),
-                    (
-                        "Address",
-                        Some(address.as_str()).filter(|value| !value.is_empty()),
-                    ),
-                    ("City", detail.city.as_deref()),
-                    ("State", detail.state.as_deref()),
-                    ("Postal code", detail.postal_code.as_deref()),
-                    ("Country", detail.country.as_deref()),
-                ] {
-                    if let Some(value) = value {
-                        ui.keyed(label, |ui| meta(ui, "person", label, value));
-                    }
-                }
-            }
-            for field in &detail.record_fields {
-                ui.keyed(field.label, |ui| {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(10.)
-                        .show(ui, |ui| {
-                            glyph(
-                                ui,
-                                if field.value.is_some() {
-                                    "note"
-                                } else {
-                                    "lock"
-                                },
-                                16.,
-                                MUTED,
-                            );
-                            column()
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .gap(3.)
-                                .show(ui, |ui| {
-                                    TextRole::Callout
-                                        .text(ui.msg(field.label))
-                                        .color(MUTED)
-                                        .show(ui);
-                                    TextRole::Body
-                                        .text(field.value.as_deref().unwrap_or("••••••••"))
-                                        .show(ui);
-                                });
-                            let label = if ui.chinese() {
-                                format!("复制{}", ui.msg(field.label))
-                            } else {
-                                format!("Copy {}", field.label)
-                            };
-                            if tool(ui, "copy", &label, self.busy) {
-                                if let Some(value) = &field.value {
-                                    self.copy_text(zeroize::Zeroizing::new(value.clone()));
-                                } else {
-                                    self.request(Request::CopyField {
-                                        id: item.id.clone(),
-                                        field: field.label.into(),
-                                    });
-                                }
-                            }
-                        });
-                });
-            }
-            if !detail.password_history.is_empty() {
-                let count = detail.password_history.len();
-                text(if ui.chinese() {
-                    format!("已保留 {count} 条历史密码")
-                } else {
-                    format!("{count} previous passwords retained")
-                })
-                .color(MUTED)
-                .show(ui);
-                if button(if self.reveal_history {
-                    ui.msg("Hide password history")
-                } else {
-                    ui.msg("Show password history")
-                })
-                .icon(icons::get("clock"))
-                .ghost()
-                .disabled(self.busy)
-                .show(ui)
-                .clicked()
-                {
-                    if self.reveal_history {
-                        self.reveal_history = false;
-                        self.history_ticket = None;
-                        ui.request_rebuild();
-                        self.previous_passwords.clear();
-                    } else {
-                        self.request(Request::PasswordHistory(item.id.clone()));
-                        self.history_ticket = self.pending;
-                    }
-                }
-                if self.reveal_history {
-                    for index in 0..self.previous_passwords.len() {
-                        let (timestamp, password) = &self.previous_passwords[index];
-                        let number = index + 1;
-                        let when = relative_time(ui, unix_seconds(), *timestamp);
-                        let label = if ui.chinese() {
-                            format!("历史密码 {number} · 上次使用：{when}")
-                        } else {
-                            format!("Previous password {number} · last used {when}")
-                        };
-                        if copyable_field(
-                            ui,
-                            index,
-                            &label,
-                            password,
-                            "Copy previous password",
-                            self.busy,
-                        ) {
-                            self.copy_text(password.clone());
-                        }
-                    }
-                }
-            }
-            if let Some(notes) = detail.notes.as_deref().filter(|s| !s.is_empty()) {
-                hairline_divider(ui);
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(8.)
-                    .show(ui, |ui| {
-                        column().grow(1.).show(ui, |ui| {
-                            TextRole::Section
-                                .text(ui.msg("Notes"))
-                                .color(MUTED)
-                                .show(ui);
-                        });
-                        if tool(ui, "copy", "Copy notes", self.busy) {
-                            self.copy_text(zeroize::Zeroizing::new(notes.to_owned()));
-                        }
-                    });
-                TextRole::Body.text(notes).show(ui);
-            }
-        });
-    }
-
-    #[component]
-    fn show_live_custom_fields(&mut self, ui: &mut Ui, detail: &ItemDetails) {
-        hairline_divider(ui);
-        column().width_full().gap(10.).show(ui, |ui| {
-            TextRole::Section
-                .text(ui.msg("Custom fields"))
-                .color(MUTED)
-                .show(ui);
-            for (index, field) in detail.fields.iter().enumerate() {
-                ui.keyed(index as u64, |ui| {
-                    row()
-                        .width_full()
-                        .align(Align::Center)
-                        .gap(8.)
-                        .show(ui, |ui| {
-                            let shown = self
-                                .shown_custom_field
-                                .as_ref()
-                                .filter(|(i, _)| *i == index && detail.id == self.selected)
-                                .map(|(_, value)| value.as_str());
-                            column()
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .gap(3.)
-                                .show(ui, |ui| {
-                                    TextRole::Callout
-                                        .text(field.name.as_deref().unwrap_or("Custom field"))
-                                        .color(MUTED)
-                                        .ellipsis(true)
-                                        .show(ui);
-                                    let value = if field.hidden {
-                                        shown.unwrap_or("••••••••••••")
-                                    } else if field.boolean {
-                                        field
-                                            .value
-                                            .as_deref()
-                                            .map(|v| if v == "true" { "Yes" } else { "No" })
-                                            .unwrap_or("No")
-                                    } else {
-                                        field.value.as_deref().unwrap_or_default()
-                                    };
-                                    TextRole::Body
-                                        .text(value)
-                                        .ellipsis(shown.is_none())
-                                        .show(ui);
-                                });
-                            if field.hidden {
-                                let visible = shown.is_some();
-                                let (icon, label) = if visible {
-                                    ("eye-off", "Hide field value")
-                                } else {
-                                    ("eye", "Show field value")
-                                };
-                                if tool(ui, icon, label, self.busy || detail.id != self.selected) {
-                                    self.shown_custom_field = None;
-                                    if !visible {
-                                        self.request(Request::RevealCustomField {
-                                            id: detail.id.clone(),
-                                            index,
-                                        });
-                                    }
-                                    ui.request_rebuild();
-                                }
-                            } else if !field.boolean
-                                && let Some(value) = field.value.as_deref()
-                                && tool(
-                                    ui,
-                                    "copy",
-                                    &format!(
-                                        "Copy {}",
-                                        field.name.as_deref().unwrap_or("custom field")
-                                    ),
-                                    self.busy,
-                                )
-                            {
-                                self.copy_text(zeroize::Zeroizing::new(value.to_owned()));
-                            }
-                        });
-                });
-            }
-        });
-    }
-
-    #[component]
-    fn show_live_attachments(
-        &mut self,
-        ui: &mut Ui,
-        item: &Item,
-        detail: &ItemDetails,
-        can_change: bool,
-    ) {
-        hairline_divider(ui);
-        column().width_full().gap(8.).show(ui, |ui| {
-            row()
-                .width_full()
-                .align(Align::Center)
-                .gap(8.)
-                .show(ui, |ui| {
-                    column().grow(1.).show(ui, |ui| {
-                        TextRole::Section
-                            .text(ui.msg("Attachments"))
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                    if can_change
-                        && button(ui.msg("Add file…"))
-                            .ghost()
-                            .disabled(self.busy || self.transfer_dialog)
-                            .show(ui)
-                            .clicked()
-                    {
-                        self.choose_transfer_file(
-                            crate::transfer::TransferIntent::UploadAttachment {
-                                id: item.id.clone(),
-                            },
-                        );
-                    }
-                });
-            for attachment in &detail.attachments {
-                ui.keyed(crate::model::business_key(&attachment.id), |ui| {
-                    attachment_row().show(ui, |ui| {
-                        glyph(ui, "file", 16., MUTED);
-                        column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                            text(&attachment.name).ellipsis(true).show(ui);
-                            if let Some(size) = &attachment.size {
-                                TextRole::Callout.text(size).color(MUTED).show(ui);
-                            }
-                        });
-                        if button(ui.msg("Download…"))
-                            .aria_label(format!("Download {}", attachment.name))
-                            .ghost()
-                            .disabled(self.busy || self.transfer_dialog)
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.choose_transfer_file(
-                                crate::transfer::TransferIntent::DownloadAttachment {
-                                    id: item.id.clone(),
-                                    attachment: attachment.id.clone(),
-                                    filename: attachment.name.clone(),
-                                },
-                            );
-                        }
-                        if can_change && tool(ui, "trash", "Delete attachment", self.busy) {
-                            self.confirm_action = None;
-                            self.attachment_delete = Some((
-                                item.id.clone(),
-                                attachment.id.clone(),
-                                attachment.name.clone(),
-                            ));
-                            self.confirm_modal_open = true;
-                        }
-                    });
-                });
-            }
-        });
-    }
-
-    #[component]
-    fn show_item_id_section(&mut self, ui: &mut Ui, id: &str) {
-        hairline_divider(ui);
-        column().width_full().gap(8.).show(ui, |ui| {
-            row()
-                .width_full()
-                .align(Align::Center)
-                .justify(Justify::SpaceBetween)
-                .show(ui, |ui| {
-                    TextRole::Section
-                        .text(ui.msg("Item ID"))
-                        .color(MUTED)
-                        .show(ui);
-                    let label = if self.show_item_id { "Hide" } else { "Show" };
-                    let aria = if self.show_item_id {
-                        "Hide item ID"
-                    } else {
-                        "Show item ID"
-                    };
-                    if button_base(aria)
-                        .height(22.)
-                        .padding_x(8.)
-                        .radius(6.)
-                        .border(0., EDGE)
-                        .background(Color::Rgba(0))
-                        .hover_background(Color::ControlHover)
-                        .center()
-                        .shrink(0.)
-                        .show_children(ui, |ui| {
-                            TextRole::Section.text(ui.msg(label)).color(MUTED).show(ui);
-                        })
-                        .response
-                        .clicked()
-                    {
-                        self.show_item_id = !self.show_item_id;
-                        ui.request_rebuild();
-                    }
-                });
-            if self.show_item_id {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(8.)
-                    .padding_x(10.)
-                    .padding_y(7.)
-                    .radius(RADIUS)
-                    .background(Color::Control)
-                    .border(1., EDGE)
-                    .show(ui, |ui| {
-                        column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                            TextRole::Callout
-                                .text(id)
-                                .font_family("monospace")
-                                .color(INK)
-                                .ellipsis(true)
-                                .show(ui);
-                        });
-                        let copied_id =
-                            effects::is_copied(ui, self.copied_feedback.as_ref(), "item-id");
-                        if effects::copy_tool(ui, "Copy item ID", copied_id, self.busy) {
-                            self.mark_copied("item-id");
-                            self.copy_item_id(id);
-                        }
-                    });
-            }
-        });
-    }
-
     pub fn action(&mut self, id: &str, action: &str) {
         self.request(Request::Action {
             id: id.into(),
@@ -1660,7 +409,143 @@ impl Warden {
     }
 
     pub fn ask(&mut self, id: &str, action: &str) {
-        self.confirm_action = Some((id.into(), action.into()));
-        self.confirm_modal_open = true;
+        self.session.confirm_action = Some((id.into(), action.into()));
+        self.session.confirm_modal_open = true;
     }
+}
+
+struct LiveDetail<'a> {
+    details: Option<&'a ItemDetails>,
+    totp: &'a TotpState,
+    selected: &'a str,
+    account_email: &'a str,
+    folders: &'a [VaultFolder],
+    locked: bool,
+    loading: bool,
+    switch_started: Option<Duration>,
+    auto_lock_minutes: u32,
+    transfer_dialog: bool,
+}
+
+impl DetailPane<'_> {
+    #[rustfmt::skip]
+    #[component]
+    fn live(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        compact: bool,
+        data: LiveDetail<'_>,
+    ) -> Option<Action> {
+        let mut action = None;
+        radix::page(ui, compact).clip(true).show(ui, |ui| {
+            action = live_heading(ui, item, compact, &data, self.busy);
+            if let Some(detail) = data.details {
+                action = self.sections(ui, item, detail, &data).or(action.take());
+            } else {
+                if data.locked {
+                    plico_ui::group().padding(16.).gap(8.).show(ui, |ui| {
+                        text(ui.msg("This item is protected by your master password.")).color(MUTED).show(ui);
+                        if button(ui.msg("Confirm master password")).disabled(self.busy).show(ui).clicked() {
+                            action = Some(Action::Confirm);
+                        }
+                    });
+                }
+                if data.loading {
+                    loading_details(ui);
+                }
+            }
+            TextRole::Callout.text(idle_lock_label(ui, data.auto_lock_minutes)).color(MUTED).show(ui);
+        });
+        action
+    }
+
+    #[rustfmt::skip]
+    #[component]
+    fn sections(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        detail: &ItemDetails,
+        data: &LiveDetail<'_>,
+    ) -> Option<Action> {
+        let mut action = None;
+        hairline_divider(ui);
+        if detail.kind == "card" {
+            action = credentials::card(ui, detail, self.revealed, self.feedback, self.busy);
+        }
+        action = credentials::login(
+            ui,
+            item,
+            detail,
+            self.revealed,
+            data.totp,
+            item.id == data.selected,
+            self.busy,
+        ).or(action.take());
+        self.health.show_findings(ui, &item.id);
+        credentials::passkeys(ui, detail);
+        action = metadata::show(
+            ui,
+            detail,
+            data.account_email,
+            data.folders,
+            &mut self.revealed.history,
+            self.busy,
+        ).or(action.take());
+        if !detail.fields.is_empty() {
+            action = fields::custom(ui, detail, data.selected, self.revealed, self.busy).or(action.take());
+        }
+        let can_change = detail.editable && !detail.deleted;
+        if !detail.attachments.is_empty() || can_change {
+            action = fields::attachments(ui, detail, can_change, self.busy, data.transfer_dialog).or(action.take());
+        }
+        if fields::item_id(ui, &item.id, self.visible, self.feedback, self.busy) {
+            action = Some(Action::CopyId);
+        }
+        action
+    }
+}
+
+#[rustfmt::skip]
+#[component]
+fn live_heading(
+    ui: &mut Ui,
+    item: &Item,
+    compact: bool,
+    data: &LiveDetail<'_>,
+    busy: bool,
+) -> Option<Action> {
+    let mut action = None;
+    let details = data.details;
+    let editable = details.as_ref().is_some_and(|d| d.editable);
+    detail_heading(ui, compact).wrap(true).show(ui, |ui| {
+        row().width(0.).grow(1.).min_width(200.).align(Align::Center).gap(16.).show(ui, |ui| {
+            let subtitle = details.and_then(|d| d.uris.first())
+                .map_or(ui.msg(kind_label(&item.kind)), String::as_str);
+            detail_identity(ui, item, subtitle, true);
+        });
+        let loading_visible = data.switch_started.is_some_and(|started| {
+            let reveal_at = started.saturating_add(std::time::Duration::from_millis(180));
+            if ui.now() < reveal_at {
+                ui.request_rebuild_at(reveal_at);
+                false
+            } else {
+                true
+            }
+        });
+        if loading_visible {
+            let progress = loop_progress(ui, "detail-switch-progress", std::time::Duration::from_millis(900),
+                plico::Easing::Linear);
+            row().shrink(0.).align(Align::Center).gap(8.).show(ui, |ui| {
+                progress_ring_sized(ui, progress.max(0.08), 20., 2., Color::Accent, EDGE);
+                TextRole::Callout.text(ui.msg("Opening…")).color(MUTED).show(ui);
+            });
+        } else {
+            row().shrink(0.).align(Align::Center).gap(4.).show(ui, |ui| {
+                action = item_actions(ui, item, editable, busy).map(Action::Item);
+            });
+        }
+    });
+    action
 }

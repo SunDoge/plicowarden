@@ -6,7 +6,7 @@ use plico_tree::prelude::*;
 impl Warden {
     #[component]
     pub(super) fn show_generator(&mut self, ui: &mut Ui) {
-        if self.generated.is_empty() && self.generator_error.is_none() {
+        if self.session.generated.is_empty() && self.session.generator_error.is_none() {
             self.generate();
         }
         let (generate_label, copy_label, value_label) = match self.generator_mode {
@@ -83,20 +83,20 @@ impl Warden {
                                     ui.keyed(label, |ui| {
                                         if choice(ui.msg(label), &mut self.generator_mode, mode).show(ui) {
                                             ui.request_rebuild();
-                                            self.generated.clear();
-                                            self.generator_error = None;
+                                            self.session.generated.clear();
+                                            self.session.generator_error = None;
                                         }
                                     });
                                 }
                             });
                     });
                 hairline_divider(ui);
-                let bits = if self.generated.is_empty() {
+                let bits = if self.session.generated.is_empty() {
                     0.
                 } else {
                     match self.generator_mode {
                         crate::generator::Mode::Password => {
-                            effects::password_entropy_bits(self.generated.as_str())
+                            effects::password_entropy_bits(self.session.generated.as_str())
                         }
                         crate::generator::Mode::Passphrase => {
                             (self.word_count.round() as f32) * 12.92
@@ -110,21 +110,21 @@ impl Warden {
                     .padding(18.)
                     .gap(12.)
                     .show(ui, |ui| {
-                        if !self.generated.is_empty() {
-                            effects::entropy_forge_backdrop(ui, bits, self.generated.as_str());
+                        if !self.session.generated.is_empty() {
+                            effects::entropy_forge_backdrop(ui, bits, self.session.generated.as_str());
                         }
                         TextRole::Subheadline.text(ui.msg(value_label)).weight(600)
                             .color(MUTED)
                             .show(ui);
-                        if let Some(error) = &self.generator_error {
+                        if let Some(error) = &self.session.generator_error {
                             text(ui.msg(&error.to_string())).color(Color::Danger).show(ui);
-                        } else if self.generated.is_empty() {
+                        } else if self.session.generated.is_empty() {
                             TextRole::Title3.text(ui.msg("Generate a value to see it here."))
                                 .color(MUTED)
                                 .show(ui);
                         } else {
                             let displayed =
-                                effects::cipher_scramble(ui, self.generated.as_str(), true);
+                                effects::cipher_scramble(ui, self.session.generated.as_str(), true);
                             TextRole::Title1.emphasized().text(&displayed)
                                 .font_family("monospace")
                                 .color(INK)
@@ -153,7 +153,7 @@ impl Warden {
                             }
                             let copied = effects::is_copied(
                                 ui,
-                                self.copied_feedback.as_ref(),
+                                self.session.copied_feedback.as_ref(),
                                 "generator",
                             );
                             if button(if copied { ui.msg("Copied") } else { ui.msg(copy_label) })
@@ -174,12 +174,12 @@ impl Warden {
                                         EDGE
                                     },
                                 )
-                                .disabled(self.generated.is_empty() || self.busy)
+                                .disabled(self.session.generated.is_empty() || self.busy)
                                 .show(ui)
                                 .clicked()
                             {
                                 self.mark_copied("generator");
-                                self.copy_text(self.generated.clone());
+                                self.copy_text(self.session.generated.clone());
                             }
                         });
                 });
@@ -206,7 +206,7 @@ impl Warden {
                                     .show(ui);
                                 self.generator_controls(ui);
                             });
-                        if !self.history.is_empty() {
+                        if !self.session.history.is_empty() {
                             scroll()
                                 .background(Color::Control)
                                 .radius(RADIUS)
@@ -220,7 +220,7 @@ impl Warden {
                                     TextRole::Callout.text(ui.msg("History")).weight(650)
                                         .color(INK)
                                         .show(ui);
-                                    let history: Vec<_> = self.history.iter().cloned().collect();
+                                    let history: Vec<_> = self.session.history.iter().cloned().collect();
                                     for (index, value) in history.iter().enumerate() {
                                         ui.keyed(index as u64, |ui| {
                                             row()

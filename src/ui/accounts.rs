@@ -116,7 +116,7 @@ fn account_list(ui: &mut Ui, app: &Warden, layout: AccountLayout) -> Option<Acti
         .show(ui, |ui| {
             scroll().width_full().height(height).gap(0.).show(ui, |ui| {
                 for (index, account) in app.saved_accounts.iter().enumerate() {
-                    let current = app.active_account_id.as_deref() == Some(&account.id);
+                    let current = app.session.active_account_id.as_deref() == Some(&account.id);
                     ui.keyed(crate::model::business_key(&account.id), |ui| {
                         if index > 0 {
                             hairline_divider(ui);

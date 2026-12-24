@@ -81,18 +81,19 @@ impl Warden {
         self.open_tool(Page::Health);
         self.notice.clear();
         self.error.clear();
-        if self.health.report.is_none() {
+        if self.session.health.report.is_none() {
             self.check_health();
         }
     }
 
     fn check_health(&mut self) {
-        if self.authenticated {
-            self.health = Default::default();
+        if self.session.authenticated {
+            self.session.health = Default::default();
             self.request(Request::VaultHealth);
         } else {
             let mut report = Report {
                 checked: self
+                    .session
                     .items
                     .iter()
                     .filter(|i| matches!(i.kind.as_str(), "login" | "card"))
@@ -109,7 +110,7 @@ impl Warden {
             ] {
                 report.flag(issue, id);
             }
-            self.health.update(report);
+            self.session.health.update(report);
         }
     }
 
@@ -140,7 +141,7 @@ impl Warden {
         if refresh {
             self.check_health();
         }
-        let Some(report) = self.health.report.as_ref() else {
+        let Some(report) = self.session.health.report.as_ref() else {
             text(if self.busy {
                 ui.msg("Checking logins and cards on this device…")
             } else {
@@ -150,7 +151,7 @@ impl Warden {
             .show(ui);
             return;
         };
-        let status = if self.authenticated {
+        let status = if self.session.authenticated {
             "Checked on this device"
         } else {
             "Demo results"
@@ -186,7 +187,7 @@ impl Warden {
                 menu.padding(6.).gap(2.).show(ui, |ui| {
                     for (index, &(issue, icon, label, _)) in CHECKS.iter().enumerate() {
                         let count = report.findings.get(&issue).map_or(0, |ids| ids.len());
-                        let active = index == self.health.selected;
+                        let active = index == self.session.health.selected;
                         let ink = if active { Color::Accent } else { INK };
                         ui.keyed(issue, |ui| {
                             if quiet_nav(ui.msg(label), active)
@@ -209,13 +210,13 @@ impl Warden {
                                 .response
                                 .clicked()
                             {
-                                self.health.selected = index;
-                                self.health.page = 0;
+                                self.session.health.selected = index;
+                                self.session.health.page = 0;
                             }
                         });
                     }
                 });
-                let (issue, _, label, help) = CHECKS[self.health.selected];
+                let (issue, _, label, help) = CHECKS[self.session.health.selected];
                 let ids = report.findings.get(&issue);
                 let pane = if narrow {
                     surface()
@@ -229,10 +230,11 @@ impl Warden {
                     if let Some(ids) = ids {
                         const LIMIT: usize = 40;
                         for item in self
+                            .session
                             .items
                             .iter()
                             .filter(|i| ids.contains(&i.id))
-                            .skip(self.health.page * LIMIT)
+                            .skip(self.session.health.page * LIMIT)
                             .take(LIMIT)
                         {
                             ui.keyed(&item.id, |ui| {
@@ -262,24 +264,24 @@ impl Warden {
                         if ids.len() > LIMIT {
                             row().gap(8.).align(Align::Center).show(ui, |ui| {
                                 if button(ui.msg("Previous"))
-                                    .disabled(self.health.page == 0)
+                                    .disabled(self.session.health.page == 0)
                                     .show(ui)
                                     .clicked()
                                 {
-                                    self.health.page -= 1;
+                                    self.session.health.page -= 1;
                                 }
                                 text(format!(
                                     "{} / {}",
-                                    self.health.page + 1,
+                                    self.session.health.page + 1,
                                     ids.len().div_ceil(LIMIT)
                                 ))
                                 .show(ui);
                                 if button(ui.msg("Next"))
-                                    .disabled((self.health.page + 1) * LIMIT >= ids.len())
+                                    .disabled((self.session.health.page + 1) * LIMIT >= ids.len())
                                     .show(ui)
                                     .clicked()
                                 {
-                                    self.health.page += 1;
+                                    self.session.health.page += 1;
                                 }
                             });
                         }
@@ -307,7 +309,7 @@ impl Warden {
             self.clear_search();
             self.set_filter("All Items");
             self.select(&id);
-            self.compact_detail = true;
+            self.session.compact_detail = true;
         }
     }
 }

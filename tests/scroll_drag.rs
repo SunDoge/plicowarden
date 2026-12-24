@@ -4,12 +4,14 @@ use plico_tree::{Size, TreeTester, widgets::ScrollAxis};
 #[test]
 fn dragging_over_unseen_groups_preserves_range_and_returns_to_start() {
     let mut app = plicowarden::PreviewConfig::default().app();
-    let items = app.items.clone();
+    let items = app.session.items.clone();
     for i in 1..9 {
-        app.items.extend(items.iter().cloned().map(|mut item| {
-            item.id = format!("{i}-{}", item.id);
-            item
-        }));
+        app.session
+            .items
+            .extend(items.iter().cloned().map(|mut item| {
+                item.id = format!("{i}-{}", item.id);
+                item
+            }));
     }
     let mut t = TreeTester::with_viewport(app, Size::new(1200., 800.));
     let (index, (rect, start, range)) = t

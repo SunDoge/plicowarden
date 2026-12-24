@@ -345,14 +345,14 @@ impl Warden {
         WorkspaceInput {
             width: ui.viewport_width() as u32,
             available: (ui.viewport_width() - left - right) as u32,
-            connected: self.authenticated,
+            connected: self.session.authenticated,
             utility: self.router.show(Page::Health)
                 || self.router.show(Page::Send)
                 || self.router.show(Page::Totp)
                 || self.router.show(Page::Generator),
             sidebar: self.sidebar,
-            overlay: self.compact_sidebar,
-            detail: self.compact_detail,
+            overlay: self.session.compact_sidebar,
+            detail: self.session.compact_detail,
             sections: self.sections,
             event,
         }
@@ -364,8 +364,8 @@ impl Warden {
     pub(super) fn navigate(&mut self, ui: &mut Ui, event: NavEvent) {
         let view = project(self.workspace_input(ui, event));
         self.sidebar = view.sidebar;
-        self.compact_sidebar = view.overlay;
-        self.compact_detail = view.detail;
+        self.session.compact_sidebar = view.overlay;
+        self.session.compact_detail = view.detail;
         self.sections = view.sections;
         ui.request_rebuild();
     }

@@ -459,3 +459,30 @@ pub fn brand(ui: &mut Ui, item: &Item, size: f32) {
             }
         });
 }
+
+pub(super) enum IdentityStyle {
+    Compact,
+    Card,
+}
+
+/// Logo and two shrinking text lines. The parent row owns spacing and trailing actions.
+#[rustfmt::skip]
+#[component]
+pub(super) fn item_identity(ui: &mut Ui, item: &Item, style: IdentityStyle) {
+    let (size, gap) = match style {
+        IdentityStyle::Compact => (30., 1.),
+        IdentityStyle::Card => (36., 2.),
+    };
+    brand(ui, item, size);
+    column().width(0.).grow(1.).min_width(0.).gap(gap).show(ui, |ui| {
+        let (title, subtitle) = match style {
+            IdentityStyle::Compact => (TextRole::Label.text(&item.name), TextRole::Subheadline),
+            IdentityStyle::Card => (
+                TextRole::Body.text(&item.name).weight(650).color(INK),
+                TextRole::Callout,
+            ),
+        };
+        title.ellipsis(true).show(ui);
+        subtitle.text(&item.user).color(MUTED).ellipsis(true).show(ui);
+    });
+}

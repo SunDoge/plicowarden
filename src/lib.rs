@@ -33,49 +33,45 @@ impl plico_tree::TreeView for Warden {
         ui::radix::theme(self.appearance.theme.is_dark(self.system_dark))
     }
     fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
-        if self.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
+        if self.session.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
             return false;
         }
         if key.phase == plico::KeyPhase::Down && !key.synthetic && key.modifiers.primary_shortcut()
         {
-            self.notification_open = false;
+            self.notifications.open = false;
             match key.key.as_str() {
                 "f" | "F" => {
-                    self.palette_query.clear();
-                    self.palette_index = 0;
-                    self.palette_modal_open = true;
+                    self.session.palette.open();
                     return true;
                 }
                 "k" | "K" => {
-                    if self.palette_modal_open {
-                        self.palette_modal_open = false;
+                    if self.session.palette.modal_open {
+                        self.session.palette.modal_open = false;
                     } else {
-                        self.settings_open = false;
-                        self.palette_query.clear();
-                        self.palette_index = 0;
-                        self.palette_modal_open = true;
+                        self.settings.open = false;
+                        self.session.palette.open();
                     }
                     return true;
                 }
                 "," => {
-                    self.palette_modal_open = false;
-                    self.settings_open = !self.settings_open;
+                    self.session.palette.modal_open = false;
+                    self.settings.open = !self.settings.open;
                     return true;
                 }
                 "g" | "G" => {
-                    self.palette_modal_open = false;
-                    self.settings_open = false;
+                    self.session.palette.modal_open = false;
+                    self.settings.open = false;
                     self.open_generator();
                     return true;
                 }
-                "n" | "N" if self.authenticated && !self.busy => {
-                    self.palette_modal_open = false;
-                    self.settings_open = false;
-                    self.editor = Some(crate::model::Editor::new());
+                "n" | "N" if self.session.authenticated && !self.busy => {
+                    self.session.palette.modal_open = false;
+                    self.settings.open = false;
+                    self.session.editor = Some(crate::model::Editor::new());
                     return true;
                 }
-                "l" | "L" if self.authenticated => {
-                    self.palette_modal_open = false;
+                "l" | "L" if self.session.authenticated => {
+                    self.session.palette.modal_open = false;
                     self.lock();
                     return true;
                 }
@@ -91,9 +87,9 @@ impl plico_tree::TreeView for Warden {
             && !self.router.show(model::Page::Login)
             && !self.router.show(model::Page::Send)
             && !self.router.show(model::Page::Health)
-            && !self.settings_open
-            && self.editor.is_none()
-            && !self.palette_modal_open
+            && !self.settings.open
+            && self.session.editor.is_none()
+            && !self.session.palette.modal_open
         {
             match key.key.as_str() {
                 "ArrowDown" if self.move_selection(1) => return true,
@@ -110,40 +106,43 @@ impl plico_tree::TreeView for Warden {
 
 impl Warden {
     fn handle_plain_key(&mut self, key: &str) -> bool {
-        if key == "Escape" && self.notification_open {
-            self.notification_open = false;
+        if key == "Escape" && self.notifications.open {
+            self.notifications.open = false;
             return true;
         }
         if key == "Escape" && !self.busy {
-            if self.bulk_mode {
-                self.bulk_mode = false;
-                self.bulk_selected.clear();
-                self.bulk_modal_open = false;
+            if self.session.bulk.mode {
+                self.session.bulk.mode = false;
+                self.session.bulk.selected.clear();
+                self.session.bulk.modal_open = false;
                 return true;
             }
             if self.router.show(model::Page::Login) {
-                if self.environment_open {
-                    self.environment_open = false;
+                if self.login.environment_open {
+                    self.login.environment_open = false;
                     return true;
                 }
-                if self.login_password_step || !self.factors.is_empty() {
+                if self.login.password_step || !self.login.factors.is_empty() {
                     self.back_to_email();
                     return true;
                 }
             }
-            if let Some(approval) = self.ssh_approvals.front() {
+            if let Some(approval) = self.session.ssh.approvals.front() {
                 self.decide_ssh(approval.id, false);
                 return true;
             }
-            if self.editor.is_some() {
-                self.editor = None;
+            if self.session.editor.is_some() {
+                self.session.editor = None;
                 return true;
             }
-            if self.settings_open {
-                self.settings_open = false;
+            if self.settings.open {
+                self.settings.open = false;
                 return true;
             }
-            if self.router.show(model::Page::Send) && !self.transfer_dialog && self.sends.cancel() {
+            if self.router.show(model::Page::Send)
+                && !self.session.transfer_dialog
+                && self.session.sends.cancel()
+            {
                 self.error.clear();
                 return true;
             }
@@ -190,19 +189,19 @@ impl PreviewConfig {
         app.zoom.set(1.);
         app.appearance.language = crate::i18n::Language::English;
         app.custom_titlebar = self.custom_titlebar;
-        app.query = self.query.clone();
+        app.session.search.query = self.query.clone();
         if let Some(filter) = &self.filter {
-            app.filter = filter.clone();
+            app.session.filter = filter.clone();
         }
         if let Some(selected) = &self.selected {
-            app.selected = selected.clone();
+            app.session.selected = selected.clone();
         }
         match self.screen.as_str() {
             "syncing" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
                 app.busy = true;
-                app.login_progress.begin_sync();
+                app.login.progress.begin_sync();
             }
             "accounts" => {
                 for server in ["https://one.example.invalid", "https://two.example.invalid"] {
@@ -221,17 +220,17 @@ impl PreviewConfig {
                             biometric_unlock: false,
                         });
                 }
-                app.active_account_id =
+                app.session.active_account_id =
                     app.saved_accounts.first().map(|account| account.id.clone());
                 app.accounts_modal_open = true;
             }
             "ssh-approval" => {
                 // Synthetic preview only: no host/client, worker, socket or real key.
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.settings_open = true;
-                app.settings_tab = "ssh".into();
-                app.ssh_socket = Some(synthetic_agent_path().into());
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.settings.open = true;
+                app.settings.tab = "ssh".into();
+                app.session.ssh.socket = Some(synthetic_agent_path().into());
                 app.apply(plicowarden_sdk::Event {
                     ticket: 0,
                     result: Ok(plicowarden_sdk::Reply::SshApproval(
@@ -245,10 +244,10 @@ impl PreviewConfig {
                 });
             }
             "login-approval" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.region = "self-hosted".into();
-                app.server = "https://vault.example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.login.region = "self-hosted".into();
+                app.login.server = "https://vault.example.invalid".into();
                 app.apply(plicowarden_sdk::Event {
                     ticket: 0,
                     result: Ok(plicowarden_sdk::Reply::AuthRequests(vec![
@@ -266,12 +265,12 @@ impl PreviewConfig {
             "ssh-history" => {
                 // Synthetic preview only: fixed public metadata, no worker or key.
                 use plicowarden_sdk::ssh_agent::{AccessRecord, Outcome};
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.settings_open = true;
-                app.settings_tab = "ssh".into();
-                app.ssh_view = crate::model::SSH_HISTORY;
-                app.ssh_socket = Some(synthetic_agent_path().into());
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.settings.open = true;
+                app.settings.tab = "ssh".into();
+                app.session.ssh.view = crate::model::SSH_HISTORY;
+                app.session.ssh.socket = Some(synthetic_agent_path().into());
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|elapsed| elapsed.as_secs() as i64)
@@ -282,7 +281,7 @@ impl PreviewConfig {
                     (3, "Release signing key", Outcome::TimedOut, 7200, None),
                     (4, "Synthetic SSH key", Outcome::Locked, 90000, Some(31337)),
                 ] {
-                    app.ssh_history.push(AccessRecord {
+                    app.session.ssh.history.push(AccessRecord {
                         id,
                         name: name.into(),
                         fingerprint: format!("SHA256:synthetic-preview-{id}"),
@@ -293,14 +292,14 @@ impl PreviewConfig {
                 }
             }
             "transfer" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.transfer_modal_open = true;
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.transfer_modal_open = true;
             }
             "folders" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.folders = vec![
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.folders = vec![
                     plicowarden_sdk::service::VaultFolder {
                         id: "00000000-0000-4000-8000-000000000001".into(),
                         name: "Work".into(),
@@ -318,109 +317,109 @@ impl PreviewConfig {
                         name: "Personal".into(),
                     },
                 ];
-                for item in &mut app.items {
+                for item in &mut app.session.items {
                     item.folder = (item.id == "github")
                         .then(|| "00000000-0000-4000-8000-000000000001".into());
                     if item.id == "notion" {
                         item.folder = Some("00000000-0000-4000-8000-000000000002".into());
                     }
                 }
-                app.details = Some(synthetic_folder_details());
+                app.session.details = Some(synthetic_folder_details());
             }
             "bulk" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
             }
             "ssh-key" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
                 app.set_filter("SSH Keys");
-                app.selected = "ssh".into();
-                app.details = Some(synthetic_ssh_details());
+                app.session.selected = "ssh".into();
+                app.session.details = Some(synthetic_ssh_details());
             }
             "many-folders" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.folders = (0..24)
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.folders = (0..24)
                     .map(|index| plicowarden_sdk::service::VaultFolder {
                         id: format!("00000000-0000-4000-8000-00000000{index:04}"),
                         name: format!("Work/Project {index:02}"),
                     })
                     .collect();
-                app.folders_modal_open = true;
+                app.session.folders_modal_open = true;
             }
             "notifications" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.ssh_socket = Some(synthetic_agent_path().into());
-                app.push_notification(
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.ssh.socket = Some(synthetic_agent_path().into());
+                app.notifications.push(
                     crate::model::NotificationKind::Error,
                     "Background sync failed",
                     "The local vault is still available; retry when the network returns.",
                     None,
                 );
-                app.push_notification(
+                app.notifications.push(
                     crate::model::NotificationKind::SessionExpired,
                     "Session expired",
                     "Sign in again to continue syncing this vault.",
                     None,
                 );
-                app.push_notification(
+                app.notifications.push(
                     crate::model::NotificationKind::LoginRequest,
                     "Device signing request",
                     "Studio workstation · SHA256:synthetic-preview-notification",
                     Some(7),
                 );
-                app.notification_open = true;
+                app.notifications.open = true;
             }
             "empty" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.items.clear();
-                app.folders.clear();
-                app.selected.clear();
-                app.filter = "All Items".into();
-                app.details = None;
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.items.clear();
+                app.session.folders.clear();
+                app.session.selected.clear();
+                app.session.filter = "All Items".into();
+                app.session.details = None;
             }
             "fields" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.selected = "github".into();
-                app.details = Some(synthetic_fields_details());
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.selected = "github".into();
+                app.session.details = Some(synthetic_fields_details());
             }
             "totp" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
                 app.set_filter("All Items");
-                app.selected = "github".into();
-                app.details = Some(synthetic_totp_details());
-                app.code = Some(plicowarden_sdk::service::TotpCode {
+                app.session.selected = "github".into();
+                app.session.details = Some(synthetic_totp_details());
+                app.session.totp.code = Some(plicowarden_sdk::service::TotpCode {
                     code: "522 719".into(),
                     period: 30,
                     expires_at: 0,
                     valid_for: 30,
                 });
-                app.code_received_at = Some(std::time::Duration::ZERO);
+                app.session.totp.code_received_at = Some(std::time::Duration::ZERO);
             }
             "card" => {
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
                 app.set_filter("Cards");
-                app.selected = "amex".into();
-                app.details = Some(synthetic_card_details());
+                app.session.selected = "amex".into();
+                app.session.details = Some(synthetic_card_details());
             }
-            "settings" => app.settings_open = true,
-            "palette" => app.palette_modal_open = true,
+            "settings" => app.settings.open = true,
+            "palette" => app.session.palette.modal_open = true,
             "statistics" => {
-                app.settings_open = true;
-                app.settings_tab = "stats".into();
+                app.settings.open = true;
+                app.settings.tab = "stats".into();
             }
             "browser-approval" => {
                 use plicowarden_sdk::service::browser::{Approval, Browser};
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.browser = Some(Browser::Chrome);
-                app.browser_approval = Some(Approval {
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.session.browser = Some(Browser::Chrome);
+                app.session.browser_approval = Some(Approval {
                     id: "c8c8daa8-a0e9-4143-b463-666666666666".parse().unwrap(),
                     browser: Browser::Chrome,
                     unlock: true,
@@ -432,19 +431,19 @@ impl PreviewConfig {
                     let mut form = crate::security::PinSetup::start();
                     // A synthetic permit has no matching worker authorization.
                     form.authorized(Default::default());
-                    app.pin_setup = Some(form);
+                    app.settings.pin_setup = Some(form);
                 }
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
-                app.settings_open = true;
-                app.settings_tab = "security".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
+                app.settings.open = true;
+                app.settings.tab = "security".into();
             }
             "locked" | "locked-dark" => {
                 if self.screen == "locked-dark" {
                     app.appearance.theme = appearance::ThemeMode::Dark;
                 }
-                app.email = "alex@example.invalid".into();
-                app.region = "us".into();
+                app.login.email = "alex@example.invalid".into();
+                app.login.region = "us".into();
                 let config = app.account_configuration();
                 app.saved_accounts
                     .push(plicowarden_sdk::cache::SavedAccount {
@@ -462,8 +461,8 @@ impl PreviewConfig {
             "dark" => app.appearance.theme = appearance::ThemeMode::Dark,
             "send" => {
                 use plicowarden_sdk::service::sends::{Outcome, Summary};
-                app.authenticated = true;
-                app.account_email = "recipe@example.invalid".into();
+                app.session.authenticated = true;
+                app.session.account_email = "recipe@example.invalid".into();
                 app.router.replace(model::Page::Send);
                 let sample = |name: &str, kind, id: &str, disabled| Summary {
                     id: serde_json::from_value(serde_json::json!(id)).unwrap(),
@@ -500,7 +499,7 @@ impl PreviewConfig {
             }
             "codes" => app.open_totp(),
             "generator" => app.open_generator(),
-            "editor" => app.editor = Some(model::Editor::new()),
+            "editor" => app.session.editor = Some(model::Editor::new()),
             _ => {}
         }
         app

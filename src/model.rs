@@ -2,7 +2,7 @@ use crate::{appearance::Appearance, generator};
 use plico::TextBuffer;
 use plicowarden_sdk::{Reply, Request, service::*};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 #[derive(Clone)]
 pub struct Item {
@@ -370,339 +370,88 @@ pub enum Page {
     #[route(id = "login", label = "Log in")]
     Login,
 }
+mod notifications;
+pub use notifications::NotificationCenter;
+mod state;
+pub use state::*;
+
 pub struct Warden {
-    pub items: Vec<Item>,
-    pub query: String,
-    pub search_ticket: Option<u64>,
-    pub search_submitted: String,
-    pub search_matches: Option<std::collections::HashSet<String>>,
-    pub filter: String,
-    pub selected: String,
+    pub login: LoginState,
+    pub settings: SettingsState,
+    pub session: VaultSession,
     pub ascending: bool,
     pub sort_by_type: bool,
-    pub transfer: crate::transfer::TransferForm,
-    pub(crate) health: crate::ui::health::HealthPage,
-    pub(crate) sends: crate::ui::sends::SendPage,
-    pub transfer_dialog: bool,
-    pub transfer_modal_open: bool,
-    pub bulk_mode: bool,
-    pub bulk_selected: std::collections::BTreeSet<String>,
-    pub bulk_confirm: Option<String>,
-    pub bulk_modal_open: bool,
     pub sidebar: bool,
     pub custom_titlebar: bool,
     pub(crate) window_active: bool,
-    pub reveal: bool,
-    pub show_item_id: bool,
-    /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
-    pub copied_feedback: Option<(String, std::time::Duration)>,
-    pub settings_open: bool,
     pub(crate) pins: plicowarden_sdk::PinSessions,
-    pub(crate) pin_setup: Option<crate::security::PinSetup>,
-    pub(crate) unlock_pin: TextBuffer,
-    pub(crate) use_master_password: bool,
-    pub biometric_modal_open: bool,
-    pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
-    pub settings_tab: String,
-    pub(crate) flight_status: crate::logging::Status,
-    pub(crate) flight_feedback: Option<&'static str>,
-    pub(crate) flight_exporting: bool,
-    pub(crate) flight_recorder_open: bool,
-    pub security: crate::security::SecuritySettings,
-    pub active_security: crate::security::SecuritySettings,
-    pub security_saving: bool,
     pub router: plico::Router<Page>,
     pub appearance: Appearance,
-    pub(crate) shortcut_status: String,
-    pub(crate) shortcut_triggers: Option<[String; 2]>,
-    pub(crate) generator_error: Option<generator::Error>,
     pub generator_options: generator::Options,
     pub(crate) system_dark: bool,
     pub zoom: plico_desktop::ZoomController,
     pub notice: String,
     pub error: String,
-    pub authenticated: bool,
-    pub active_account_id: Option<String>,
-    pub adding_account: bool,
-    pub offline: bool,
-    pub last_sync_at: Option<i64>,
-    pub deferred_snapshot: Option<Box<VaultSnapshot>>,
     pub saved_accounts: Vec<plicowarden_sdk::cache::SavedAccount>,
     pub accounts_modal_open: bool,
-    pub account_email: String,
-    pub folders: Vec<VaultFolder>,
-    pub details: Option<ItemDetails>,
-    /// The newest item-details request. Detail loading is intentionally kept
-    /// separate from the global operation ticket so a row switch never tears
-    /// down the detail pane or makes the whole vault busy.
-    pub detail_ticket: Option<u64>,
-    pub(crate) refresh_detail_on_return: bool,
-    /// Loading feedback is delayed so a local-cache hit does not paint a
-    /// one-frame spinner that reads as a flash.
-    pub detail_loading_started_at: Option<std::time::Duration>,
-    /// Per-item detail cache: switching back to an item shows its last details
-    /// immediately while the refresh round-trips; the busy state still gates
-    /// the sensitive actions.
-    pub detail_cache: HashMap<String, ItemDetails>,
-    pub shown_password: Option<Zeroizing<String>>,
-    pub code: Option<TotpCode>,
-    pub code_received_at: Option<std::time::Duration>,
-    /// Live TOTP codes keyed by item id for the dedicated One-time Codes page.
-    pub totp_codes: HashMap<String, (TotpCode, std::time::Duration)>,
-    /// In-flight TOTP request tickets mapped to their item id.
-    pub totp_tickets: HashMap<u64, String>,
-    /// Pending `Request::TotpBatch` ticket for the One-time Codes dashboard.
-    pub totp_batch_ticket: Option<u64>,
-    pub totp_query: String,
     pub frame_time: plico::FrameTime,
-    pub editor: Option<Editor>,
-    pub move_modal_open: bool,
-    pub move_ids: Vec<String>,
-    pub move_folder: String,
-    pub folders_modal_open: bool,
-    pub confirm_modal_open: bool,
-    pub confirm_action: Option<(String, String)>,
-    pub(crate) attachment_delete: Option<(String, String, String)>,
-    pub folder_name: String,
-    pub folder_names: BTreeMap<String, String>,
-
-    pub lock_screen: bool,
-    pub login_password_step: bool,
-    pub(crate) device_login_phrase: Option<String>,
-    pub login_show_password: bool,
-    pub environment_open: bool,
-    pub environment_error: String,
-    pub login_focus: bool,
-    /// Set when the login identity should be written back to persisted state;
-    /// writing it on every keystroke rebuilt the form and dropped selections.
-    pub persist_login_email: bool,
-    /// Server/region changes are written when the environment editor is
-    /// confirmed, not while their inputs are being edited.
-    pub persist_login_settings: bool,
-    pub region: String,
-    pub server: String,
-    pub email: String,
-    pub password: TextBuffer,
-    pub biometric_password: TextBuffer,
-    pub otp: TextBuffer,
-    pub api_url: String,
-    pub identity_url: String,
-    pub icons_url: String,
-    pub advanced: bool,
-    pub factors: Vec<TwoFactorOption>,
-    pub factor: String,
     pub busy: bool,
-    pub login_progress: crate::login_progress::LoginProgress,
-    /// The floating sync-progress card is opened only by the footer's sync
-    /// button; it never reserves layout space in the vault.
-    pub sync_progress_open: bool,
-    /// Narrow windows switch panes instead of squeezing three columns.
-    pub compact_sidebar: bool,
-    pub compact_detail: bool,
     pub(crate) sections: crate::vault_schema::Sections,
-    pub palette_modal_open: bool,
-    pub palette_query: String,
-    pub palette_index: usize,
-    pub notifications: VecDeque<AppNotification>,
-    pub notification_seq: u64,
-    pub notification_open: bool,
-    /// Reveal the selected row in the item list once, after selection came
-    /// from the palette, a filter or the initial load.
-    pub reveal_list_selection: bool,
-    pub sidebar_closed_folders: std::collections::BTreeSet<String>,
-    pub login_stage: Option<plicowarden_sdk::service::LoginStage>,
-    pub(crate) awaiting_biometric: bool,
-    pub generated: Zeroizing<String>,
-    pub history: VecDeque<Zeroizing<String>>,
+    pub notifications: NotificationCenter,
     pub length: f64,
     pub symbols: bool,
     pub generator_mode: generator::Mode,
     pub word_count: f64,
-    pub(crate) exposure: Option<(String, u32)>,
-    pub(crate) confirm_exposure: Option<String>,
-    pub reveal_history: bool,
-    pub reveal_card_number: bool,
-    pub(crate) shown_custom_field: Option<(usize, Zeroizing<String>)>,
-    pub shown_card_number: Option<Zeroizing<String>>,
-    pub history_ticket: Option<u64>,
-    pub previous_passwords: Vec<(i64, Zeroizing<String>)>,
     pub commands: Vec<HostCommand>,
     pub pending: Option<u64>,
-    pub settings_saving: bool,
-    pub(crate) browser: Option<plicowarden_sdk::service::browser::Browser>,
-    pub(crate) browser_approval: Option<plicowarden_sdk::service::browser::Approval>,
-    pub(crate) browser_password: TextBuffer,
-    pub ssh_socket: Option<String>,
-    pub ssh_approvals: VecDeque<plicowarden_sdk::ssh_agent::Approval>,
-    pub ssh_view: usize,
-    pub ssh_history: Vec<plicowarden_sdk::ssh_agent::AccessRecord>,
-    pub ssh_history_filter: SshHistoryFilter,
-    pub ssh_modal_open: bool,
-    pub auth_requests: VecDeque<plicowarden_sdk::service::AuthRequest>,
-    pub auth_request_modal_open: bool,
     ticket: u64,
     pub(crate) save_in_flight: bool,
 }
 impl Default for Warden {
     fn default() -> Self {
         Self {
-            items: demo_items(),
-            query: String::new(),
-            search_ticket: None,
-            search_submitted: String::new(),
-            search_matches: None,
-            filter: "All Items".into(),
-            selected: "github".into(),
+            login: Default::default(),
+            settings: Default::default(),
+            session: VaultSession {
+                items: demo_items(),
+                selected: "github".into(),
+                ..Default::default()
+            },
             ascending: true,
             sort_by_type: false,
-            transfer: Default::default(),
-            health: Default::default(),
-            sends: Default::default(),
-            transfer_dialog: false,
-            transfer_modal_open: false,
-            bulk_mode: false,
-            bulk_selected: Default::default(),
-            bulk_confirm: None,
-            bulk_modal_open: false,
             sidebar: true,
             custom_titlebar: Appearance::default().custom_titlebar,
             window_active: true,
-            reveal: false,
-            show_item_id: false,
-            copied_feedback: None,
-            settings_open: false,
             pins: Default::default(),
-            pin_setup: None,
-            unlock_pin: TextBuffer::secret(),
-            use_master_password: false,
-            biometric_modal_open: false,
-            item_confirmation: Default::default(),
-            settings_tab: "appearance".into(),
-            flight_status: Default::default(),
-            flight_feedback: None,
-            flight_exporting: false,
-            flight_recorder_open: false,
-            security: Default::default(),
-            active_security: Default::default(),
-            security_saving: false,
             router: plico::Router::new(Page::Vault),
             appearance: Appearance::default(),
+            generator_options: Default::default(),
             system_dark: false,
             zoom: Appearance::default().zoom_controller(),
             notice: String::new(),
             error: String::new(),
-            authenticated: false,
-            active_account_id: None,
-            adding_account: false,
-            offline: false,
-            last_sync_at: None,
-            deferred_snapshot: None,
             saved_accounts: Vec::new(),
             accounts_modal_open: false,
-            account_email: String::new(),
-            folders: Vec::new(),
-            details: None,
-            detail_ticket: None,
-            refresh_detail_on_return: false,
-            detail_loading_started_at: None,
-            detail_cache: HashMap::new(),
-            shown_password: None,
-            code: None,
-            code_received_at: None,
-            totp_codes: HashMap::new(),
-            totp_tickets: HashMap::new(),
-            totp_batch_ticket: None,
-            totp_query: String::new(),
             frame_time: Default::default(),
-            editor: None,
-            move_modal_open: false,
-            move_ids: Vec::new(),
-            move_folder: String::new(),
-            folders_modal_open: false,
-            confirm_modal_open: false,
-            confirm_action: None,
-            attachment_delete: None,
-            folder_name: String::new(),
-            folder_names: BTreeMap::new(),
-
-            lock_screen: false,
-            login_password_step: false,
-            device_login_phrase: None,
-            login_show_password: false,
-            environment_open: false,
-            environment_error: String::new(),
-            login_focus: false,
-            persist_login_email: false,
-            persist_login_settings: false,
-            region: "us".into(),
-            server: String::new(),
-            email: String::new(),
-            password: TextBuffer::secret(),
-            biometric_password: TextBuffer::secret(),
-            otp: TextBuffer::secret(),
-            api_url: String::new(),
-            identity_url: String::new(),
-            icons_url: String::new(),
-            advanced: false,
-            factors: Vec::new(),
-            factor: String::new(),
             busy: false,
-            login_progress: Default::default(),
-            sync_progress_open: false,
-            compact_sidebar: false,
-            compact_detail: false,
             sections: crate::vault_schema::Sections {
                 items: true,
                 folders: true,
                 tools: true,
             },
-            palette_modal_open: false,
-            palette_query: String::new(),
-            palette_index: 0,
-            notifications: VecDeque::new(),
-            notification_seq: 0,
-            notification_open: false,
-            reveal_list_selection: false,
-            sidebar_closed_folders: Default::default(),
-            login_stage: None,
-            awaiting_biometric: false,
-            generated: Zeroizing::new(String::new()),
-            history: VecDeque::new(),
-            generator_mode: generator::Mode::Password,
-            shortcut_status: String::new(),
-            shortcut_triggers: None,
-            generator_error: None,
-            generator_options: Default::default(),
-            word_count: 6.,
-            exposure: None,
-            confirm_exposure: None,
-            reveal_history: false,
-            reveal_card_number: false,
-            shown_custom_field: None,
-            shown_card_number: None,
-            history_ticket: None,
-            previous_passwords: Vec::new(),
+            notifications: Default::default(),
             length: 24.,
             symbols: true,
+            generator_mode: generator::Mode::Password,
+            word_count: 6.,
             commands: Vec::new(),
             pending: None,
-            settings_saving: false,
-            browser: None,
-            browser_approval: None,
-            browser_password: TextBuffer::secret(),
-            ssh_socket: None,
-            ssh_approvals: VecDeque::new(),
-            ssh_view: SSH_PERMISSIONS,
-            ssh_history: Vec::new(),
-            ssh_history_filter: SshHistoryFilter::All,
-            ssh_modal_open: false,
-            auth_requests: VecDeque::new(),
-            auth_request_modal_open: false,
             ticket: 0,
             save_in_flight: false,
         }
     }
 }
+
 fn kind_rank(kind: &str) -> u8 {
     match kind {
         "login" => 0,
@@ -742,39 +491,41 @@ impl Warden {
     pub fn visible(&self) -> Vec<Item> {
         self.sorted_indices()
             .into_iter()
-            .map(|i| self.items[i].clone())
+            .map(|i| self.session.items[i].clone())
             .collect()
     }
 
     pub(crate) fn matching_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        let query = self.query.to_lowercase();
+        let query = self.session.search.query.to_lowercase();
         let query_terms: Vec<_> = query.split_whitespace().map(str::to_owned).collect();
-        self.items
+        self.session
+            .items
             .iter()
             .enumerate()
             .filter(move |(_, i)| {
-                (if self.filter == "Trash" {
+                (if self.session.filter == "Trash" {
                     i.deleted
                 } else {
                     !i.deleted
-                }) && (if self.filter == "Archive" {
+                }) && (if self.session.filter == "Archive" {
                     i.archived
                 } else {
-                    self.filter == "Trash" || !i.archived
-                }) && (!self.filter.starts_with("folder:")
-                    || i.folder.as_deref() == Some(&self.filter[7..]))
-                    && (!self.filter.starts_with("path:")
+                    self.session.filter == "Trash" || !i.archived
+                }) && (!self.session.filter.starts_with("folder:")
+                    || i.folder.as_deref() == Some(&self.session.filter[7..]))
+                    && (!self.session.filter.starts_with("path:")
                         || i.folder.as_deref().is_some_and(|id| {
-                            self.folders
+                            self.session
+                                .folders
                                 .iter()
                                 .find(|folder| folder.id == id)
                                 .is_some_and(|folder| {
                                     let path = folder_path(&folder.name);
-                                    let selected = &self.filter[5..];
+                                    let selected = &self.session.filter[5..];
                                     path == selected || path.starts_with(&format!("{selected}/"))
                                 })
                         }))
-                    && match self.filter.as_str() {
+                    && match self.session.filter.as_str() {
                         "No folder" => i.folder.is_none(),
                         "Favorites" => i.favorite,
                         "Logins" => i.kind == "login",
@@ -791,11 +542,11 @@ impl Warden {
                     }
                     && if query.is_empty() {
                         true
-                    } else if self.authenticated
-                        && self.search_submitted == self.query
-                        && self.search_ticket.is_none()
+                    } else if self.session.authenticated
+                        && self.session.search.submitted == self.session.search.query
+                        && self.session.search.ticket.is_none()
                     {
-                        self.search_matches.as_ref().map_or_else(
+                        self.session.search.matches.as_ref().map_or_else(
                             || {
                                 format!("{} {} {}", i.name, i.user, i.site)
                                     .to_lowercase()
@@ -803,8 +554,10 @@ impl Warden {
                             },
                             |ids| ids.contains(&i.id),
                         )
-                    } else if self.authenticated && self.search_ticket.is_some() {
-                        self.search_matches
+                    } else if self.session.authenticated && self.session.search.ticket.is_some() {
+                        self.session
+                            .search
+                            .matches
                             .as_ref()
                             .is_none_or(|ids| ids.contains(&i.id))
                     } else {
@@ -818,7 +571,7 @@ impl Warden {
     pub(crate) fn sorted_indices(&self) -> Vec<usize> {
         let mut result: Vec<_> = self.matching_indices().collect();
         result.sort_by_cached_key(|&i| {
-            let item = &self.items[i];
+            let item = &self.session.items[i];
             let rank = if self.sort_by_type {
                 kind_rank(&item.kind)
             } else {
@@ -832,7 +585,11 @@ impl Warden {
         result
     }
     pub fn open_move_dialog(&mut self, ids: Vec<String>) {
-        if !self.authenticated || self.busy || self.editor.is_some() || ids.is_empty() {
+        if !self.session.authenticated
+            || self.busy
+            || self.session.editor.is_some()
+            || ids.is_empty()
+        {
             return;
         }
         let mut unique = std::collections::BTreeSet::new();
@@ -840,6 +597,7 @@ impl Warden {
             || ids.iter().any(|id| {
                 !unique.insert(id.clone())
                     || !self
+                        .session
                         .items
                         .iter()
                         .any(|item| &item.id == id && !item.deleted)
@@ -850,45 +608,52 @@ impl Warden {
         let folders: std::collections::BTreeSet<_> = ids
             .iter()
             .map(|id| {
-                self.items
+                self.session
+                    .items
                     .iter()
                     .find(|item| &item.id == id)
                     .and_then(|item| item.folder.clone())
             })
             .collect();
-        self.move_folder = if folders.len() == 1 {
+        self.session.move_folder = if folders.len() == 1 {
             folders.into_iter().next().flatten().unwrap_or_default()
         } else {
             String::new()
         };
         self.error.clear();
-        self.move_ids = ids;
-        self.move_modal_open = true;
+        self.session.move_ids = ids;
+        self.session.move_modal_open = true;
     }
     pub fn move_items(&mut self) {
-        if !self.authenticated || self.busy || !self.move_modal_open || self.move_ids.is_empty() {
+        if !self.session.authenticated
+            || self.busy
+            || !self.session.move_modal_open
+            || self.session.move_ids.is_empty()
+        {
             return;
         }
-        if !self.move_folder.is_empty()
+        if !self.session.move_folder.is_empty()
             && !self
+                .session
                 .folders
                 .iter()
-                .any(|folder| folder.id == self.move_folder)
+                .any(|folder| folder.id == self.session.move_folder)
         {
             self.error = "The destination folder no longer exists. Sync and choose again.".into();
             return;
         }
-        let ids = std::mem::take(&mut self.move_ids);
-        let folder_id = (!self.move_folder.is_empty()).then(|| self.move_folder.clone());
-        self.move_modal_open = false;
+        let ids = std::mem::take(&mut self.session.move_ids);
+        let folder_id =
+            (!self.session.move_folder.is_empty()).then(|| self.session.move_folder.clone());
+        self.session.move_modal_open = false;
         self.request(Request::MoveToFolder { ids, folder_id });
     }
     pub fn apply_bulk_action(&mut self, action: &str) {
-        if !self.authenticated || self.busy || self.bulk_selected.is_empty() {
+        if !self.session.authenticated || self.busy || self.session.bulk.selected.is_empty() {
             return;
         }
         self.request(Request::BatchAction {
-            ids: self.bulk_selected.iter().cloned().collect(),
+            ids: self.session.bulk.selected.iter().cloned().collect(),
             action: action.into(),
         });
     }
@@ -898,9 +663,9 @@ impl Warden {
         }
         self.ticket = self.ticket.wrapping_add(1);
         if matches!(&request, Request::Details(_)) {
-            self.refresh_detail_on_return = false;
-            self.detail_ticket = Some(self.ticket);
-            self.detail_loading_started_at = Some(self.frame_time.now);
+            self.session.refresh_detail_on_return = false;
+            self.session.detail_ticket = Some(self.ticket);
+            self.session.detail_loading_started_at = Some(self.frame_time.now);
             self.commands.push(HostCommand::Account {
                 ticket: self.ticket,
                 request: Box::new(request),
@@ -909,7 +674,7 @@ impl Warden {
         }
         self.pending = Some(self.ticket);
         self.busy = !matches!(&request, Request::Totp(_));
-        self.awaiting_biometric = matches!(
+        self.login.awaiting_biometric = matches!(
             &request,
             Request::UnlockBiometric(_) | Request::ConfigureBiometric { password: Some(_) }
         );
@@ -918,7 +683,7 @@ impl Warden {
             Request::UnlockBiometric(_) | Request::UnlockPin { .. }
         ) || (matches!(&request, Request::Login { .. })
             && self.has_cached_account());
-        self.login_stage = if local_unlock {
+        self.login.stage = if local_unlock {
             Some(plicowarden_sdk::service::LoginStage::UnlockingCache)
         } else {
             matches!(
@@ -928,13 +693,14 @@ impl Warden {
             .then_some(plicowarden_sdk::service::LoginStage::Authenticating)
         };
         if matches!(&request, Request::Sync) {
-            self.login_progress.begin_sync();
+            self.login.progress.begin_sync();
         } else if local_unlock
             || matches!(&request, Request::Login { .. } | Request::Reconnect { .. })
         {
-            self.login_progress.begin(local_unlock);
+            self.login.progress.begin(local_unlock);
         } else if matches!(&request, Request::TwoFactor(_)) {
-            self.login_progress
+            self.login
+                .progress
                 .activate(plicowarden_sdk::service::LoginStage::Authenticating);
         }
         self.error.clear();
@@ -944,70 +710,61 @@ impl Warden {
         });
     }
     pub fn apply_deferred_snapshot(&mut self) {
-        if self.authenticated
+        if self.session.authenticated
             && self.pending.is_none()
-            && !self.item_confirmation.dialog
-            && self.editor.is_none()
+            && !self.session.item_confirmation.dialog
+            && self.session.editor.is_none()
             && !self.busy
-            && let Some(snapshot) = self.deferred_snapshot.take()
+            && let Some(snapshot) = self.session.deferred_snapshot.take()
         {
             self.snapshot(*snapshot);
             self.notice = "Vault is up to date.".into();
         }
     }
     pub fn update_local_search(&mut self) {
-        if !self.authenticated || self.busy || self.search_submitted == self.query {
-            return;
-        }
-        self.search_submitted = self.query.clone();
-        if self.query.trim().is_empty() {
-            self.search_matches = None;
-            self.search_ticket = None;
-            return;
-        }
-        self.ticket = self.ticket.wrapping_add(1);
-        self.search_ticket = Some(self.ticket);
-        self.commands.push(HostCommand::Account {
-            ticket: self.ticket,
-            request: Box::new(Request::Search(self.query.clone())),
-        });
-    }
-    pub fn select(&mut self, id: &str) {
-        self.reveal_list_selection = true;
-        if self.selected == id
-            && (!self.authenticated || self.details.is_some() || self.detail_ticket.is_some())
+        if !self.session.authenticated
+            || self.busy
+            || self.session.search.submitted == self.session.search.query
         {
             return;
         }
-        self.selected = id.into();
-        if self.item_confirmation.revealed_item.is_some() {
-            self.details = None;
+        self.session.search.submitted = self.session.search.query.clone();
+        if self.session.search.query.trim().is_empty() {
+            self.session.search.matches = None;
+            self.session.search.ticket = None;
+            return;
         }
-        self.item_confirmation = Default::default();
+        self.ticket = self.ticket.wrapping_add(1);
+        self.session.search.ticket = Some(self.ticket);
+        self.commands.push(HostCommand::Account {
+            ticket: self.ticket,
+            request: Box::new(Request::Search(self.session.search.query.clone())),
+        });
+    }
+    pub fn select(&mut self, id: &str) {
+        self.session.reveal_list_selection = true;
+        if self.session.selected == id
+            && (!self.session.authenticated
+                || self.session.details.is_some()
+                || self.session.detail_ticket.is_some())
+        {
+            return;
+        }
+        self.session.selected = id.into();
+        if self.session.item_confirmation.revealed_item.is_some() {
+            self.session.details = None;
+        }
+        self.session.item_confirmation = Default::default();
         // A cache hit swaps immediately; on a first visit the previous complete
         // pane stays mounted until the new details arrive, rather than flashing
         // a structurally different skeleton tree for one or two frames.
-        if let Some(details) = self.detail_cache.get(id).cloned() {
-            self.details = Some(details);
+        if let Some(details) = self.session.detail_cache.get(id).cloned() {
+            self.session.details = Some(details);
         }
-        self.shown_custom_field = None;
-        self.shown_password = None;
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.reveal_card_number = false;
-        self.shown_card_number = None;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.code = None;
-        self.code_received_at = None;
-        self.totp_codes.clear();
-        self.totp_tickets.clear();
-        self.totp_batch_ticket = None;
-        self.totp_query.clear();
+        self.session.revealed = Default::default();
+        self.session.totp = Default::default();
         self.notice.clear();
-        if self.authenticated {
+        if self.session.authenticated {
             self.request(Request::Details(id.into()));
         }
     }
@@ -1019,42 +776,33 @@ impl Warden {
         }
         let current = items
             .iter()
-            .position(|item| item.id == self.selected)
+            .position(|item| item.id == self.session.selected)
             .map(|index| index as i32)
             .unwrap_or(if delta > 0 { -1 } else { items.len() as i32 });
         let next = (current + delta).clamp(0, items.len() as i32 - 1) as usize;
         let id = items[next].id.clone();
         self.select(&id);
-        self.reveal_list_selection = true;
+        self.session.reveal_list_selection = true;
         true
     }
     pub fn clear_search(&mut self) {
-        self.query.clear();
-        self.search_submitted.clear();
-        self.search_ticket = None;
-        self.search_matches = None;
+        self.session.search.query.clear();
+        self.session.search.submitted.clear();
+        self.session.search.ticket = None;
+        self.session.search.matches = None;
     }
     pub fn set_filter(&mut self, filter: &str) {
         if !self.router.show(Page::Vault) && !self.router.show(Page::Login) {
             self.router.go(Page::Vault);
         }
-        self.compact_sidebar = false;
-        self.compact_detail = false;
-        self.bulk_selected.clear();
-        self.filter = filter.into();
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.reveal_card_number = false;
-        self.shown_card_number = None;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.shown_custom_field = None;
-        self.shown_password = None;
+        self.session.compact_sidebar = false;
+        self.session.compact_detail = false;
+        self.session.bulk.selected.clear();
+        self.session.filter = filter.into();
+        self.session.revealed = Default::default();
     }
     pub fn open_login(&mut self) {
-        self.lock_screen = false;
+        self.login.lock_screen = false;
         self.router.go(Page::Login);
     }
     /// Show the vault, recording the previous page so Back can return to it.
@@ -1067,35 +815,38 @@ impl Warden {
     /// `self.pending` or blocking the UI, so the One-time Codes page can load
     /// all codes concurrently.
     pub fn request_totp_for(&mut self, id: String) {
-        if !self.authenticated || self.busy || id.is_empty() {
+        if !self.session.authenticated || self.busy || id.is_empty() {
             return;
         }
         if self
-            .totp_tickets
+            .session
+            .totp
+            .tickets
             .values()
             .any(|pending_id| pending_id == &id)
         {
             return;
         }
         self.ticket = self.ticket.wrapping_add(1);
-        self.totp_tickets.insert(self.ticket, id.clone());
+        self.session.totp.tickets.insert(self.ticket, id.clone());
         self.commands.push(HostCommand::Account {
             ticket: self.ticket,
             request: Box::new(Request::Totp(id)),
         });
     }
     pub fn refresh_all_totp(&mut self) {
-        if !self.authenticated || self.busy || self.totp_batch_ticket.is_some() {
+        if !self.session.authenticated || self.busy || self.session.totp.batch_ticket.is_some() {
             return;
         }
         let ids: Vec<String> = self
+            .session
             .items
             .iter()
             .filter(|item| {
                 !item.deleted
                     && !item.archived
                     && item.has_totp
-                    && !self.totp_codes.contains_key(&item.id)
+                    && !self.session.totp.codes.contains_key(&item.id)
             })
             .map(|item| item.id.clone())
             .collect();
@@ -1103,7 +854,7 @@ impl Warden {
             return;
         }
         self.ticket = self.ticket.wrapping_add(1);
-        self.totp_batch_ticket = Some(self.ticket);
+        self.session.totp.batch_ticket = Some(self.ticket);
         self.commands.push(HostCommand::Account {
             ticket: self.ticket,
             request: Box::new(Request::TotpBatch(ids)),
@@ -1111,21 +862,12 @@ impl Warden {
     }
     pub fn open_totp(&mut self) {
         self.router.go(Page::Totp);
-        self.compact_sidebar = false;
-        self.compact_detail = false;
-        self.bulk_selected.clear();
-        self.bulk_mode = false;
-        self.editor = None;
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.reveal_card_number = false;
-        self.shown_card_number = None;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.shown_custom_field = None;
-        self.shown_password = None;
+        self.session.compact_sidebar = false;
+        self.session.compact_detail = false;
+        self.session.bulk.selected.clear();
+        self.session.bulk.mode = false;
+        self.session.editor = None;
+        self.session.revealed = Default::default();
         self.refresh_all_totp();
     }
     pub fn open_generator(&mut self) {
@@ -1133,20 +875,11 @@ impl Warden {
     }
     pub(crate) fn open_tool(&mut self, page: Page) {
         self.router.go(page);
-        self.compact_sidebar = false;
-        self.compact_detail = false;
-        self.bulk_selected.clear();
-        self.filter = "All Items".into();
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.reveal_card_number = false;
-        self.shown_card_number = None;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.shown_custom_field = None;
-        self.shown_password = None;
+        self.session.compact_sidebar = false;
+        self.session.compact_detail = false;
+        self.session.bulk.selected.clear();
+        self.session.filter = "All Items".into();
+        self.session.revealed = Default::default();
     }
     /// Login finished or was dismissed. Return to the page that opened it.
     pub fn close_login(&mut self) {
@@ -1160,120 +893,33 @@ impl Warden {
     }
     pub fn lock(&mut self) {
         self.commands.clear();
-        self.show_item_id = false;
-        self.copied_feedback = None;
-        self.move_modal_open = false;
-        self.move_ids.clear();
-        self.move_folder.clear();
-        self.transfer_modal_open = false;
-        self.sends = Default::default();
-        self.health = Default::default();
-        self.transfer.clear_secrets();
-        self.transfer_dialog = false;
-        self.bulk_selected.clear();
-        self.bulk_mode = false;
-        self.bulk_confirm = None;
-        self.bulk_modal_open = false;
         self.commands.push(HostCommand::Disconnect);
         self.pending = None;
-        self.device_login_phrase = None;
-        self.refresh_detail_on_return = false;
-        self.detail_ticket = None;
-        self.detail_loading_started_at = None;
         self.busy = false;
-        self.login_stage = None;
-        self.awaiting_biometric = false;
-        self.login_progress = Default::default();
-        self.sync_progress_open = false;
-        self.compact_sidebar = false;
-        self.compact_detail = false;
-        self.authenticated = false;
-        self.active_account_id = None;
-        self.offline = false;
-        self.last_sync_at = None;
-        self.deferred_snapshot = None;
+        self.session.reset();
         self.accounts_modal_open = false;
-        self.browser = None;
-        self.browser_approval = None;
-        self.browser_password.clear();
-        self.ssh_socket = None;
-        self.ssh_approvals.clear();
-        self.auth_requests.clear();
-        self.notifications
-            .retain(|notification| notification.kind != NotificationKind::LoginRequest);
-        self.ssh_history.clear();
-        self.ssh_modal_open = false;
-        self.auth_request_modal_open = false;
-        self.items.clear();
-        self.folders.clear();
-        self.detail_cache.clear();
-        self.details = None;
-        self.shown_custom_field = None;
-        self.shown_password = None;
-        self.code = None;
-        self.code_received_at = None;
-        self.totp_codes.clear();
-        self.totp_tickets.clear();
-        self.totp_batch_ticket = None;
-        self.totp_query.clear();
-        self.editor = None;
-        self.password.clear();
-        self.pin_setup = None;
-        self.unlock_pin.clear();
-        self.use_master_password = false;
-        self.biometric_password.clear();
-        self.login_password_step = false;
-        self.login_show_password = false;
-        self.environment_open = false;
-        self.environment_error.clear();
-        self.login_focus = true;
-        self.otp.clear();
-        self.factors.clear();
-        self.account_email.clear();
-        self.folder_names.clear();
-        self.palette_modal_open = false;
-        self.palette_query.clear();
-        self.generator_error = None;
+        self.notifications.on_lock();
+        self.settings.on_lock();
         self.generator_options.rules.clear();
         self.generator_options.use_rules = false;
-        self.history.clear();
-        self.generated.zeroize();
-        self.query.clear();
-        self.search_ticket = None;
-        self.search_submitted.clear();
-        self.search_matches = None;
-        self.selected.clear();
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.open_login();
-        self.settings_open = false;
-        self.biometric_modal_open = false;
-        self.item_confirmation = Default::default();
-        self.folders_modal_open = false;
-        self.confirm_modal_open = false;
-        self.confirm_action = None;
-        self.attachment_delete = None;
+        self.router.go(Page::Login);
+        self.login.on_lock();
+        self.login.password_step = self.has_cached_account();
         self.error.clear();
-        self.lock_screen = true;
         self.notice = "Vault locked.".into();
-        self.login_password_step = self.has_cached_account();
     }
     pub fn validate_login_server(&mut self) -> bool {
-        self.environment_error.clear();
-        if self.region == "self-hosted" {
+        self.login.environment_error.clear();
+        if self.login.region == "self-hosted" {
             let config = plicowarden_sdk::server::CustomServer {
-                api: optional(&self.api_url),
-                identity: optional(&self.identity_url),
-                icons: optional(&self.icons_url),
+                api: optional(&self.login.api_url),
+                identity: optional(&self.login.identity_url),
+                icons: optional(&self.login.icons_url),
                 ..Default::default()
             };
-            if let Err(error) = config.resolve(Some(&self.server)) {
-                self.environment_error = error;
-                self.environment_open = true;
+            if let Err(error) = config.resolve(Some(&self.login.server)) {
+                self.login.environment_error = error;
+                self.login.environment_open = true;
                 return false;
             }
         }
@@ -1281,18 +927,19 @@ impl Warden {
     }
     pub fn submit_verification(&mut self) {
         if self.busy
-            || self.otp.is_empty()
+            || self.login.otp.is_empty()
             || !self
+                .login
                 .factors
                 .iter()
-                .any(|p| factor_id(p.id) == self.factor && p.supported)
+                .any(|p| factor_id(p.id) == self.login.factor && p.supported)
         {
             return;
         }
         self.request(Request::TwoFactor(
             plicowarden_sdk::service::TwoFactorSubmitRequest {
-                provider: self.factor.clone(),
-                token: self.otp.take(),
+                provider: self.login.factor.clone(),
+                token: self.login.otp.take(),
             },
         ));
     }
@@ -1300,7 +947,7 @@ impl Warden {
         if self.busy {
             return;
         }
-        let email = self.email.trim();
+        let email = self.login.email.trim();
         if !email.split_once('@').is_some_and(|(name, domain)| {
             !name.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)
         }) {
@@ -1310,50 +957,50 @@ impl Warden {
         if !self.validate_login_server() {
             return;
         }
-        self.email = self.email.trim().to_owned();
-        self.lock_screen = self.has_cached_account();
-        self.persist_login_email = true;
+        self.login.email = self.login.email.trim().to_owned();
+        self.login.lock_screen = self.has_cached_account();
+        self.login.persist_login_email = true;
         self.error.clear();
         self.notice.clear();
-        self.environment_open = false;
-        self.login_password_step = true;
-        self.login_focus = true;
-        self.login_show_password = false;
+        self.login.environment_open = false;
+        self.login.password_step = true;
+        self.login.focus = true;
+        self.login.show_password = false;
     }
     pub fn back_to_email(&mut self) {
-        self.persist_login_email = true;
+        self.login.persist_login_email = true;
         if self.busy {
             return;
         }
-        if !self.factors.is_empty() {
+        if !self.login.factors.is_empty() {
             self.commands.push(HostCommand::Disconnect);
         }
-        self.lock_screen = false;
-        self.login_progress = Default::default();
-        self.sync_progress_open = false;
-        self.compact_sidebar = false;
-        self.compact_detail = false;
-        self.factors.clear();
-        self.password.clear();
-        self.unlock_pin.clear();
-        self.otp.clear();
-        self.login_focus = true;
-        self.login_password_step = false;
-        self.login_show_password = false;
+        self.login.lock_screen = false;
+        self.login.progress = Default::default();
+        self.session.sync_progress_open = false;
+        self.session.compact_sidebar = false;
+        self.session.compact_detail = false;
+        self.login.factors.clear();
+        self.login.password.clear();
+        self.login.unlock_pin.clear();
+        self.login.otp.clear();
+        self.login.focus = true;
+        self.login.password_step = false;
+        self.login.show_password = false;
         self.error.clear();
         self.notice.clear();
     }
     pub fn choose_account(&mut self, account: &plicowarden_sdk::cache::SavedAccount) {
         self.lock();
-        self.adding_account = false;
-        self.email = account.config.email.clone();
-        self.region = account.config.region.clone();
-        self.server = account.config.server_url.clone().unwrap_or_default();
+        self.login.adding_account = false;
+        self.login.email = account.config.email.clone();
+        self.login.region = account.config.region.clone();
+        self.login.server = account.config.server_url.clone().unwrap_or_default();
         let custom = account.config.server_config.clone().unwrap_or_default();
-        self.api_url = custom.api.unwrap_or_default();
-        self.identity_url = custom.identity.unwrap_or_default();
-        self.icons_url = custom.icons.unwrap_or_default();
-        self.login_password_step = true;
+        self.login.api_url = custom.api.unwrap_or_default();
+        self.login.identity_url = custom.identity.unwrap_or_default();
+        self.login.icons_url = custom.icons.unwrap_or_default();
+        self.login.password_step = true;
         self.notice = if self.pins.enabled(&account.id) {
             String::new()
         } else if account.biometric_unlock {
@@ -1367,22 +1014,22 @@ impl Warden {
     }
     pub fn add_account(&mut self) {
         self.lock();
-        self.lock_screen = false;
-        self.adding_account = true;
-        self.email.clear();
-        self.login_password_step = false;
+        self.login.lock_screen = false;
+        self.login.adding_account = true;
+        self.login.email.clear();
+        self.login.password_step = false;
         self.notice = "Connect another account.".into();
     }
     pub fn account_configuration(&self) -> LoginRequest {
         LoginRequest {
-            region: self.region.clone(),
-            email: self.email.trim().into(),
-            server_url: (self.region == "self-hosted").then(|| self.server.clone()),
-            server_config: (self.region == "self-hosted").then(|| {
+            region: self.login.region.clone(),
+            email: self.login.email.trim().into(),
+            server_url: (self.login.region == "self-hosted").then(|| self.login.server.clone()),
+            server_config: (self.login.region == "self-hosted").then(|| {
                 plicowarden_sdk::server::CustomServer {
-                    api: optional(&self.api_url),
-                    identity: optional(&self.identity_url),
-                    icons: optional(&self.icons_url),
+                    api: optional(&self.login.api_url),
+                    identity: optional(&self.login.identity_url),
+                    icons: optional(&self.login.icons_url),
                     ..Default::default()
                 }
             }),
@@ -1397,20 +1044,20 @@ impl Warden {
     }
     pub(crate) fn unlock_biometric(&mut self) {
         self.commands.push(HostCommand::Disconnect);
-        self.password.clear();
-        self.unlock_pin.clear();
+        self.login.password.clear();
+        self.login.unlock_pin.clear();
         self.request(Request::UnlockBiometric(self.account_configuration()));
     }
     pub(crate) fn login_with_device(&mut self) {
-        if self.busy || !self.login_password_step || !self.validate_login_server() {
+        if self.busy || !self.login.password_step || !self.validate_login_server() {
             return;
         }
         self.commands.push(HostCommand::Disconnect);
-        self.password.clear();
-        self.factors.clear();
+        self.login.password.clear();
+        self.login.factors.clear();
         self.notice.clear();
-        self.login_progress = Default::default();
-        self.device_login_phrase = Some(String::new());
+        self.login.progress = Default::default();
+        self.login.device_login_phrase = Some(String::new());
         self.request(Request::LoginWithDevice(self.account_configuration()));
     }
 
@@ -1424,14 +1071,15 @@ impl Warden {
         if self.busy {
             return;
         }
-        if self.email.trim().is_empty() || self.password.is_empty() {
+        if self.login.email.trim().is_empty() || self.login.password.is_empty() {
             self.error = "Enter your email and master password.".into();
             return;
         }
         self.commands.push(HostCommand::Disconnect);
-        self.factors.clear();
+        self.login.factors.clear();
         let config = self.account_configuration();
         let password = self
+            .login
             .password
             .with_value(|value| Zeroizing::new(value.to_owned()));
         self.request(if force_online {
@@ -1441,42 +1089,44 @@ impl Warden {
         });
     }
     pub fn snapshot(&mut self, snapshot: VaultSnapshot) {
-        self.health = Default::default();
-        self.login_progress
+        self.session.health = Default::default();
+        self.login
+            .progress
             .finish(snapshot.offline, snapshot.decrypt_failures);
-        self.login_progress.visible = false;
-        self.adding_account = false;
-        self.deferred_snapshot = None;
-        self.authenticated = true;
+        self.login.progress.visible = false;
+        self.login.adding_account = false;
+        self.session.deferred_snapshot = None;
+        self.session.authenticated = true;
         self.notifications
+            .entries
             .retain(|notification| notification.kind != NotificationKind::SessionExpired);
-        self.offline = snapshot.offline;
-        if !self.offline {
-            self.last_sync_at = Some(
+        self.session.offline = snapshot.offline;
+        if !self.session.offline {
+            self.session.last_sync_at = Some(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|elapsed| elapsed.as_secs() as i64)
                     .unwrap_or(0),
             );
         }
-        if self.active_account_id != snapshot.account_id {
+        if self.session.active_account_id != snapshot.account_id {
             // Signing history is vault-scoped public metadata; never carry it
             // into another account's session.
-            self.ssh_history.clear();
-            self.notifications.clear();
+            self.session.ssh.history.clear();
+            self.notifications.entries.clear();
         }
-        self.active_account_id = snapshot.account_id;
-        self.search_ticket = None;
-        self.search_matches = None;
-        self.search_submitted.clear();
+        self.session.active_account_id = snapshot.account_id;
+        self.session.search.ticket = None;
+        self.session.search.matches = None;
+        self.session.search.submitted.clear();
         if let Some(warning) = snapshot.cache_warning {
             self.record_error(format!("Local vault cache could not be updated: {warning}"));
-        } else if self.offline {
+        } else if self.session.offline {
             self.notice = "Unlocked local cache. Synchronizing in the background…".into();
         }
-        self.account_email = snapshot.email;
-        self.folders = snapshot.folders;
-        self.items = snapshot
+        self.session.account_email = snapshot.email;
+        self.session.folders = snapshot.folders;
+        self.session.items = snapshot
             .items
             .into_iter()
             .map(|i| Item {
@@ -1503,35 +1153,21 @@ impl Warden {
             })
             .collect();
         self.close_login();
-        self.password.clear();
-        self.unlock_pin.clear();
-        self.otp.clear();
-        self.factors.clear();
+        self.login.password.clear();
+        self.login.unlock_pin.clear();
+        self.login.otp.clear();
+        self.login.factors.clear();
         // A surviving ID can still have different credentials or permissions.
-        self.refresh_detail_on_return = !self.router.show(Page::Vault);
-        self.detail_cache.clear();
-        self.details = None;
-        self.detail_ticket = None;
-        self.item_confirmation = Default::default();
-        self.shown_custom_field = None;
-        self.shown_password = None;
-        self.reveal = false;
-        self.exposure = None;
-        self.confirm_exposure = None;
-        self.reveal_history = false;
-        self.reveal_card_number = false;
-        self.shown_card_number = None;
-        self.history_ticket = None;
-        self.previous_passwords.clear();
-        self.code = None;
-        self.code_received_at = None;
-        self.totp_codes.clear();
-        self.totp_tickets.clear();
-        self.totp_batch_ticket = None;
-        self.totp_query.clear();
+        self.session.refresh_detail_on_return = !self.router.show(Page::Vault);
+        self.session.detail_cache.clear();
+        self.session.details = None;
+        self.session.detail_ticket = None;
+        self.session.item_confirmation = Default::default();
+        self.session.revealed = Default::default();
+        self.session.totp = Default::default();
         let visible = self.visible();
-        if !visible.iter().any(|i| i.id == self.selected) {
-            self.selected = visible.first().map(|i| i.id.clone()).unwrap_or_default();
+        if !visible.iter().any(|i| i.id == self.session.selected) {
+            self.session.selected = visible.first().map(|i| i.id.clone()).unwrap_or_default();
         }
         if snapshot.decrypt_failures > 0 {
             self.error = format!(
@@ -1539,98 +1175,45 @@ impl Warden {
                 snapshot.decrypt_failures
             );
         }
-        if self.router.show(Page::Send) && !self.sends.loaded && !self.busy {
+        if self.router.show(Page::Send) && !self.session.sends.loaded && !self.busy {
             self.request(Request::Send(sends::Action::List));
         } else if self.router.show(Page::Totp) {
             self.refresh_all_totp();
-        } else if !self.selected.is_empty()
-            && self.editor.is_none()
+        } else if !self.session.selected.is_empty()
+            && self.session.editor.is_none()
             && !self.router.show(Page::Send)
             && !self.router.show(Page::Health)
             && !self.router.show(Page::Generator)
         {
-            self.request(Request::Details(self.selected.clone()));
+            self.request(Request::Details(self.session.selected.clone()));
         }
     }
     pub fn expire_session(&mut self) {
-        let email = self.account_email.clone();
+        let email = self.session.account_email.clone();
         self.lock();
         if !email.is_empty() {
-            self.email = email;
+            self.login.email = email;
         }
-        self.login_password_step = false;
-        self.lock_screen = false;
+        self.login.password_step = false;
+        self.login.lock_screen = false;
         self.notice = "Session expired. Sign in again.".into();
     }
-    pub fn push_notification(
-        &mut self,
-        kind: NotificationKind,
-        title: impl Into<String>,
-        detail: impl Into<String>,
-        approval_id: Option<u64>,
-    ) {
-        let title = title.into();
-        let detail = detail.into();
-        let now = now_seconds();
-        if let Some(existing) = self.notifications.iter_mut().find(|notification| {
-            notification.kind == kind
-                && notification.title == title
-                && notification.detail == detail
-        }) {
-            existing.at = now;
-            existing.read = false;
-            return;
-        }
-        self.notification_seq += 1;
-        self.notifications.push_front(AppNotification {
-            id: self.notification_seq,
-            kind,
-            title,
-            detail,
-            at: now,
-            read: false,
-            approval_id,
-        });
-        self.notifications.truncate(30);
-    }
-    pub fn unread_notifications(&self) -> usize {
-        self.notifications
-            .iter()
-            .filter(|notification| !notification.read)
-            .count()
-    }
-    pub fn toggle_notifications(&mut self) {
-        if self.notification_open {
-            self.notification_open = false;
-        } else {
-            self.notification_open = true;
-            for notification in &mut self.notifications {
-                if notification.kind != NotificationKind::LoginRequest {
-                    notification.read = true;
-                }
-            }
-        }
-    }
-    pub fn clear_read_notifications(&mut self) {
-        self.notifications.retain(|notification| {
-            notification.kind == NotificationKind::LoginRequest || !notification.read
-        });
-    }
     fn handle_unauthorized(&mut self) {
-        self.push_notification(
+        self.notifications.push(
             NotificationKind::SessionExpired,
             "Session expired",
             "Sign in again to continue syncing this vault.",
             None,
         );
-        self.lock_screen = false;
+        self.login.lock_screen = false;
         self.notice = "Session expired. Sign in to sync.".into();
     }
     fn record_error(&mut self, message: String) {
-        self.push_notification(NotificationKind::Error, "Error", message, None);
+        self.notifications
+            .push(NotificationKind::Error, "Error", message, None);
     }
     pub fn apply(&mut self, event: plicowarden_sdk::Event) {
-        if self.authenticated
+        if self.session.authenticated
             && let Err(error) = &event.result
             && is_unauthorized(error)
         {
@@ -1638,28 +1221,30 @@ impl Warden {
             return;
         }
         if let Ok(Reply::SearchResults { query, ids }) = &event.result {
-            if self.search_ticket == Some(event.ticket) && query == &self.query {
-                self.search_ticket = None;
-                self.search_matches = Some(ids.iter().cloned().collect());
+            if self.session.search.ticket == Some(event.ticket)
+                && query == &self.session.search.query
+            {
+                self.session.search.ticket = None;
+                self.session.search.matches = Some(ids.iter().cloned().collect());
             }
             return;
         }
-        if self.search_ticket == Some(event.ticket)
+        if self.session.search.ticket == Some(event.ticket)
             && let Err(error) = &event.result
         {
-            self.search_ticket = None;
-            self.search_matches = None;
+            self.session.search.ticket = None;
+            self.session.search.matches = None;
             self.error = format!("Local search failed: {error}");
             return;
         }
         if let Ok(Reply::BackgroundProgress(stage)) = &event.result {
-            if self.authenticated && !self.login_progress.steps.is_empty() {
-                self.login_progress.activate(*stage);
+            if self.session.authenticated && !self.login.progress.steps.is_empty() {
+                self.login.progress.activate(*stage);
             }
             return;
         }
         if matches!(&event.result, Ok(Reply::BackgroundSyncPaused)) {
-            self.login_progress.pause();
+            self.login.progress.pause();
             return;
         }
         let event = match event {
@@ -1667,11 +1252,11 @@ impl Warden {
                 result: Ok(Reply::BackgroundSyncFailed(error)),
                 ..
             } => {
-                if self.authenticated {
+                if self.session.authenticated {
                     if is_unauthorized(&error) {
                         self.handle_unauthorized();
                     } else {
-                        self.login_progress.fail();
+                        self.login.progress.fail();
                         self.notice =
                             "Using the local vault. You can keep browsing while offline.".into();
                         self.record_error(format!("Background synchronization failed: {error}"));
@@ -1683,19 +1268,19 @@ impl Warden {
                 result: Ok(Reply::BackgroundSnapshot(snapshot)),
                 ..
             } => {
-                if self.authenticated
-                    && self.account_email == snapshot.email
-                    && self.active_account_id == snapshot.account_id
+                if self.session.authenticated
+                    && self.session.account_email == snapshot.email
+                    && self.session.active_account_id == snapshot.account_id
                 {
                     if self.pending.is_none()
-                        && self.editor.is_none()
-                        && !self.item_confirmation.dialog
+                        && self.session.editor.is_none()
+                        && !self.session.item_confirmation.dialog
                     {
                         self.snapshot(snapshot);
-                        self.offline = false;
+                        self.session.offline = false;
                         self.notice = "Vault is up to date.".into();
                     } else {
-                        self.deferred_snapshot = Some(Box::new(snapshot));
+                        self.session.deferred_snapshot = Some(Box::new(snapshot));
                     }
                 }
                 return;
@@ -1704,52 +1289,63 @@ impl Warden {
         };
 
         if let Ok(Reply::TotpExpired(expiry)) = &event.result {
-            self.totp_codes
+            self.session
+                .totp
+                .codes
                 .retain(|_, (code, _)| code.expires_at > *expiry);
             if self.router.show(Page::Totp) {
                 self.refresh_all_totp();
             }
             if self
+                .session
+                .totp
                 .code
                 .as_ref()
                 .is_some_and(|code| code.expires_at <= *expiry)
             {
-                self.code = None;
-                self.code_received_at = None;
-                if self.authenticated
-                    && self.item_confirmation.revealed_item.as_deref()
-                        != Some(self.selected.as_str())
+                self.session.totp.code = None;
+                self.session.totp.code_received_at = None;
+                if self.session.authenticated
+                    && self.session.item_confirmation.revealed_item.as_deref()
+                        != Some(self.session.selected.as_str())
                     && self
+                        .session
                         .items
                         .iter()
-                        .any(|item| item.id == self.selected && item.has_totp)
-                    && !self.selected.is_empty()
+                        .any(|item| item.id == self.session.selected && item.has_totp)
+                    && !self.session.selected.is_empty()
                 {
-                    self.request(Request::Totp(self.selected.clone()));
+                    self.request(Request::Totp(self.session.selected.clone()));
                 }
             }
             return;
         }
-        if self.totp_batch_ticket == Some(event.ticket) {
-            self.totp_batch_ticket = None;
+        if self.session.totp.batch_ticket == Some(event.ticket) {
+            self.session.totp.batch_ticket = None;
             if let Ok(Reply::TotpBatch(codes)) = event.result {
                 for (item_id, code) in codes {
-                    if item_id == self.selected {
-                        self.code = Some(code.clone());
-                        self.code_received_at = Some(self.frame_time.now);
+                    if item_id == self.session.selected {
+                        self.session.totp.code = Some(code.clone());
+                        self.session.totp.code_received_at = Some(self.frame_time.now);
                     }
-                    self.totp_codes.insert(item_id, (code, self.frame_time.now));
+                    self.session
+                        .totp
+                        .codes
+                        .insert(item_id, (code, self.frame_time.now));
                 }
             }
             return;
         }
-        if let Some(item_id) = self.totp_tickets.remove(&event.ticket) {
+        if let Some(item_id) = self.session.totp.tickets.remove(&event.ticket) {
             if let Ok(Reply::Totp(code)) = event.result {
-                if item_id == self.selected {
-                    self.code = Some(code.clone());
-                    self.code_received_at = Some(self.frame_time.now);
+                if item_id == self.session.selected {
+                    self.session.totp.code = Some(code.clone());
+                    self.session.totp.code_received_at = Some(self.frame_time.now);
                 }
-                self.totp_codes.insert(item_id, (code, self.frame_time.now));
+                self.session
+                    .totp
+                    .codes
+                    .insert(item_id, (code, self.frame_time.now));
             }
             return;
         }
@@ -1757,19 +1353,19 @@ impl Warden {
         if matches!(&event.result, Ok(Reply::Locked)) {
             // The worker reports a timeout error before its mandatory lock.
             // Clearing that error here made failed sign-ins look like a silent reset.
-            let was_locked = self.lock_screen;
-            let login_error = (self.router.show(Page::Login) && !self.authenticated)
+            let was_locked = self.login.lock_screen;
+            let login_error = (self.router.show(Page::Login) && !self.session.authenticated)
                 .then(|| std::mem::take(&mut self.error))
                 .filter(|error| !error.is_empty());
-            let retry_password = login_error.as_ref().map(|_| self.password.take());
-            let progress = self.login_progress.clone();
+            let retry_password = login_error.as_ref().map(|_| self.login.password.take());
+            let progress = self.login.progress.clone();
             self.lock();
             if let Some(error) = login_error {
-                self.lock_screen = was_locked;
-                self.login_progress = progress;
+                self.login.lock_screen = was_locked;
+                self.login.progress = progress;
                 if let Some(password) = retry_password {
-                    self.password.set(password);
-                    self.login_password_step = true;
+                    self.login.password.set(password);
+                    self.login.password_step = true;
                 }
                 self.error = error;
                 self.notice = "Sign-in failed. Try again.".into();
@@ -1783,41 +1379,43 @@ impl Warden {
             // an older queued worker acknowledgement must not roll them back.
             return;
         }
-        if self.detail_ticket == Some(event.ticket) {
-            self.detail_ticket = None;
-            self.detail_loading_started_at = None;
+        if self.session.detail_ticket == Some(event.ticket) {
+            self.session.detail_ticket = None;
+            self.session.detail_loading_started_at = None;
             match event.result {
                 Ok(Reply::Details(boxed)) => {
-                    if self.detail_cache.len() >= 512 {
-                        self.detail_cache.clear();
+                    if self.session.detail_cache.len() >= 512 {
+                        self.session.detail_cache.clear();
                     }
                     let details = *boxed;
-                    let current = self.selected == details.id;
+                    let current = self.session.selected == details.id;
                     let generate_totp = current && details.has_totp;
                     let detail_id = details.id.clone();
                     if current {
-                        self.shown_custom_field = None;
-                        self.details = Some(details.clone());
+                        self.session.revealed.shown_custom_field = None;
+                        self.session.details = Some(details.clone());
                     }
-                    self.detail_cache.insert(details.id.clone(), details);
+                    self.session
+                        .detail_cache
+                        .insert(details.id.clone(), details);
                     if generate_totp {
                         self.request(Request::Totp(detail_id));
                     }
                 }
                 Ok(Reply::RepromptRequired { operation, .. }) => {
                     if let Request::Details(id) = *operation
-                        && self.selected == id
+                        && self.session.selected == id
                     {
-                        self.details = None;
-                        self.item_confirmation.locked_details = Some(id);
+                        self.session.details = None;
+                        self.session.item_confirmation.locked_details = Some(id);
                     }
                 }
                 Err(error) => {
                     // The old pane is still valid. Restore its row highlight
                     // so the list and detail never disagree after a failed
                     // first load, and keep the error copyable below the pane.
-                    if let Some(details) = &self.details {
-                        self.selected = details.id.clone();
+                    if let Some(details) = &self.session.details {
+                        self.session.selected = details.id.clone();
                     }
                     self.error = format!("Could not load item details: {error}");
                 }
@@ -1828,86 +1426,98 @@ impl Warden {
         if event.ticket == 0 {
             match &event.result {
                 Ok(Reply::BrowserApproval(approval)) => {
-                    if self.authenticated
-                        && !self.lock_screen
-                        && self.browser == Some(approval.browser)
-                        && self.browser_approval.is_none()
+                    if self.session.authenticated
+                        && !self.login.lock_screen
+                        && self.session.browser == Some(approval.browser)
+                        && self.session.browser_approval.is_none()
                     {
-                        self.browser_password.clear();
-                        self.browser_approval = Some(approval.clone());
+                        self.session.browser_password.clear();
+                        self.session.browser_approval = Some(approval.clone());
                     }
                     return;
                 }
                 Ok(Reply::BrowserClosed(id)) => {
-                    if self.browser_approval.as_ref().is_some_and(|a| a.id == *id) {
-                        self.browser_approval = None;
-                        self.browser_password.clear();
+                    if self
+                        .session
+                        .browser_approval
+                        .as_ref()
+                        .is_some_and(|a| a.id == *id)
+                    {
+                        self.session.browser_approval = None;
+                        self.session.browser_password.clear();
                     }
                     return;
                 }
                 Ok(Reply::BrowserStatus(None)) => {
-                    self.browser = None;
-                    self.browser_approval = None;
-                    self.browser_password.clear();
+                    self.session.browser = None;
+                    self.session.browser_approval = None;
+                    self.session.browser_password.clear();
                     return;
                 }
                 Ok(Reply::AuthRequests(requests)) => {
-                    if !self.authenticated {
+                    if !self.session.authenticated {
                         return;
                     }
                     let current: std::collections::HashSet<_> =
                         requests.iter().map(|request| request.id.as_str()).collect();
-                    self.auth_requests
+                    self.session
+                        .auth_requests
                         .retain(|request| current.contains(request.id.as_str()));
                     for request in requests {
                         if !self
+                            .session
                             .auth_requests
                             .iter()
                             .any(|pending| pending.id == request.id)
                         {
-                            self.auth_requests.push_back(request.clone());
+                            self.session.auth_requests.push_back(request.clone());
                         }
                     }
-                    if !self.auth_requests.is_empty() {
-                        self.auth_request_modal_open = true;
+                    if !self.session.auth_requests.is_empty() {
+                        self.session.auth_request_modal_open = true;
                     }
                     return;
                 }
                 Ok(Reply::BackgroundLogin(LoginOutcome::Authenticated { snapshot })) => {
-                    if !self.authenticated {
+                    if !self.session.authenticated {
                         return;
                     }
-                    self.filter = "All Items".into();
-                    self.query.clear();
+                    self.session.filter = "All Items".into();
+                    self.session.search.query.clear();
                     self.snapshot(snapshot.clone());
                     self.notice = "Vault is up to date.".into();
                     return;
                 }
                 Ok(Reply::BackgroundLogin(LoginOutcome::TwoFactorRequired { providers })) => {
-                    if !self.authenticated {
+                    if !self.session.authenticated {
                         return;
                     }
                     self.open_login();
-                    self.login_password_step = true;
-                    self.login_progress.verification();
-                    self.factor = providers
+                    self.login.password_step = true;
+                    self.login.progress.verification();
+                    self.login.factor = providers
                         .iter()
                         .find(|provider| provider.supported)
                         .map(|provider| factor_id(provider.id).into())
                         .unwrap_or_default();
-                    self.factors = providers.clone();
-                    self.login_focus = true;
+                    self.login.factors = providers.clone();
+                    self.login.focus = true;
                     self.notice = "Verify your identity to finish syncing. Your master password was reused once and has been cleared.".into();
                     return;
                 }
                 Ok(Reply::SshApproval(approval)) => {
-                    if self.authenticated
-                        && self.ssh_socket.is_some()
-                        && !self.ssh_approvals.iter().any(|a| a.id == approval.id)
+                    if self.session.authenticated
+                        && self.session.ssh.socket.is_some()
+                        && !self
+                            .session
+                            .ssh
+                            .approvals
+                            .iter()
+                            .any(|a| a.id == approval.id)
                     {
-                        self.ssh_approvals.push_back(approval.clone());
-                        self.ssh_modal_open = true;
-                        self.push_notification(
+                        self.session.ssh.approvals.push_back(approval.clone());
+                        self.session.ssh.modal_open = true;
+                        self.notifications.push(
                             NotificationKind::LoginRequest,
                             "Device signing request",
                             format!("{} · {}", approval.name, approval.fingerprint),
@@ -1925,13 +1535,13 @@ impl Warden {
                     return;
                 }
                 Ok(Reply::SshHistory(records)) => {
-                    self.ssh_history = records.clone();
+                    self.session.ssh.history = records.clone();
                     return;
                 }
                 Ok(Reply::SshStatus(None)) => {
-                    self.ssh_socket = None;
-                    self.ssh_approvals.clear();
-                    self.ssh_modal_open = false;
+                    self.session.ssh.socket = None;
+                    self.session.ssh.approvals.clear();
+                    self.session.ssh.modal_open = false;
                     return;
                 }
                 _ => {}
@@ -1939,9 +1549,9 @@ impl Warden {
             if let Err(error) = event.result {
                 self.busy = false;
                 self.pending = None;
-                self.awaiting_biometric = false;
+                self.login.awaiting_biometric = false;
                 self.error = error;
-                self.login_focus = self.router.show(Page::Login);
+                self.login.focus = self.router.show(Page::Login);
             }
             return;
         }
@@ -1949,49 +1559,50 @@ impl Warden {
             return;
         }
         if let Ok(Reply::DeviceLoginFingerprint(phrase)) = event.result {
-            if let Some(current) = &mut self.device_login_phrase {
+            if let Some(current) = &mut self.login.device_login_phrase {
                 *current = phrase;
             }
             return;
         }
         if let Ok(Reply::LoginProgress(stage)) = &event.result {
-            if self.device_login_phrase.take().is_some() {
-                self.login_progress.begin(false);
+            if self.login.device_login_phrase.take().is_some() {
+                self.login.progress.begin(false);
             }
-            self.login_stage = Some(*stage);
-            self.login_progress.activate(*stage);
+            self.login.stage = Some(*stage);
+            self.login.progress.activate(*stage);
             return;
         }
         self.pending = None;
-        self.device_login_phrase = None;
+        self.login.device_login_phrase = None;
         self.busy = false;
-        self.awaiting_biometric = false;
+        self.login.awaiting_biometric = false;
         if !matches!(&event.result, Ok(Reply::RepromptRequired { .. })) {
-            self.item_confirmation.dialog = false;
+            self.session.item_confirmation.dialog = false;
         }
-        let login_stage = self.login_stage.take();
+        let login_stage = self.login.stage.take();
         match event.result {
             Err(error) => {
                 if matches!(
-                    self.pin_setup,
+                    self.settings.pin_setup,
                     Some(crate::security::PinSetup::Choose { permit: None, .. })
                 ) {
-                    self.pin_setup = Some(crate::security::PinSetup::start());
+                    self.settings.pin_setup = Some(crate::security::PinSetup::start());
                 }
                 self.error = if let Some(stage) = login_stage {
-                    self.login_progress.fail();
+                    self.login.progress.fail();
                     format!("{} {error}", stage.label())
                 } else {
                     error
                 };
-                self.login_focus = self.router.show(Page::Login);
+                self.login.focus = self.router.show(Page::Login);
                 self.save_in_flight = false;
             }
             Ok(reply) => match reply {
                 Reply::BrowserStatus(browser) => {
-                    self.browser = browser.filter(|_| self.authenticated && !self.lock_screen);
-                    self.browser_approval = None;
-                    self.browser_password.clear();
+                    self.session.browser =
+                        browser.filter(|_| self.session.authenticated && !self.login.lock_screen);
+                    self.session.browser_approval = None;
+                    self.session.browser_password.clear();
                 }
                 Reply::BrowserApproval(_) | Reply::BrowserClosed(_) => {}
                 Reply::RepromptRequired { operation, message } => {
@@ -2009,7 +1620,7 @@ impl Warden {
                     self.notice = result.message;
                 }
                 Reply::BatchMutation(result) => {
-                    let was_bulk = self.bulk_mode;
+                    let was_bulk = self.session.bulk.mode;
                     let count = result.succeeded.len();
                     let errors: Vec<_> = result
                         .failed
@@ -2022,8 +1633,8 @@ impl Warden {
                         .map(|failure| failure.id)
                         .collect();
                     self.snapshot(result.snapshot);
-                    self.bulk_selected = failed;
-                    self.bulk_mode = was_bulk && !self.bulk_selected.is_empty();
+                    self.session.bulk.selected = failed;
+                    self.session.bulk.mode = was_bulk && !self.session.bulk.selected.is_empty();
                     self.notice =
                         format!("Updated {count} item{}.", if count == 1 { "" } else { "s" });
                     if !errors.is_empty() {
@@ -2034,8 +1645,8 @@ impl Warden {
                     }
                 }
                 Reply::Login(LoginOutcome::Authenticated { snapshot }) => {
-                    self.filter = "All Items".into();
-                    self.query.clear();
+                    self.session.filter = "All Items".into();
+                    self.session.search.query.clear();
                     let cached = snapshot.offline;
                     self.snapshot(snapshot);
                     if cached {
@@ -2046,30 +1657,36 @@ impl Warden {
                     }
                 }
                 Reply::Login(LoginOutcome::TwoFactorRequired { providers }) => {
-                    self.login_progress.verification();
-                    self.factor = providers
+                    self.login.progress.verification();
+                    self.login.factor = providers
                         .iter()
                         .find(|p| p.supported)
                         .map(|p| factor_id(p.id).into())
                         .unwrap_or_default();
-                    self.factors = providers;
-                    self.login_focus = true;
+                    self.login.factors = providers;
+                    self.login.focus = true;
                 }
                 Reply::SshStatus(socket) => {
-                    self.ssh_socket = if self.authenticated { socket } else { None };
-                    if self.ssh_socket.is_none() {
-                        self.ssh_approvals.clear();
-                        self.ssh_modal_open = false;
+                    self.session.ssh.socket = if self.session.authenticated {
+                        socket
+                    } else {
+                        None
+                    };
+                    if self.session.ssh.socket.is_none() {
+                        self.session.ssh.approvals.clear();
+                        self.session.ssh.modal_open = false;
                     }
                 }
                 Reply::SshClosed(id) => self.close_ssh_approval(id),
                 Reply::SshAccess(record) => self.record_ssh_access(record),
-                Reply::SshHistory(records) => self.ssh_history = records,
+                Reply::SshHistory(records) => self.session.ssh.history = records,
                 Reply::SshApproval(_) => {}
                 Reply::AuthRequests(_) => {}
                 Reply::AuthRequestAnswered { id, approved } => {
-                    self.auth_requests.retain(|request| request.id != id);
-                    self.auth_request_modal_open = !self.auth_requests.is_empty();
+                    self.session
+                        .auth_requests
+                        .retain(|request| request.id != id);
+                    self.session.auth_request_modal_open = !self.session.auth_requests.is_empty();
                     self.notice = if approved {
                         "Sign-in approved.".into()
                     } else {
@@ -2078,55 +1695,58 @@ impl Warden {
                 }
                 Reply::Snapshot(snapshot) => self.snapshot(snapshot),
                 Reply::PasswordHistory { id, entries } => {
-                    if self.selected == id && self.history_ticket == Some(event.ticket) {
-                        self.previous_passwords = entries;
-                        self.reveal_history = true;
+                    if self.session.selected == id
+                        && self.session.revealed.history.ticket == Some(event.ticket)
+                    {
+                        self.session.revealed.history.entries = entries;
+                        self.session.revealed.history.visible = true;
                     }
-                    self.history_ticket = None;
+                    self.session.revealed.history.ticket = None;
                 }
                 Reply::Details(details) => {
-                    if self.selected == details.id {
-                        self.item_confirmation.revealed_item = Some(details.id.clone());
-                        self.item_confirmation.locked_details = None;
-                        self.shown_custom_field = None;
-                        self.details = Some(*details);
+                    if self.session.selected == details.id {
+                        self.session.item_confirmation.revealed_item = Some(details.id.clone());
+                        self.session.item_confirmation.locked_details = None;
+                        self.session.revealed.shown_custom_field = None;
+                        self.session.details = Some(*details);
                     }
                 }
                 Reply::Revealed(password) => {
-                    self.shown_password = Some(password);
-                    self.reveal = true;
+                    self.session.revealed.shown_password = Some(password);
+                    self.session.revealed.reveal = true;
                 }
                 Reply::CustomFieldRevealed { id, index, value } => {
-                    if self.authenticated
-                        && self.selected == id
+                    if self.session.authenticated
+                        && self.session.selected == id
                         && self
+                            .session
                             .details
                             .as_ref()
                             .filter(|detail| detail.id == id)
                             .and_then(|detail| detail.fields.get(index))
                             .is_some_and(|field| field.hidden)
                     {
-                        self.shown_custom_field = Some((index, value));
+                        self.session.revealed.shown_custom_field = Some((index, value));
                     }
                 }
                 Reply::CardNumberRevealed { id, number } => {
-                    if self.selected == id {
-                        self.shown_card_number = Some(number);
-                        self.reveal_card_number = true;
+                    if self.session.selected == id {
+                        self.session.revealed.shown_card_number = Some(number);
+                        self.session.revealed.reveal_card_number = true;
                     }
                 }
                 Reply::Totp(code) => {
-                    self.code_received_at = Some(self.frame_time.now);
-                    self.code = Some(code);
+                    self.session.totp.code_received_at = Some(self.frame_time.now);
+                    self.session.totp.code = Some(code);
                 }
-                Reply::Edit(edit) => self.editor = Some(Editor::from_edit(edit)),
+                Reply::Edit(edit) => self.session.editor = Some(Editor::from_edit(edit)),
                 Reply::Mutation(mutation) => {
                     if self.save_in_flight {
-                        self.editor = None;
+                        self.session.editor = None;
                         self.save_in_flight = false;
                     }
                     if let Some(id) = mutation.id {
-                        self.selected = id;
+                        self.session.selected = id;
                     }
                     self.snapshot(mutation.snapshot);
                     self.notice = "Vault updated.".into();
@@ -2134,31 +1754,32 @@ impl Warden {
                 Reply::Copied => {
                     self.notice = format!(
                         "Copied. Clipboard clears after {} seconds if unchanged.",
-                        self.active_security.clipboard_seconds
+                        self.settings.active_security.clipboard_seconds
                     );
-                    if self.active_security.minimize_on_copy {
+                    if self.settings.active_security.minimize_on_copy {
                         self.commands
                             .push(HostCommand::Window(plico_renderer::WindowCommand::Minimize));
                     }
                 }
                 Reply::Exposure { id, count } => {
-                    if self.selected == id {
-                        self.exposure = Some((id, count));
+                    if self.session.selected == id {
+                        self.session.revealed.exposure = Some((id, count));
                     }
                 }
-                Reply::VaultHealth(report) => self.health.update(report),
+                Reply::VaultHealth(report) => self.session.health.update(report),
                 Reply::Send(outcome) => self.apply_send(outcome),
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
                 Reply::PinAuthorized(permit) => {
-                    if let Some(form) = &mut self.pin_setup {
+                    if let Some(form) = &mut self.settings.pin_setup {
                         form.authorized(permit);
                     }
                 }
                 Reply::PinConfigured(enabled) => {
-                    self.pin_setup = None;
+                    self.settings.pin_setup = None;
                     self.notice = if !enabled {
                         "PIN disabled."
                     } else if self
+                        .session
                         .active_account_id
                         .as_ref()
                         .is_some_and(|id| self.pins.persistent(id))
@@ -2171,7 +1792,7 @@ impl Warden {
                 }
                 Reply::BiometricConfigured(enabled) => {
                     if enabled {
-                        self.biometric_modal_open = false;
+                        self.settings.biometric_modal_open = false;
                     }
                     self.notice = if enabled {
                         format!(
@@ -2188,10 +1809,10 @@ impl Warden {
                 Reply::SavedAccounts(accounts) => {
                     self.lock();
                     self.saved_accounts = accounts;
-                    self.lock_screen = false;
-                    self.adding_account = true;
-                    self.email.clear();
-                    self.login_password_step = false;
+                    self.login.lock_screen = false;
+                    self.login.adding_account = true;
+                    self.login.email.clear();
+                    self.login.password_step = false;
                     self.notice = "Account removed from this device.".into();
                 }
                 Reply::SearchResults { .. } => unreachable!("search replies handled separately"),
@@ -2207,7 +1828,7 @@ impl Warden {
         }
     }
     pub fn save_editor(&mut self) {
-        if let Some(editor) = &self.editor {
+        if let Some(editor) = &self.session.editor {
             let request = Request::Save {
                 id: editor.id.clone(),
                 patch: editor.patch(),
@@ -2217,7 +1838,7 @@ impl Warden {
         }
     }
     pub fn generate(&mut self) {
-        self.generator_error = None;
+        self.session.generator_error = None;
         let result = match self.generator_mode {
             generator::Mode::Password => self
                 .generator_options
@@ -2229,22 +1850,28 @@ impl Warden {
         };
         match result {
             Ok(value) => {
-                self.generated = value;
-                self.history.push_front(self.generated.clone());
-                self.history.truncate(5);
+                self.session.generated = value;
+                self.session
+                    .history
+                    .push_front(self.session.generated.clone());
+                self.session.history.truncate(5);
             }
             Err(error) => {
-                self.generated.clear();
-                self.generator_error = Some(error);
+                self.session.generated.clear();
+                self.session.generator_error = Some(error);
             }
         }
     }
     pub fn close_ssh_approval(&mut self, id: u64) {
-        self.ssh_approvals.retain(|approval| approval.id != id);
+        self.session
+            .ssh
+            .approvals
+            .retain(|approval| approval.id != id);
         self.notifications
+            .entries
             .retain(|notification| notification.approval_id != Some(id));
-        if self.ssh_approvals.is_empty() {
-            self.ssh_modal_open = false;
+        if self.session.ssh.approvals.is_empty() {
+            self.session.ssh.modal_open = false;
         }
     }
 
@@ -2254,16 +1881,18 @@ impl Warden {
     }
 
     pub fn record_ssh_access(&mut self, record: plicowarden_sdk::ssh_agent::AccessRecord) {
-        self.ssh_history.insert(0, record);
-        self.ssh_history
+        self.session.ssh.history.insert(0, record);
+        self.session
+            .ssh
+            .history
             .truncate(plicowarden_sdk::ssh_agent::HISTORY_CAPACITY);
     }
 
     pub fn clear_ssh_history(&mut self) {
-        if self.ssh_history.is_empty() {
+        if self.session.ssh.history.is_empty() {
             return;
         }
-        self.ssh_history.clear();
+        self.session.ssh.history.clear();
         self.commands.push(HostCommand::Account {
             ticket: 0,
             request: Box::new(Request::ClearSshHistory),
@@ -2271,7 +1900,7 @@ impl Warden {
     }
 
     pub fn mark_copied(&mut self, key: impl Into<String>) {
-        self.copied_feedback = Some((key.into(), self.frame_time.now));
+        self.session.copied_feedback = Some((key.into(), self.frame_time.now));
     }
 
     pub fn copy_text(&mut self, value: Zeroizing<String>) {
@@ -2282,7 +1911,7 @@ impl Warden {
         if id.is_empty() {
             return;
         }
-        if self.authenticated {
+        if self.session.authenticated {
             self.copy_text(Zeroizing::new(id.to_owned()));
         } else {
             self.commands.push(HostCommand::CopyError(id.to_owned()));
@@ -2291,18 +1920,18 @@ impl Warden {
     }
 
     pub fn copy_selected_login_field(&mut self, field: &str) -> bool {
-        if !self.authenticated
+        if !self.session.authenticated
             || self.busy
-            || self.editor.is_some()
-            || self.settings_open
+            || self.session.editor.is_some()
+            || self.settings.open
             || !self.router.show(Page::Vault)
         {
             return false;
         }
-        let Some(item) = self
-            .items
-            .iter()
-            .find(|item| item.id == self.selected && item.kind == "login" && !item.deleted)
+        let Some(item) =
+            self.session.items.iter().find(|item| {
+                item.id == self.session.selected && item.kind == "login" && !item.deleted
+            })
         else {
             return false;
         };
@@ -2339,5 +1968,14 @@ pub fn business_key(value: &str) -> u64 {
 impl Default for Editor {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Item {
+    pub(crate) fn matches_summary(&self, lowercase_query: &str) -> bool {
+        lowercase_query.is_empty()
+            || [&self.name, &self.user, &self.site]
+                .iter()
+                .any(|field| field.to_lowercase().contains(lowercase_query))
     }
 }

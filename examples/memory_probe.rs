@@ -59,12 +59,14 @@ fn main() -> Result<(), Error> {
     let clock = plico::VirtualClock::default();
     let mut app = plicowarden::PreviewConfig::default().app();
     if options.scroll {
-        let sample = app.items.clone();
+        let sample = app.session.items.clone();
         for batch in 0..8 {
-            app.items.extend(sample.iter().cloned().map(|mut item| {
-                item.id = format!("{}-{batch}", item.id);
-                item
-            }));
+            app.session
+                .items
+                .extend(sample.iter().cloned().map(|mut item| {
+                    item.id = format!("{}-{batch}", item.id);
+                    item
+                }));
         }
     }
     let mut source = Source::with_clock(app, clock.clone());
@@ -94,7 +96,7 @@ fn main() -> Result<(), Error> {
                 plicowarden::model::Page::Vault
             };
             source.update(|view| {
-                view.settings_open = index % 3 == 1;
+                view.settings.open = index % 3 == 1;
                 if !view.router.show(page) {
                     view.router.replace(page);
                 }

@@ -20,7 +20,11 @@ pub(super) struct Stats {
     records: [usize; 3],
 }
 impl Stats {
-    pub(super) fn new(app: &Warden) -> Self {
+    pub(super) fn new(
+        items: &[crate::model::Item],
+        folders: usize,
+        history: &[AccessRecord],
+    ) -> Self {
         let mut active = 0usize;
         let mut favorites = 0usize;
         let mut logins = 0usize;
@@ -35,7 +39,7 @@ impl Stats {
         let mut archived = 0usize;
         let mut trashed = 0usize;
 
-        for item in &app.items {
+        for item in items {
             if item.deleted {
                 trashed += 1;
                 continue;
@@ -70,14 +74,13 @@ impl Stats {
                 _ => {}
             }
         }
-        let folders = app.folders.len();
+
         let totp_coverage = ((totp * 100) + logins / 2).checked_div(logins).unwrap_or(0);
-        let ssh_allowed = app
-            .ssh_history
+        let ssh_allowed = history
             .iter()
             .filter(|record| record.outcome == Outcome::Allowed)
             .count();
-        let ssh_blocked = app.ssh_history.len().saturating_sub(ssh_allowed);
+        let ssh_blocked = history.len().saturating_sub(ssh_allowed);
         Self {
             active,
             favorites,
@@ -98,8 +101,9 @@ impl Stats {
             records,
         }
     }
+    #[rustfmt::skip]
     #[component]
-    pub(super) fn overview(&self, app: &Warden, ui: &mut Ui) {
+    pub(super) fn overview(&self, ui: &mut Ui, authenticated: bool) {
         let Self {
             active,
             favorites,
@@ -113,13 +117,11 @@ impl Stats {
             ..
         } = *self;
         let zh = ui.chinese();
-        text(ui.msg(if app.authenticated {
+        text(ui.msg(if authenticated {
             "Computed locally from your unlocked vault metadata."
         } else {
             "Showing statistics for the demonstration vault."
-        }))
-        .color(MUTED)
-        .show(ui);
+        })).color(MUTED).show(ui);
         let cards = [
             (
                 "grid",
@@ -146,78 +148,40 @@ impl Stats {
                 totp,
                 if logins == 0 {
                     ui.msg("No login items").to_owned()
-                } else if zh {
-                    format!("占登录信息的 {totp_coverage}%")
-                } else {
-                    format!("{totp_coverage}% of logins")
-                },
+                } else if zh { format!("占登录信息的 {totp_coverage}%") } else { format!("{totp_coverage}% of logins") },
             ),
             (
                 "folder",
                 Color::Literal(0x475569),
                 "Folders",
                 folders,
-                if zh {
-                    format!("{unfiled} 个未分类")
-                } else {
-                    format!("{unfiled} unfiled")
-                },
+                if zh { format!("{unfiled} 个未分类") } else { format!("{unfiled} unfiled") },
             ),
         ];
-        row()
-            .width_full()
-            .gap(10.)
-            .wrap(true)
-            .align(Align::Stretch)
-            .show(ui, |ui| {
-                for pair in cards.chunks(2) {
-                    row()
-                        .key(pair[0].0)
-                        .width(0.)
-                        .grow(1.)
-                        .min_width(262.)
-                        .gap(10.)
-                        .align(Align::Stretch)
-                        .show(ui, |ui| {
-                            for (icon, tint, label, value, hint) in pair {
-                                column()
-                                    .key(*icon)
-                                    .width(0.)
-                                    .grow(1.)
-                                    .min_width(0.)
-                                    .padding(12.)
-                                    .gap(6.)
-                                    .radius(10.)
-                                    .border(1., EDGE)
-                                    .background(Color::Control)
-                                    .show(ui, |ui| {
-                                        row().width_full().align(Align::Center).gap(6.).show(
-                                            ui,
-                                            |ui| {
-                                                glyph(ui, icon, 16., *tint);
-                                                TextRole::Callout
-                                                    .text(ui.msg(label))
-                                                    .color(MUTED)
-                                                    .weight(600)
-                                                    .show(ui);
-                                            },
-                                        );
-                                        text(value.to_string())
-                                            .font_size(20.)
-                                            .weight(700)
-                                            .font_family("monospace")
-                                            .show(ui);
-                                        TextRole::Callout
-                                            .text(hint.as_str())
-                                            .color(MUTED)
-                                            .ellipsis(true)
-                                            .show(ui);
-                                    });
-                            }
-                        });
-                }
-            });
+        row().width_full().gap(10.).wrap(true).align(Align::Stretch).show(ui, |ui| {
+            for pair in cards.chunks(2) {
+                row().key(pair[0].0).width(0.).grow(1.).min_width(262.).gap(10.)
+                    .align(Align::Stretch).show(ui, |ui| {
+                        for (icon, tint, label, value, hint) in pair {
+                            column().key(*icon).width(0.).grow(1.).min_width(0.).padding(12.).gap(6.).radius(10.)
+                                .border(1., EDGE).background(Color::Control).show(ui, |ui| {
+                                    row().width_full().align(Align::Center).gap(6.).show(
+                                        ui,
+                                        |ui| {
+                                            glyph(ui, icon, 16., *tint);
+                                            TextRole::Callout.text(ui.msg(label)).color(MUTED).weight(600).show(ui);
+                                        },
+                                    );
+                                    text(value.to_string()).font_size(20.).weight(700).font_family("monospace")
+                                        .show(ui);
+                                    TextRole::Callout.text(hint.as_str()).color(MUTED).ellipsis(true).show(ui);
+                                });
+                        }
+                    });
+            }
+        });
     }
+    #[rustfmt::skip]
     #[component]
     pub(super) fn breakdown(&self, ui: &mut Ui) {
         let total = self.active;
@@ -230,50 +194,28 @@ impl Stats {
             ("Bank accounts", "card", self.records[0], 0x24866c),
             ("Passports", "note", self.records[1], 0x4a71bc),
             ("Driver’s licenses", "person", self.records[2], 0x7d62bc),
-        ]
-        .into_iter()
-        .enumerate()
+        ].into_iter().enumerate()
         {
             if i >= 5 && count == 0 {
                 continue;
             }
             let percent = (count * 100 + total / 2).checked_div(total).unwrap_or(0);
             column().key(label).width_full().gap(5.).show(ui, |ui| {
-                row()
-                    .width_full()
-                    .align(Align::Center)
-                    .gap(8.)
-                    .show(ui, |ui| {
-                        glyph(ui, icon, 16., Color::Literal(color));
-                        TextRole::Callout
-                            .text(ui.msg(label))
-                            .weight(550)
-                            .grow(1.)
-                            .show(ui);
-                        TextRole::Callout
-                            .text(format!("{count} ({percent}%)"))
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                column()
-                    .width_full()
-                    .height(6.)
-                    .radius(3.)
-                    .background(Color::Panel)
-                    .border(1., EDGE)
-                    .show(ui, |ui| {
-                        if count > 0 && total > 0 {
-                            column()
-                                .width_percent((count as f32 * 100. / total as f32).clamp(4., 100.))
-                                .height_full()
-                                .radius(3.)
-                                .background(Color::Literal(color))
-                                .show(ui, |_| {});
-                        }
-                    });
+                row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
+                    glyph(ui, icon, 16., Color::Literal(color));
+                    TextRole::Callout.text(ui.msg(label)).weight(550).grow(1.).show(ui);
+                    TextRole::Callout.text(format!("{count} ({percent}%)")).color(MUTED).show(ui);
+                });
+                column().width_full().height(6.).radius(3.).background(Color::Panel).border(1., EDGE).show(ui, |ui| {
+                    if count > 0 && total > 0 {
+                        column().width_percent((count as f32 * 100. / total as f32).clamp(4., 100.)).height_full()
+                            .radius(3.).background(Color::Literal(color)).show(ui, |_| {});
+                    }
+                });
             });
         }
     }
+    #[rustfmt::skip]
     #[component]
     pub(super) fn organization(&self, ui: &mut Ui) {
         let Self {
@@ -295,20 +237,10 @@ impl Stats {
             ("Items in Trash", self.trashed.to_string()),
             ("SSH signing history", history),
         ] {
-            row()
-                .key(label)
-                .width_full()
-                .padding_y(3.)
-                .align(Align::Center)
-                .gap(10.)
-                .show(ui, |ui| {
-                    TextRole::Callout
-                        .text(ui.msg(label))
-                        .grow(1.)
-                        .color(MUTED)
-                        .show(ui);
-                    TextRole::Callout.text(value).weight(600).show(ui);
-                });
+            row().key(label).width_full().padding_y(3.).align(Align::Center).gap(10.).show(ui, |ui| {
+                TextRole::Callout.text(ui.msg(label)).grow(1.).color(MUTED).show(ui);
+                TextRole::Callout.text(value).weight(600).show(ui);
+            });
         }
     }
 }

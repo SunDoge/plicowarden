@@ -7,20 +7,21 @@ use common::{click, text};
 #[test]
 fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
-    assert_eq!(ui.view().selected, "github");
+    assert_eq!(ui.view().session.selected, "github");
     click(&mut ui, "Select Linear");
-    assert_eq!(ui.view().selected, "linear");
+    assert_eq!(ui.view().session.selected, "linear");
     text(&mut ui, "Search all vaults", "github");
     assert_eq!(ui.view().visible().len(), 1);
-    assert_eq!(ui.view().selected, "github");
+    assert_eq!(ui.view().session.selected, "github");
     click(&mut ui, "Show password");
-    assert!(ui.view().reveal);
+    assert!(ui.view().session.revealed.reveal);
     click(&mut ui, "Hide password");
-    assert!(!ui.view().reveal);
-    ui.update_view(|view| view.query = "nothing-matches".into())
+    assert!(!ui.view().session.revealed.reveal);
+    ui.update_view(|view| view.session.search.query = "nothing-matches".into())
         .unwrap();
     assert!(ui.view().visible().is_empty());
-    ui.update_view(|view| view.query.clear()).unwrap();
+    ui.update_view(|view| view.session.search.query.clear())
+        .unwrap();
     click(&mut ui, "Favorites");
     assert_eq!(ui.view().visible().len(), 4);
     click(&mut ui, "All Items");
@@ -88,7 +89,7 @@ fn short_sync_progress_float_stays_attached_to_the_toolbar() {
         ..Default::default()
     }
     .app();
-    app.sync_progress_open = true;
+    app.session.sync_progress_open = true;
     let ui = Tester::new(app, 950, 720).unwrap();
     let snapshot = ui.snapshot();
     let nodes = snapshot.exposed_nodes();
@@ -133,7 +134,7 @@ fn short_sync_progress_float_stays_attached_to_the_toolbar() {
 fn csharp_settings_generator_and_cancelled_login_paths() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
-    assert!(ui.view().settings_open);
+    assert!(ui.view().settings.open);
     ui.update_view(|view| view.appearance.ui_scale = 1.25)
         .unwrap();
     click(&mut ui, "Reset appearance");
@@ -144,13 +145,13 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
     click(&mut ui, "Close settings");
     click(&mut ui, "Generator");
     click(&mut ui, "Generate password");
-    assert_eq!(ui.view().generated.len(), 24);
-    assert_eq!(ui.view().history.len(), 2);
+    assert_eq!(ui.view().session.generated.len(), 24);
+    assert_eq!(ui.view().session.history.len(), 2);
     click(&mut ui, "Connect account");
     assert!(ui.view().router.show(plicowarden::model::Page::Login));
     click(&mut ui, "Browse demo vault");
     assert!(ui.view().router.show(plicowarden::model::Page::Vault));
-    assert!(ui.view().generated.is_empty());
+    assert!(ui.view().session.generated.is_empty());
     assert_eq!(ui.view().visible().len(), 12);
 }
 
@@ -225,8 +226,8 @@ fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
             );
         }
     }
-    assert_eq!(ui.view().security.auto_lock_minutes, 5);
-    assert_eq!(ui.view().security.clipboard_seconds, 30);
+    assert_eq!(ui.view().settings.security.auto_lock_minutes, 5);
+    assert_eq!(ui.view().settings.security.clipboard_seconds, 30);
 }
 
 #[test]
@@ -256,10 +257,10 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     use plicowarden::model::HostCommand;
     use plicowarden_sdk::{Event, Reply, Request};
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.settings_open = true;
-    app.settings_tab = "security".into();
-    app.active_account_id = Some("synthetic-account".into());
+    app.session.authenticated = true;
+    app.settings.open = true;
+    app.settings.tab = "security".into();
+    app.session.active_account_id = Some("synthetic-account".into());
     let mut ui = Tester::new(app, 1000, 720).unwrap();
     click(&mut ui, "Set PIN…");
     let has_field = |ui: &Tester<Warden>, label: &str| {
@@ -348,7 +349,7 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     );
     reply(&mut ui, Ok(Reply::PinConfigured(true)));
     assert!(!ui.view().busy);
-    assert!(ui.view().settings_open);
+    assert!(ui.view().settings.open);
     assert!(!has_field(&ui, "New PIN"));
     assert!(!has_field(&ui, "Master password"));
 }
@@ -359,13 +360,13 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
     use plicowarden_sdk::{Event, Reply, Request};
 
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.settings_open = true;
-    app.settings_tab = "security".into();
-    app.email = "fixture@example.invalid".into();
+    app.session.authenticated = true;
+    app.settings.open = true;
+    app.settings.tab = "security".into();
+    app.login.email = "fixture@example.invalid".into();
     let config = app.account_configuration();
     let id = plicowarden_sdk::cache::account_id(&config).unwrap();
-    app.active_account_id = Some(id.clone());
+    app.session.active_account_id = Some(id.clone());
     app.saved_accounts
         .push(plicowarden_sdk::cache::SavedAccount {
             id,
@@ -386,7 +387,7 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
             &format!("Enable {}…", plicowarden_sdk::biometric::NAME),
         );
     } else {
-        ui.update_view(|view| view.biometric_modal_open = true)
+        ui.update_view(|view| view.settings.biometric_modal_open = true)
             .unwrap();
     }
     let enter = Command::Key {
@@ -404,16 +405,16 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
     })
     .unwrap();
     assert!(
-        !ui.view().biometric_password.is_empty(),
+        !ui.view().login.biometric_password.is_empty(),
         "the password field must autofocus"
     );
     assert!(!ui.text_evidence().contains(secret));
     ui.execute(escape.clone()).unwrap();
-    assert!(!ui.view().biometric_modal_open);
-    assert!(ui.view().biometric_password.is_empty());
-    assert!(ui.view().settings_open);
+    assert!(!ui.view().settings.biometric_modal_open);
+    assert!(ui.view().login.biometric_password.is_empty());
+    assert!(ui.view().settings.open);
 
-    ui.update_view(|view| view.biometric_modal_open = true)
+    ui.update_view(|view| view.settings.biometric_modal_open = true)
         .unwrap();
     text(&mut ui, "Master password", secret);
     ui.execute(enter).unwrap();
@@ -432,9 +433,9 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
         HostCommand::Account { request, .. }
             if matches!(request.as_ref(), Request::ConfigureBiometric { password: Some(password) } if password.as_str() == secret)
     )));
-    assert!(ui.view().biometric_password.is_empty());
+    assert!(ui.view().login.biometric_password.is_empty());
     ui.execute(escape).unwrap();
-    assert!(ui.view().biometric_modal_open);
+    assert!(ui.view().settings.biometric_modal_open);
 
     let message = "Incorrect master password";
     ui.update_view(|view| {
@@ -444,7 +445,7 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
         })
     })
     .unwrap();
-    assert!(ui.view().biometric_modal_open);
+    assert!(ui.view().settings.biometric_modal_open);
     assert!(ui.nodes().iter().any(|node| node.text() == Some(message)));
     assert!(!ui.nodes().iter().any(|node| {
         node.text()
@@ -463,9 +464,9 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
         })
     })
     .unwrap();
-    assert!(!ui.view().biometric_modal_open);
-    assert!(ui.view().settings_open);
-    assert!(ui.view().biometric_password.is_empty());
+    assert!(!ui.view().settings.biometric_modal_open);
+    assert!(ui.view().settings.open);
+    assert!(ui.view().login.biometric_password.is_empty());
 }
 
 #[test]
@@ -599,23 +600,23 @@ fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
         Modifiers::CONTROL
     };
     assert!(app.on_unhandled_key(&shortcut("f", primary), std::time::Duration::ZERO));
-    assert!(app.palette_modal_open);
-    app.palette_modal_open = false;
+    assert!(app.session.palette.modal_open);
+    app.session.palette.modal_open = false;
     assert!(app.on_unhandled_key(&shortcut("k", primary), std::time::Duration::ZERO));
-    assert!(app.palette_modal_open);
+    assert!(app.session.palette.modal_open);
     assert!(app.on_unhandled_key(&shortcut("k", primary), std::time::Duration::ZERO));
-    assert!(!app.palette_modal_open);
+    assert!(!app.session.palette.modal_open);
     assert!(app.on_unhandled_key(&shortcut(",", primary), std::time::Duration::ZERO));
-    assert!(app.settings_open);
+    assert!(app.settings.open);
     assert!(app.on_unhandled_key(&shortcut(",", primary), std::time::Duration::ZERO));
-    assert!(!app.settings_open);
+    assert!(!app.settings.open);
     assert!(app.on_unhandled_key(&shortcut("g", primary), std::time::Duration::ZERO));
     assert!(app.router.show(plicowarden::model::Page::Generator));
-    app.authenticated = true;
+    app.session.authenticated = true;
     assert!(app.on_unhandled_key(&shortcut("n", primary), std::time::Duration::ZERO));
-    assert!(app.editor.is_some());
+    assert!(app.session.editor.is_some());
     assert!(app.on_unhandled_key(&shortcut("l", primary), std::time::Duration::ZERO));
-    assert!(!app.authenticated);
+    assert!(!app.session.authenticated);
     assert!(!app.on_unhandled_key(
         &shortcut("k", Modifiers::empty()),
         std::time::Duration::ZERO
@@ -633,11 +634,11 @@ fn arrow_keys_move_the_list_selection() {
         }
     }
     let mut app = Warden::default();
-    let initial = app.selected.clone();
+    let initial = app.session.selected.clone();
     assert!(app.on_unhandled_key(&arrow("ArrowDown"), std::time::Duration::ZERO));
-    assert_ne!(app.selected, initial);
+    assert_ne!(app.session.selected, initial);
     assert!(app.on_unhandled_key(&arrow("ArrowUp"), std::time::Duration::ZERO));
-    assert_eq!(app.selected, initial);
+    assert_eq!(app.session.selected, initial);
 }
 
 #[test]
@@ -648,16 +649,16 @@ fn generator_mode_controls_produce_values_through_real_buttons() {
         .unwrap();
     click(&mut ui, "Passphrase");
     click(&mut ui, "Generate passphrase");
-    assert_eq!(ui.view().generated.split('/').count(), 6);
+    assert_eq!(ui.view().session.generated.split('/').count(), 6);
     click(&mut ui, "Username");
     assert!(
-        ui.view().generated.rsplit_once('-').is_some_and(
+        ui.view().session.generated.rsplit_once('-').is_some_and(
             |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
         )
     );
     click(&mut ui, "Generate username");
     assert!(
-        ui.view().generated.rsplit_once('-').is_some_and(
+        ui.view().session.generated.rsplit_once('-').is_some_and(
             |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
         )
     );
@@ -677,8 +678,8 @@ fn ssh_settings_enable_and_disable_the_platform_agent() {
         ..Default::default()
     }
     .app();
-    app.authenticated = true;
-    app.settings_tab = "ssh".into();
+    app.session.authenticated = true;
+    app.settings.tab = "ssh".into();
     let mut ui = Tester::new(app, 1200, 800).unwrap();
     click(&mut ui, "Enable SSH agent");
     assert!(
@@ -696,7 +697,7 @@ fn ssh_settings_enable_and_disable_the_platform_agent() {
         })
     })
     .unwrap();
-    assert_eq!(ui.view().ssh_socket.as_deref(), Some(path));
+    assert_eq!(ui.view().session.ssh.socket.as_deref(), Some(path));
     click(&mut ui, "Disable SSH agent");
     assert!(
         matches!(ui.view().commands.last(), Some(HostCommand::Account{request,..}) if matches!(**request,Request::SshAgent(false)))
@@ -711,17 +712,17 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
     }
     .app();
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
-    assert_eq!(ui.view().ssh_approvals.len(), 1);
+    assert_eq!(ui.view().session.ssh.approvals.len(), 1);
     assert!(ui.view().commands.is_empty());
     click(&mut ui, "Allow SSH signature once");
-    assert!(ui.view().ssh_approvals.is_empty());
+    assert!(ui.view().session.ssh.approvals.is_empty());
     assert!(matches!(
         ui.view().commands.last(),
         Some(plicowarden::model::HostCommand::SshDecision { id: 1, allow: true })
     ));
     ui.update_view(|view| view.lock()).unwrap();
-    assert!(ui.view().ssh_socket.is_none());
-    assert!(!ui.view().ssh_modal_open);
+    assert!(ui.view().session.ssh.socket.is_none());
+    assert!(!ui.view().session.ssh.modal_open);
     // Stale public approval after lock cannot reopen the signing dialog.
     ui.update_view(|view| {
         view.apply(plicowarden_sdk::Event {
@@ -737,7 +738,7 @@ fn ssh_approval_requires_an_explicit_decision_and_lock_discards_it() {
         })
     })
     .unwrap();
-    assert!(ui.view().ssh_approvals.is_empty());
+    assert!(ui.view().session.ssh.approvals.is_empty());
 }
 
 #[test]
@@ -769,7 +770,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         })
         .unwrap();
     }
-    assert_eq!(ui.view().ssh_history.len(), 3);
+    assert_eq!(ui.view().session.ssh.history.len(), 3);
     click(&mut ui, "SSH agent");
     ui.execute(Command::Click {
         role: "radio".into(),
@@ -777,7 +778,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         occurrence: None,
     })
     .unwrap();
-    assert_eq!(ui.view().ssh_view, plicowarden::model::SSH_HISTORY);
+    assert_eq!(ui.view().session.ssh.view, plicowarden::model::SSH_HISTORY);
     let shown =
         |ui: &Tester<Warden>, value: &str| ui.nodes().iter().any(|node| node.text() == Some(value));
     ui.execute(Command::Snapshot).unwrap();
@@ -791,7 +792,7 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
     assert!(shown(&ui, "Key Two"));
     assert!(shown(&ui, "Key Three"));
     click(&mut ui, "Clear history");
-    assert!(ui.view().ssh_history.is_empty());
+    assert!(ui.view().session.ssh.history.is_empty());
     assert!(matches!(
         ui.view().commands.last(),
         Some(plicowarden::model::HostCommand::Account { request, .. })
@@ -809,7 +810,7 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
         ..Default::default()
     }
     .app();
-    app.notification_open = false;
+    app.notifications.open = false;
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     let snapshot = ui.snapshot();
     let sidebar_entry_width = |label| {
@@ -850,7 +851,7 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
     assert!(((bell[1] + bell[3]) - (trigger[1] + trigger[3])).abs() <= 1.);
 
     click(&mut ui, "Notifications");
-    assert!(ui.view().notification_open);
+    assert!(ui.view().notifications.open);
     let black_fills = |ui: &Tester<Warden>| {
         ui.scene()
             .flattened()
@@ -874,11 +875,11 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
             matches!(&event, UiEvent::Pointer(pointer) if pointer.phase == PointerPhase::Up);
         ui.dispatch_event(event).unwrap();
         if !released {
-            assert!(ui.view().notification_open);
+            assert!(ui.view().notifications.open);
             assert_eq!(black_fills(&ui), resting);
         }
     }
-    assert!(!ui.view().notification_open);
+    assert!(!ui.view().notifications.open);
 }
 
 #[test]
@@ -962,7 +963,7 @@ fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
     for event in UiEvent::click(plico_renderer::Point::center_of(row)) {
         ui.dispatch_event(event).unwrap();
     }
-    assert_eq!(ui.view().selected, "linear");
+    assert_eq!(ui.view().session.selected, "linear");
     assert_eq!(row_title(&ui)[0], before[0]);
     assert_eq!(row_title(&ui)[1], before[1]);
     assert_eq!(outline_count(&ui), outlines_before);
@@ -1012,9 +1013,9 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     assert!(has_text(&ui, "Bitwarden · United States"));
     text(&mut ui, "Email address", "bad-address");
     click(&mut ui, "Continue");
-    assert!(!ui.view().login_password_step);
+    assert!(!ui.view().login.password_step);
     assert!(!ui.view().error.is_empty());
-    ui.update_view(|view| view.email = "person@example.invalid".into())
+    ui.update_view(|view| view.login.email = "person@example.invalid".into())
         .unwrap();
     click(&mut ui, "Continue");
     assert!(has_text(&ui, "bitwarden.com"));
@@ -1043,23 +1044,23 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     assert_eq!((y - top, right - r, bottom - b), (4., 4., 4.));
     click(&mut ui, "Show master password");
     assert_eq!(reveal_bounds(&ui, Button, "Hide master password"), eye);
-    assert!(ui.view().login_show_password);
+    assert!(ui.view().login.show_password);
     assert_eq!(
-        ui.view().password.with_value(str::to_owned),
+        ui.view().login.password.with_value(str::to_owned),
         "synthetic-secret中文ＡA"
     );
     click(&mut ui, "Hide master password");
-    assert!(!ui.view().login_show_password);
+    assert!(!ui.view().login.show_password);
     click(&mut ui, "Back");
-    assert!(ui.view().password.is_empty());
-    assert_eq!(ui.view().email, "person@example.invalid");
+    assert!(ui.view().login.password.is_empty());
+    assert_eq!(ui.view().login.email, "person@example.invalid");
     click(&mut ui, "Change server");
     click(&mut ui, "Self-hosted");
     text(&mut ui, "Server URL", "https://vault.example.invalid");
     click(&mut ui, "Done");
     click(&mut ui, "Continue");
-    assert_eq!(ui.view().region, "self-hosted");
-    assert_eq!(ui.view().server, "https://vault.example.invalid");
+    assert_eq!(ui.view().login.region, "self-hosted");
+    assert_eq!(ui.view().login.server, "https://vault.example.invalid");
     assert!(has_text(&ui, "vault.example.invalid"));
     assert!(has_text(&ui, "Self-hosted server"));
     text(&mut ui, "Master password", "synthetic-secret");
@@ -1118,16 +1119,18 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
         ..Default::default()
     }
     .app();
-    let folder = app.folders[0].clone();
+    let folder = app.session.folders[0].clone();
     let path = plicowarden::model::folder_path(&folder.name);
     let expected = app
+        .session
         .items
         .iter()
         .filter(|item| {
             !item.deleted
                 && !item.archived
                 && item.folder.as_deref().is_some_and(|id| {
-                    app.folders
+                    app.session
+                        .folders
                         .iter()
                         .find(|candidate| candidate.id == id)
                         .is_some_and(|candidate| {
@@ -1137,10 +1140,10 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
                 })
         })
         .count();
-    app.folders_modal_open = false;
+    app.session.folders_modal_open = false;
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, &folder.name);
-    assert_eq!(ui.view().filter, format!("path:{}", folder.name));
+    assert_eq!(ui.view().session.filter, format!("path:{}", folder.name));
     assert_eq!(ui.view().visible().len(), expected);
     click(&mut ui, "Manage folders");
     assert!(
@@ -1279,7 +1282,7 @@ fn overflowing_sidebar_accepts_wheel_scroll() {
     use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
 
     let mut app = Warden::default();
-    app.folders.clear();
+    app.session.folders.clear();
     let mut ui = Tester::new(app, 1000, 500).unwrap();
     let nodes = ui.nodes();
     let sidebar = nodes
@@ -1351,13 +1354,15 @@ fn large_vault_mounts_only_visible_item_rows() {
     }
     for custom_titlebar in [false, true] {
         let mut app = Warden::default();
-        let sample = app.items.clone();
+        let sample = app.session.items.clone();
         for batch in 0..8 {
-            app.items.extend(sample.iter().cloned().map(|mut item| {
-                item.id = format!("{}-{batch}", item.id);
-                item.name = format!("{} {batch}", item.name);
-                item
-            }));
+            app.session
+                .items
+                .extend(sample.iter().cloned().map(|mut item| {
+                    item.id = format!("{}-{batch}", item.id);
+                    item.name = format!("{} {batch}", item.name);
+                    item
+                }));
         }
         app.custom_titlebar = custom_titlebar;
         assert!(app.visible().len() > 100);
@@ -1398,9 +1403,10 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
     .app();
     let mut ui = Tester::new(app, 1000, 720).unwrap();
     ui.update_view(|view| {
-        view.email = "recipe@example.invalid".into();
-        view.login_password_step = true;
-        view.password
+        view.login.email = "recipe@example.invalid".into();
+        view.login.password_step = true;
+        view.login
+            .password
             .edit(plico::InputEdit::Insert(zeroize::Zeroizing::new(
                 "synthetic-only".into(),
             )));
@@ -1429,7 +1435,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         .unwrap();
         assert!(ui.view().busy);
         assert_eq!(ui.view().pending, Some(ticket));
-        assert_eq!(ui.view().login_stage, Some(stage));
+        assert_eq!(ui.view().login.stage, Some(stage));
         // Production host events request a declaration rebuild. This test
         // mutates the app directly, so make that boundary explicit while the
         // spinner itself advances on retained presentation frames.
@@ -1442,7 +1448,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         })
     })
     .unwrap();
-    assert_eq!(ui.view().login_stage, Some(LoginStage::Decrypting));
+    assert_eq!(ui.view().login.stage, Some(LoginStage::Decrypting));
     ui.update_view(|view| {
         view.apply(Event {
             ticket,
@@ -1451,12 +1457,13 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
     })
     .unwrap();
     assert!(!ui.view().busy);
-    assert!(ui.view().login_stage.is_none());
+    assert!(ui.view().login.stage.is_none());
     assert!(ui.view().error.contains("Unlocking vault"));
     use plicowarden::login_progress::StepState;
     assert_eq!(
         ui.view()
-            .login_progress
+            .login
+            .progress
             .steps
             .iter()
             .map(|step| step.state)
@@ -1471,7 +1478,7 @@ fn login_progress_keeps_request_pending_rejects_stale_updates_and_stops_on_failu
         })
     })
     .unwrap();
-    assert_eq!(ui.view().login_progress.steps[2].state, StepState::Failed);
+    assert_eq!(ui.view().login.progress.steps[2].state, StepState::Failed);
 
     assert!(
         ui.view().error.contains("Synthetic failure"),
@@ -1545,8 +1552,9 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
     use plicowarden_sdk::service::PasskeyDetails;
 
     let mut app = Warden::default();
-    app.authenticated = true;
+    app.session.authenticated = true;
     let item = app
+        .session
         .items
         .iter_mut()
         .find(|item| item.id == "github")
@@ -1571,8 +1579,8 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
             created_at: 1_710_000_000,
         },
     ];
-    app.selected = item_id;
-    app.details = Some(detail);
+    app.session.selected = item_id;
+    app.session.details = Some(detail);
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     let nodes = ui.nodes();
     let texts = nodes
@@ -1596,20 +1604,22 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
 #[test]
 fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
     let mut app = Warden::default();
-    app.authenticated = true;
-    let first = app.items[0].clone();
-    let second = app.items[1].clone();
-    app.detail_cache
+    app.session.authenticated = true;
+    let first = app.session.items[0].clone();
+    let second = app.session.items[1].clone();
+    app.session
+        .detail_cache
         .insert(first.id.clone(), cached_detail(&first.id, &first.name));
-    app.detail_cache
+    app.session
+        .detail_cache
         .insert(second.id.clone(), cached_detail(&second.id, &second.name));
-    app.selected = first.id.clone();
-    app.details = app.detail_cache.get(&first.id).cloned();
+    app.session.selected = first.id.clone();
+    app.session.details = app.session.detail_cache.get(&first.id).cloned();
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, &format!("Select {}", second.name));
     assert!(!ui.view().busy);
-    assert_eq!(ui.view().details.as_ref().unwrap().id, second.id);
-    assert!(ui.view().detail_ticket.is_some());
+    assert_eq!(ui.view().session.details.as_ref().unwrap().id, second.id);
+    assert!(ui.view().session.detail_ticket.is_some());
     assert!(
         !ui.nodes()
             .iter()
@@ -1634,7 +1644,7 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
     let middle = fade(&ui).expect("detail still moving");
     assert!(start < middle && middle < 1.);
     ui.advance(std::time::Duration::from_millis(200)).unwrap();
-    let ticket = ui.view().detail_ticket.unwrap();
+    let ticket = ui.view().session.detail_ticket.unwrap();
     let refreshed = cached_detail(&second.id, &second.name);
     ui.update_view(|view| {
         view.apply(plicowarden_sdk::Event {
@@ -1649,24 +1659,24 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
     );
     // Switching again after the refresh keeps using the cached fast path.
     click(&mut ui, &format!("Select {}", first.name));
-    assert_eq!(ui.view().selected, first.id);
+    assert_eq!(ui.view().session.selected, first.id);
 }
 
 #[test]
 fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
     let mut app = Warden::default();
-    app.authenticated = true;
-    let first = app.items[0].clone();
-    let second = app.items[1].clone();
-    app.selected = first.id.clone();
-    app.details = Some(cached_detail(&first.id, &first.name));
+    app.session.authenticated = true;
+    let first = app.session.items[0].clone();
+    let second = app.session.items[1].clone();
+    app.session.selected = first.id.clone();
+    app.session.details = Some(cached_detail(&first.id, &first.name));
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
 
     click(&mut ui, &format!("Select {}", second.name));
 
-    assert_eq!(ui.view().selected, second.id);
-    assert_eq!(ui.view().details.as_ref().unwrap().id, first.id);
-    assert!(ui.view().detail_ticket.is_some());
+    assert_eq!(ui.view().session.selected, second.id);
+    assert_eq!(ui.view().session.details.as_ref().unwrap().id, first.id);
+    assert!(ui.view().session.detail_ticket.is_some());
     assert!(
         ui.nodes()
             .iter()
@@ -1692,7 +1702,7 @@ fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
         "a genuinely slow detail read still needs feedback"
     );
 
-    let ticket = ui.view().detail_ticket.unwrap();
+    let ticket = ui.view().session.detail_ticket.unwrap();
     let detail = cached_detail(&second.id, &second.name);
     ui.update_view(|view| {
         view.apply(plicowarden_sdk::Event {
@@ -1701,7 +1711,7 @@ fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
         })
     })
     .unwrap();
-    assert_eq!(ui.view().details.as_ref().unwrap().id, second.id);
+    assert_eq!(ui.view().session.details.as_ref().unwrap().id, second.id);
     assert!(
         ui.has_animation(),
         "the keyed replacement must request its short enter animation"
@@ -1726,8 +1736,8 @@ fn downloaded_site_icon_is_declared_as_an_image_in_list_and_details() {
         0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
         31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
     ];
-    app.items[0].icon = Some(plico::ImageAsset::from_bytes(png));
-    app.selected = app.items[0].id.clone();
+    app.session.items[0].icon = Some(plico::ImageAsset::from_bytes(png));
+    app.session.selected = app.session.items[0].id.clone();
     let ui = Tester::new(app, 1440, 1000).unwrap();
     assert!(
         ui.nodes()
@@ -1786,11 +1796,11 @@ fn account_picker_distinguishes_identical_emails_on_different_servers_and_shows_
         &mut ui,
         "Unlock account same@example.invalid on https://two.example.invalid",
     );
-    assert_eq!(ui.view().server, "https://two.example.invalid");
+    assert_eq!(ui.view().login.server, "https://two.example.invalid");
     assert!(
-        ui.view().router.show(plicowarden::model::Page::Login) && ui.view().login_password_step
+        ui.view().router.show(plicowarden::model::Page::Login) && ui.view().login.password_step
     );
-    assert!(ui.view().password.is_empty());
+    assert!(ui.view().login.password.is_empty());
     assert!(ui.view().has_cached_account());
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
     assert!(
@@ -1829,8 +1839,8 @@ fn locked_and_login_screens_show_distinct_headings_at_both_widths() {
 fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_pane() {
     for (width, height) in [(1440, 1000), (820, 640), (600, 640)] {
         let mut app = Warden::default();
-        app.query = "no-such-item".into();
-        app.filter = "Favorites".into();
+        app.session.search.query = "no-such-item".into();
+        app.session.filter = "Favorites".into();
         let mut ui = Tester::new(app, width, height).unwrap();
 
         let snapshot = ui.snapshot();
@@ -1879,20 +1889,45 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
             occurrence: Some(1),
         })
         .unwrap();
-        assert!(ui.view().query.is_empty());
+        assert!(ui.view().session.search.query.is_empty());
         assert_eq!(ui.view().visible().len(), 4);
     }
 
     // Show all items widens an empty filtered search back to All Items.
     let mut app = Warden::default();
-    app.filter = "Favorites".into();
-    app.query = "figma".into();
+    app.session.filter = "Favorites".into();
+    app.session.search.query = "figma".into();
     let mut ui = Tester::new(app, 820, 640).unwrap();
     assert!(ui.view().visible().is_empty());
     click(&mut ui, "Show all items");
-    assert_eq!(ui.view().filter, "All Items");
+    assert_eq!(ui.view().session.filter, "All Items");
     assert_eq!(ui.view().visible().len(), 1);
-    assert_eq!(ui.view().selected, "figma");
+    assert_eq!(ui.view().session.selected, "figma");
+}
+
+#[test]
+fn clearing_an_empty_code_search_restores_card_actions() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "One-time Codes");
+    ui.advance(std::time::Duration::from_millis(240)).unwrap();
+    text(&mut ui, "Filter one-time codes", "no-such-code");
+    assert!(
+        ui.nodes()
+            .iter()
+            .any(|node| node.text() == Some("No matching codes"))
+    );
+    click(&mut ui, "Clear filter");
+    assert!(ui.view().session.totp.query.is_empty());
+    click(&mut ui, "Copy code for GitHub");
+    assert_eq!(
+        ui.view()
+            .session
+            .copied_feedback
+            .as_ref()
+            .map(|(key, _)| key.as_str()),
+        Some("totp:github")
+    );
+    assert!(ui.view().router.show(plicowarden::model::Page::Totp));
 }
 
 #[test]
@@ -1946,7 +1981,7 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
     // Clicking Open returns to the vault detail for that item.
     click(&mut ui, "Open GitHub");
     assert!(ui.view().router.show(plicowarden::model::Page::Vault));
-    assert_eq!(ui.view().selected, "github");
+    assert_eq!(ui.view().session.selected, "github");
 }
 
 #[test]
@@ -1955,11 +1990,11 @@ fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
     let has_text = |ui: &Tester<Warden>, expected: &str| {
         ui.nodes().iter().any(|node| node.text() == Some(expected))
     };
-    assert!(!ui.view().show_item_id);
+    assert!(!ui.view().session.show_item_id);
     assert!(!has_text(&ui, "github"));
 
     click(&mut ui, "Show item ID");
-    assert!(ui.view().show_item_id);
+    assert!(ui.view().session.show_item_id);
     assert!(has_text(&ui, "github"));
 
     click(&mut ui, "Copy item ID");
@@ -1969,7 +2004,7 @@ fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
     ));
 
     click(&mut ui, "Hide item ID");
-    assert!(!ui.view().show_item_id);
+    assert!(!ui.view().session.show_item_id);
     assert!(!has_text(&ui, "github"));
 }
 
@@ -1995,6 +2030,7 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
     click(&mut ui, "Copy generated password");
     assert!(
         ui.view()
+            .session
             .copied_feedback
             .as_ref()
             .is_some_and(|(key, _)| key == "generator")
@@ -2165,7 +2201,7 @@ fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
     };
     click(&mut ui, "Settings");
     click(&mut ui, "Statistics");
-    assert_eq!(ui.view().settings_tab, "stats");
+    assert_eq!(ui.view().settings.tab, "stats");
     assert!(has_text(&ui, "Active items"));
     assert!(has_text(&ui, "Item breakdown"));
     assert!(has_text(&ui, "Security & organization"));
@@ -2174,7 +2210,7 @@ fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
     assert!(has_text(&ui, "12"));
 
     click(&mut ui, "About");
-    assert_eq!(ui.view().settings_tab, "about");
+    assert_eq!(ui.view().settings.tab, "about");
     assert!(has_text(&ui, "Build & runtime"));
     assert!(has_text(&ui, "GPL-3.0-only"));
     assert!(has_text(&ui, "Plico (Apache-2.0)"));
@@ -2193,7 +2229,7 @@ fn send_editor_routes_secrets_to_worker_and_discards_on_lock() {
         service::sends::{Action, Outcome},
     };
     let mut app = Warden::default();
-    app.authenticated = true;
+    app.session.authenticated = true;
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, "Send");
     ui.advance(std::time::Duration::from_millis(220)).unwrap();
@@ -2316,7 +2352,7 @@ fn health_findings_open_the_selected_login() {
     click(&mut ui, "Weak passwords");
     click(&mut ui, "Review Notion");
     assert!(ui.view().router.show(plicowarden::model::Page::Vault));
-    assert_eq!(ui.view().selected, "notion");
+    assert_eq!(ui.view().session.selected, "notion");
 }
 
 #[test]
@@ -2346,21 +2382,21 @@ fn language_switch_preserves_filter_keys() {
     click(&mut ui, "简体中文");
     click(&mut ui, "关闭设置");
     click(&mut ui, "收藏夹");
-    assert_eq!(ui.view().filter, "Favorites");
+    assert_eq!(ui.view().session.filter, "Favorites");
     click(&mut ui, "设置");
     click(&mut ui, "English");
     click(&mut ui, "Close settings");
-    assert_eq!(ui.view().filter, "Favorites");
+    assert_eq!(ui.view().session.filter, "Favorites");
 }
 
 #[test]
 fn breach_lookup_requires_explicit_confirmation() {
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.selected = "github".into();
+    app.session.authenticated = true;
+    app.session.selected = "github".into();
     let mut detail = cached_detail("github", "GitHub");
     detail.has_password = true;
-    app.details = Some(detail);
+    app.session.details = Some(detail);
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     let requested = |app: &Warden| {
         app.commands.iter().any(|command|matches!(command,plicowarden::model::HostCommand::Account { request,.. } if matches!(request.as_ref(),plicowarden_sdk::Request::CheckExposure(id) if id=="github")))
@@ -2377,9 +2413,10 @@ fn breach_lookup_requires_explicit_confirmation() {
 #[test]
 fn passport_number_copy_sends_only_an_item_and_field_reference() {
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.selected = "github".into();
-    app.items
+    app.session.authenticated = true;
+    app.session.selected = "github".into();
+    app.session
+        .items
         .iter_mut()
         .find(|item| item.id == "github")
         .unwrap()
@@ -2392,7 +2429,7 @@ fn passport_number_copy_sends_only_an_item_and_field_reference() {
         label: "Passport number",
         value: None,
     }];
-    app.details = Some(detail);
+    app.session.details = Some(detail);
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, "Copy Passport number");
     assert!(
@@ -2407,7 +2444,7 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
         service::browser::{Approval, Browser, Decision},
     };
     let mut app = Warden::default();
-    app.authenticated = true;
+    app.session.authenticated = true;
     app.request(Request::Browser(Some(Browser::Chrome)));
     app.apply(Event {
         ticket: app.pending.unwrap(),
@@ -2444,7 +2481,7 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
         prompt(app);
     })
     .unwrap();
-    assert!(!ui.view().authenticated);
+    assert!(!ui.view().session.authenticated);
     assert!(
         !ui.view()
             .commands
@@ -2493,7 +2530,7 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
         };
         assert_eq!(title_color(&ui, "All Items"), ink(sidebar), "{focus}");
         assert_eq!(title_color(&ui, "GitHub"), ink(list), "{focus}");
-        assert_eq!(ui.view().selected, "github");
+        assert_eq!(ui.view().session.selected, "github");
     }
 }
 
@@ -2501,11 +2538,11 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
 fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
     let mut app = Warden::default();
     let names = ["!note", "1mail", "2bank", "alpha", "Apple", "中文"];
-    app.items.truncate(names.len());
-    for (item, name) in app.items.iter_mut().zip(names) {
+    app.session.items.truncate(names.len());
+    for (item, name) in app.session.items.iter_mut().zip(names) {
         item.name = name.into();
     }
-    app.selected = app.items[0].id.clone();
+    app.session.selected = app.session.items[0].id.clone();
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     let headings = |ui: &Tester<Warden>| {
         ui.nodes()
@@ -2526,7 +2563,8 @@ fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
     click(&mut ui, "Sort by type");
     assert!(headings(&ui).is_empty());
     click(&mut ui, "Sort by name");
-    ui.update_view(|app| app.query = "alpha".into()).unwrap();
+    ui.update_view(|app| app.session.search.query = "alpha".into())
+        .unwrap();
     assert_eq!(headings(&ui), ["A"]);
 }
 
@@ -2534,8 +2572,8 @@ fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
 fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
     use plicowarden_sdk::{Event, Reply, Request, service::DetailField};
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.selected = "github".into();
+    app.session.authenticated = true;
+    app.session.selected = "github".into();
     let mut detail = cached_detail("github", "GitHub");
     for hidden in [false, true] {
         detail.fields.push(DetailField {
@@ -2545,7 +2583,7 @@ fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
             boolean: false,
         });
     }
-    app.details = Some(detail);
+    app.session.details = Some(detail);
     let mut ui = Tester::new(app, 1440, 1200).unwrap();
     for action in ["hide", "select", "lock"] {
         click(&mut ui, "Show field value");
@@ -2564,7 +2602,7 @@ fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
         })
         .unwrap();
         assert!(
-            ui.view().details.as_ref().unwrap().fields[1]
+            ui.view().session.details.as_ref().unwrap().fields[1]
                 .value
                 .is_none()
         );
@@ -2586,7 +2624,7 @@ fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
 #[test]
 fn hidden_custom_field_editor_toggles_without_changing_value() {
     let mut app = Warden::default();
-    app.authenticated = true;
+    app.session.authenticated = true;
     let mut editor = plicowarden::model::Editor::new();
     editor.custom.push(plicowarden_sdk::FieldView {
         name: Some("API token".into()),
@@ -2596,12 +2634,12 @@ fn hidden_custom_field_editor_toggles_without_changing_value() {
     });
     editor.custom_keys.push(1);
     editor.next_custom_key = 2;
-    app.editor = Some(editor);
+    app.session.editor = Some(editor);
     let mut ui = Tester::new(app, 1800, 1600).unwrap();
     click(&mut ui, "Show field value");
     click(&mut ui, "Hide field value");
     assert_eq!(
-        ui.view().editor.as_ref().unwrap().custom[0]
+        ui.view().session.editor.as_ref().unwrap().custom[0]
             .value
             .as_deref(),
         Some("synthetic-token")
@@ -2611,9 +2649,10 @@ fn hidden_custom_field_editor_toggles_without_changing_value() {
 #[test]
 fn quick_copy_controls_stay_inside_the_full_selection_and_take_clicks() {
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.selected = "linear".into();
-    app.detail_cache
+    app.session.authenticated = true;
+    app.session.selected = "linear".into();
+    app.session
+        .detail_cache
         .insert("github".into(), cached_detail("github", "GitHub"));
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     let bounds = |ui: &Tester<Warden>, label: &str| {
@@ -2644,8 +2683,8 @@ fn quick_copy_controls_stay_inside_the_full_selection_and_take_clicks() {
 fn settings_keeps_vault_toolbar_and_content_in_place() {
     for (width, bulk) in [(820, false), (1224, false), (1224, true)] {
         let mut app = Warden::default();
-        app.authenticated = true;
-        app.bulk_mode = bulk;
+        app.session.authenticated = true;
+        app.session.bulk.mode = bulk;
         app.custom_titlebar = true;
         let mut ui = Tester::new(app, width, 850).unwrap();
         let snapshot = ui.snapshot();
@@ -2673,7 +2712,7 @@ fn settings_keeps_vault_toolbar_and_content_in_place() {
         });
         for action in ["Settings", "Close settings"] {
             click(&mut ui, action);
-            assert_eq!(ui.view().settings_open, action == "Settings");
+            assert_eq!(ui.view().settings.open, action == "Settings");
             let nodes = ui.nodes();
             for (label, id, rect) in targets {
                 let mounted = nodes.iter().find(|node| node.id.raw() == id);
@@ -2693,7 +2732,7 @@ fn settings_blocks_pointer_clicks_on_vault_tools() {
 
     for label in ["Sync", "Lock vault"] {
         let mut app = Warden::default();
-        app.authenticated = true;
+        app.session.authenticated = true;
         app.custom_titlebar = true;
         let mut ui = Tester::new(app, 1224, 850).unwrap();
         let bounds = ui
@@ -2704,12 +2743,12 @@ fn settings_blocks_pointer_clicks_on_vault_tools() {
             .unwrap()
             .bounds;
         click(&mut ui, "Settings");
-        assert!(ui.view().settings_open);
+        assert!(ui.view().settings.open);
         for event in UiEvent::click(Point::center_of(bounds)) {
             ui.dispatch_event(event).unwrap();
         }
-        assert!(ui.view().authenticated);
-        assert!(!ui.view().sync_progress_open);
+        assert!(ui.view().session.authenticated);
+        assert!(!ui.view().session.sync_progress_open);
         assert!(ui.view().commands.is_empty(), "{label} received a click");
     }
 }
@@ -2718,7 +2757,7 @@ fn settings_blocks_pointer_clicks_on_vault_tools() {
 fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
     for width in [960, 1440] {
         let mut app = Warden::default();
-        app.authenticated = true;
+        app.session.authenticated = true;
         let mut detail = cached_detail("github", "GitHub");
         let url = format!("https://example.invalid/{}", "path".repeat(50));
         let password = "synthetic".repeat(20);
@@ -2730,11 +2769,14 @@ fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
                     last_used_at: 1,
                     password: None,
                 });
-            app.previous_passwords
+            app.session
+                .revealed
+                .history
+                .entries
                 .push((1, zeroize::Zeroizing::new(value.to_owned())));
         }
-        app.details = Some(detail);
-        app.reveal_history = true;
+        app.session.details = Some(detail);
+        app.session.revealed.history.visible = true;
         let ui = Tester::new(app, width, 1100).unwrap();
         let nodes = ui.nodes();
         let rect = |prefix: &str, index| {
@@ -2961,7 +3003,7 @@ fn sidebar_toggles_preserve_selection_and_other_sections() {
             assert!(exposed(&ui, other));
             click(&mut ui, group);
             assert!(exposed(&ui, row));
-            assert_eq!(ui.view().selected, "linear");
+            assert_eq!(ui.view().session.selected, "linear");
         }
     }
 }
@@ -3018,7 +3060,7 @@ fn account_picker_many_accounts_keep_add_action_visible() {
                 && n.rect[3] < 380.)
     );
     click(&mut ui, "Add account");
-    assert!(ui.view().adding_account);
+    assert!(ui.view().login.adding_account);
     assert!(!ui.view().accounts_modal_open);
 }
 
@@ -3026,7 +3068,7 @@ fn account_picker_many_accounts_keep_add_action_visible() {
 fn palette_keeps_the_autofocus_ring_inside_the_modal_scrollport() {
     for (width, height) in [(600, 500), (1440, 1000)] {
         let mut app = Warden::default();
-        app.palette_modal_open = true;
+        app.session.palette.modal_open = true;
         let ui = Tester::new(app, width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
@@ -3068,7 +3110,7 @@ fn palette_keeps_the_autofocus_ring_inside_the_modal_scrollport() {
 #[test]
 fn palette_keyboard_crosses_into_items_and_resets_on_search() {
     let mut app = Warden::default();
-    app.palette_modal_open = true;
+    app.session.palette.modal_open = true;
     let mut ui = Tester::new(app, 600, 500).unwrap();
     for _ in 0..12 {
         ui.execute(Command::Key {
@@ -3076,11 +3118,12 @@ fn palette_keyboard_crosses_into_items_and_resets_on_search() {
         })
         .unwrap();
     }
-    assert_eq!(ui.view().palette_index, 12);
+    assert_eq!(ui.view().session.palette.index, 12);
     let snapshot = ui.snapshot();
     let label = format!(
         "Open {}",
         ui.view()
+            .session
             .items
             .iter()
             .find(|item| !item.deleted && !item.archived)
@@ -3102,13 +3145,13 @@ fn palette_keyboard_crosses_into_items_and_resets_on_search() {
         text: "github".into(),
     })
     .unwrap();
-    assert_eq!(ui.view().palette_index, 0);
+    assert_eq!(ui.view().session.palette.index, 0);
     ui.execute(Command::Key {
         key: "Enter".into(),
     })
     .unwrap();
-    assert_eq!(ui.view().selected, "github");
-    assert!(!ui.view().palette_modal_open);
+    assert_eq!(ui.view().session.selected, "github");
+    assert!(!ui.view().session.palette.modal_open);
 }
 
 #[test]

@@ -132,7 +132,7 @@ fn edit_field_with_action(
 impl Warden {
     #[component]
     pub(crate) fn show_editor(&mut self, ui: &mut Ui) {
-        let Some(mut draft) = self.editor.take() else {
+        let Some(mut draft) = self.session.editor.take() else {
             return;
         };
         let mut cancel = false;
@@ -221,7 +221,10 @@ impl Warden {
                                 .show(ui);
                             let mut folders = vec![(String::new(), ui.msg("No folder").into())];
                             folders.extend(
-                                self.folders.iter().map(|f| (f.id.clone(), f.name.clone())),
+                                self.session
+                                    .folders
+                                    .iter()
+                                    .map(|f| (f.id.clone(), f.name.clone())),
                             );
                             picker(ui, "Folder", &mut draft.folder, &folders);
                         });
@@ -297,7 +300,7 @@ impl Warden {
                     if button(ui.msg("Save item"))
                         .icon(icons::get("save"))
                         .primary()
-                        .disabled(self.busy || empty || !self.authenticated)
+                        .disabled(self.busy || empty || !self.session.authenticated)
                         .show(ui)
                         .clicked()
                     {
@@ -306,7 +309,7 @@ impl Warden {
                 });
         });
         if !cancel {
-            self.editor = Some(draft);
+            self.session.editor = Some(draft);
         }
         if save {
             self.save_editor();

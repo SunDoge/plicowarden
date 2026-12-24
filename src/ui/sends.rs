@@ -87,15 +87,15 @@ impl Warden {
         self.open_tool(Page::Send);
         self.error.clear();
         self.notice.clear();
-        if self.authenticated {
+        if self.session.authenticated {
             self.request(Request::Send(Action::List));
         }
     }
     pub(crate) fn apply_send(&mut self, outcome: Outcome) {
-        if !self.authenticated {
+        if !self.session.authenticated {
             return;
         }
-        let page = &mut self.sends;
+        let page = &mut self.session.sends;
         page.close_editor();
         match outcome {
             Outcome::List(rows) => {
@@ -129,7 +129,7 @@ impl Warden {
 
     #[component]
     pub(super) fn show_sends(&mut self, ui: &mut Ui) {
-        if !self.authenticated {
+        if !self.session.authenticated {
             radix::card(ui).show(ui, |ui| {
                 TextRole::Title1.emphasized().text(ui.msg("Send")).show(ui);
                 text(ui.msg("Sign in to share encrypted text and files with a link."))
@@ -145,8 +145,8 @@ impl Warden {
             });
             return;
         }
-        let busy = self.busy || self.transfer_dialog;
-        if self.sends.editor.is_some() {
+        let busy = self.busy || self.session.transfer_dialog;
+        if self.session.sends.editor.is_some() {
             self.show_send_editor(ui, busy);
             return;
         }
@@ -167,15 +167,15 @@ impl Warden {
                     {
                         let mut draft = Box::<Draft>::default();
                         draft.hidden = true;
-                        self.sends.editor = Some(Editor::new(draft, file));
-                        self.sends.confirm_delete = false;
+                        self.session.sends.editor = Some(Editor::new(draft, file));
+                        self.session.sends.confirm_delete = false;
                         self.notice.clear();
                         self.error.clear();
                     }
                 });
             }
         });
-        if self.sends.rows.is_empty() {
+        if self.session.sends.rows.is_empty() {
             radix::card(ui).show(ui, |ui| {
                 text(if self.busy {
                     ui.msg("Loading Sends…")
@@ -194,7 +194,7 @@ impl Warden {
         }
         let mut action = None;
         let narrow = ui.viewport_width() < 960.;
-        let page = &mut self.sends;
+        let page = &mut self.session.sends;
         let layout = if narrow { column() } else { row() };
         layout
             .width_full()
@@ -265,7 +265,7 @@ impl Warden {
 
     #[component]
     fn show_send_editor(&mut self, ui: &mut Ui, busy: bool) {
-        let Some(form) = self.sends.editor.as_mut() else {
+        let Some(form) = self.session.sends.editor.as_mut() else {
             return;
         };
         let editing = form.draft.id.is_some();
@@ -340,7 +340,7 @@ impl Warden {
             });
         });
         if cancel {
-            self.sends.close_editor();
+            self.session.sends.close_editor();
             self.error.clear();
         } else if save && !busy {
             match form.prepare() {

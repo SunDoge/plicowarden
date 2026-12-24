@@ -9,8 +9,8 @@ fn health_pages_reset_on_filter_change_and_recheck() {
     }
     .app();
     let mut report = Report::default();
-    let sample = app.items[0].clone();
-    app.items = (0..41)
+    let sample = app.session.items[0].clone();
+    app.session.items = (0..41)
         .map(|index| {
             let mut item = sample.clone();
             item.id = format!("synthetic-{index}");
@@ -19,7 +19,7 @@ fn health_pages_reset_on_filter_change_and_recheck() {
             item
         })
         .collect();
-    app.health.update(report);
+    app.session.health.update(report);
     let mut ui = TreeTester::new(app);
     ui.resize(1200, 4200);
     assert!(ui.has_text("1 / 2"));

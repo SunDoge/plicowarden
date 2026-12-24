@@ -31,14 +31,14 @@ impl Warden {
         operation: Box<Request>,
         message: Option<String>,
     ) {
-        self.item_confirmation.dialog = true;
-        self.item_confirmation.operation = Some(operation);
-        self.item_confirmation.message = message;
+        self.session.item_confirmation.dialog = true;
+        self.session.item_confirmation.operation = Some(operation);
+        self.session.item_confirmation.message = message;
     }
 
     #[component]
     pub(crate) fn show_item_confirmation(&mut self, ui: &mut Ui) {
-        let mut dialog = std::mem::take(&mut self.item_confirmation.dialog);
+        let mut dialog = std::mem::take(&mut self.session.item_confirmation.dialog);
         let open = dialog;
         let response = radix::dialog(
             ui,
@@ -61,7 +61,7 @@ impl Warden {
                 let submitted = buffer_input(
                     ui,
                     "Master password",
-                    &self.item_confirmation.password,
+                    &self.session.item_confirmation.password,
                     |input| {
                         input
                             .placeholder(placeholder)
@@ -71,7 +71,7 @@ impl Warden {
                     },
                 )
                 .submitted();
-                if let Some(message) = &self.item_confirmation.message {
+                if let Some(message) = &self.session.item_confirmation.message {
                     text(ui.msg(message)).color(Color::Danger).show(ui);
                 }
                 row()
@@ -88,8 +88,9 @@ impl Warden {
                         {
                             dialog = false;
                         }
-                        let ready =
-                            open && !self.busy && !self.item_confirmation.password.is_empty();
+                        let ready = open
+                            && !self.busy
+                            && !self.session.item_confirmation.password.is_empty();
                         let confirmed = radix::form_button(if self.busy {
                             ui.msg("Confirming…")
                         } else {
@@ -101,16 +102,16 @@ impl Warden {
                         .clicked();
                         if ready
                             && (confirmed || submitted)
-                            && let Some(operation) = self.item_confirmation.operation.take()
+                            && let Some(operation) = self.session.item_confirmation.operation.take()
                         {
                             let history = matches!(operation.as_ref(), Request::PasswordHistory(_));
-                            self.item_confirmation.message = None;
+                            self.session.item_confirmation.message = None;
                             self.request(Request::ConfirmItem {
                                 operation,
-                                password: self.item_confirmation.password.take(),
+                                password: self.session.item_confirmation.password.take(),
                             });
                             if history {
-                                self.history_ticket = self.pending;
+                                self.session.revealed.history.ticket = self.pending;
                             }
                         }
                     });
@@ -118,11 +119,11 @@ impl Warden {
         });
         if response.dismissed() || (open && !dialog) {
             dialog = false;
-            self.item_confirmation.password.clear();
-            self.item_confirmation.message = None;
-            self.item_confirmation.operation = None;
+            self.session.item_confirmation.password.clear();
+            self.session.item_confirmation.message = None;
+            self.session.item_confirmation.operation = None;
             self.save_in_flight = false;
         }
-        self.item_confirmation.dialog = dialog;
+        self.session.item_confirmation.dialog = dialog;
     }
 }

@@ -165,8 +165,8 @@ impl Warden {
             || before.2 != self.length
             || before.3 != self.word_count
         {
-            self.generated.clear();
-            self.generator_error = None;
+            self.session.generated.clear();
+            self.session.generator_error = None;
             ui.request_rebuild();
         }
     }

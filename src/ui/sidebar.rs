@@ -292,8 +292,8 @@ impl Warden {
                     .padding_x(padding)
                     .padding_bottom(padding)
                     .show(ui, |ui| {
-                        let email = if self.authenticated {
-                            self.account_email.as_str()
+                        let email = if self.session.authenticated {
+                            self.session.account_email.as_str()
                         } else {
                             "hello@example.com"
                         };
@@ -319,11 +319,11 @@ impl Warden {
                                     .gap(2.)
                                     .show(ui, |ui| {
                                         TextRole::Label.text(email).ellipsis(true).show(ui);
-                                        let status = if self.offline {
+                                        let status = if self.session.offline {
                                             "Cached vault".to_owned()
-                                        } else if let Some(synced) = self.last_sync_at {
+                                        } else if let Some(synced) = self.session.last_sync_at {
                                             synced_label(ui, synced)
-                                        } else if self.authenticated {
+                                        } else if self.session.authenticated {
                                             "Encrypted vault".to_owned()
                                         } else {
                                             "Demo vault".to_owned()
@@ -347,14 +347,14 @@ impl Warden {
 
     #[component]
     fn folder_group(&mut self, ui: &mut Ui) {
-        let tree = folder_nodes(&self.folders);
+        let tree = folder_nodes(&self.session.folders);
         let mut folder_rows = Vec::new();
         flatten_folders(
             &tree,
             0,
-            &self.sidebar_closed_folders,
-            &self.folders,
-            &self.items,
+            &self.session.sidebar_closed_folders,
+            &self.session.folders,
+            &self.session.items,
             &mut folder_rows,
         );
         let folders_height = (2 + folder_rows.len()) as f32 * radix::CONTROL;
@@ -373,6 +373,7 @@ impl Warden {
             .disabled(!self.sections.folders)
             .show(ui, |ui| {
                 let unfiled = self
+                    .session
                     .items
                     .iter()
                     .filter(|item| item.folder.is_none() && !item.deleted && !item.archived)
@@ -383,8 +384,8 @@ impl Warden {
                     Color::Accent,
                     "No folder",
                     Some(unfiled),
-                    self.router.show(Page::Vault) && self.filter == "No folder",
-                    self.busy || self.editor.is_some(),
+                    self.router.show(Page::Vault) && self.session.filter == "No folder",
+                    self.busy || self.session.editor.is_some(),
                 ) {
                     self.set_filter("No folder");
                 }
@@ -392,9 +393,14 @@ impl Warden {
                 let mut choose = None;
                 for row in &folder_rows {
                     let selected = self.router.show(Page::Vault)
-                        && self.filter == format!("path:{}", row.path);
+                        && self.session.filter == format!("path:{}", row.path);
                     ui.keyed(crate::model::business_key(&row.path), |ui| {
-                        if folder_row(ui, row, selected, self.busy || self.editor.is_some()) {
+                        if folder_row(
+                            ui,
+                            row,
+                            selected,
+                            self.busy || self.session.editor.is_some(),
+                        ) {
                             choose = Some(row.path.clone());
                             if row.has_children {
                                 toggle = Some(row.path.clone());
@@ -403,8 +409,8 @@ impl Warden {
                     });
                 }
                 if let Some(path) = toggle {
-                    if !self.sidebar_closed_folders.remove(&path) {
-                        self.sidebar_closed_folders.insert(path);
+                    if !self.session.sidebar_closed_folders.remove(&path) {
+                        self.session.sidebar_closed_folders.insert(path);
                     }
                     ui.request_rebuild();
                 }
@@ -412,7 +418,9 @@ impl Warden {
                     self.set_filter(&format!("path:{path}"));
                 }
                 if menu_button(ui.msg("Manage folders"), SelectionState::Idle, 0)
-                    .disabled(!self.authenticated || self.busy || self.editor.is_some())
+                    .disabled(
+                        !self.session.authenticated || self.busy || self.session.editor.is_some(),
+                    )
                     .show_children(ui, |ui| {
                         let size = radix::ICON_SIZE;
                         glyph(ui, "folder", size, MUTED);
@@ -426,7 +434,7 @@ impl Warden {
                     .response
                     .clicked()
                 {
-                    self.folders_modal_open = true;
+                    self.session.folders_modal_open = true;
                 }
             });
     }
@@ -480,13 +488,14 @@ impl Warden {
             Passkeys => ("Passkeys", ""),
             Generator => ("Generator", ""),
         };
-        if matches!(target, Archive | Trash) && !self.authenticated {
+        if matches!(target, Archive | Trash) && !self.session.authenticated {
             return;
         }
         let count = match target {
             Transfer | Send | Health | Passkeys | Generator => None,
             _ => Some(
-                self.items
+                self.session
+                    .items
                     .iter()
                     .filter(|i| match target {
                         Archive => i.archived && !i.deleted,
@@ -500,7 +509,7 @@ impl Warden {
             ),
         };
         if matches!(target, Banks | Passports | Licenses)
-            && self.filter != label
+            && self.session.filter != label
             && count == Some(0)
         {
             return;
@@ -510,13 +519,13 @@ impl Warden {
             Health => self.router.show(Page::Health),
             Codes => self.router.show(Page::Totp),
             Generator => self.router.show(Page::Generator),
-            Transfer => self.transfer_modal_open,
-            _ => self.router.show(Page::Vault) && self.filter == label,
+            Transfer => self.session.transfer_modal_open,
+            _ => self.router.show(Page::Vault) && self.session.filter == label,
         };
         let disabled = self.busy
-            || self.editor.is_some()
-            || (target == Passkeys && !self.authenticated)
-            || (target == Send && self.transfer_dialog);
+            || self.session.editor.is_some()
+            || (target == Passkeys && !self.session.authenticated)
+            || (target == Send && self.session.transfer_dialog);
         let tint = Color::Literal(if ui.theme().is_dark() {
             entry.dark
         } else {
@@ -532,7 +541,7 @@ impl Warden {
             disabled,
         ) {
             match target {
-                Transfer => self.transfer_modal_open = true,
+                Transfer => self.session.transfer_modal_open = true,
                 Send => self.open_sends(),
                 Health => self.open_health(),
                 Codes => self.open_totp(),

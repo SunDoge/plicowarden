@@ -85,19 +85,15 @@ impl Warden {
                         .response
                         .clicked()
                     {
-                        self.palette_query.clear();
-                        self.palette_index = 0;
-                        self.palette_modal_open = true;
+                        self.session.palette.open();
                         ui.request_rebuild();
                     }
                 } else if toolbar_tool(ui, "search", "Search or run a command", false) {
-                    self.palette_query.clear();
-                    self.palette_index = 0;
-                    self.palette_modal_open = true;
+                    self.session.palette.open();
                     ui.request_rebuild();
                 }
-                if self.authenticated {
-                    let unread = self.unread_notifications();
+                if self.session.authenticated {
+                    let unread = self.notifications.unread();
                     let description = if unread > 0 {
                         format!("Notifications, {unread} unread")
                     } else {
@@ -123,8 +119,8 @@ impl Warden {
                         .response
                         .clicked()
                     {
-                        self.sync_progress_open = false;
-                        self.toggle_notifications();
+                        self.session.sync_progress_open = false;
+                        self.notifications.toggle();
                     }
                 }
                 for item in view.actions.iter().flatten() {
@@ -134,8 +130,8 @@ impl Warden {
                             Tool::NewItem => ("plus", "New item", "New item"),
                             Tool::Connect => ("login", "Sign in", "Connect account"),
                         };
-                        let disabled =
-                            item.tool != Tool::Connect && (self.busy || self.editor.is_some());
+                        let disabled = item.tool != Tool::Connect
+                            && (self.busy || self.session.editor.is_some());
                         let clicked = if item.labelled {
                             toolbar_action(
                                 ui,
@@ -150,12 +146,12 @@ impl Warden {
                         };
                         if clicked {
                             match item.tool {
-                                Tool::Settings => self.settings_open = true,
-                                Tool::NewItem if self.authenticated => {
-                                    self.editor = Some(crate::model::Editor::new());
-                                    self.settings_open = false;
+                                Tool::Settings => self.settings.open = true,
+                                Tool::NewItem if self.session.authenticated => {
+                                    self.session.editor = Some(crate::model::Editor::new());
+                                    self.settings.open = false;
                                 }
-                                Tool::Connect if !self.authenticated => {
+                                Tool::Connect if !self.session.authenticated => {
                                     self.open_login();
                                     self.notice.clear();
                                 }
@@ -166,7 +162,7 @@ impl Warden {
                 }
                 // The settings modal owns input while open. Keep the controls
                 // mounted so the toolbar does not reflow behind the sheet.
-                if self.editor.is_none() {
+                if self.session.editor.is_none() {
                     vertical_divider(ui, 16.);
                     self.show_vault_tools(ui);
                 }
@@ -214,7 +210,7 @@ impl Warden {
             .shrink(0.)
             .align(Align::Center)
             .show(ui, |ui| {
-                let syncing = self.login_progress.steps.iter().any(|step| {
+                let syncing = self.login.progress.steps.iter().any(|step| {
                     matches!(
                         step.state,
                         crate::login_progress::StepState::Loading
@@ -223,7 +219,7 @@ impl Warden {
                 });
                 let sync_clicked = toolbar_icon(ui, "Sync")
                     .tooltip(ui.msg("Sync"))
-                    .disabled(!self.authenticated || (self.busy && !syncing))
+                    .disabled(!self.session.authenticated || (self.busy && !syncing))
                     .show_children(ui, |ui| {
                         if syncing {
                             spinner(ui, 16.);
@@ -234,8 +230,8 @@ impl Warden {
                     .response
                     .clicked();
                 if sync_clicked {
-                    self.notification_open = false;
-                    self.sync_progress_open = !self.sync_progress_open;
+                    self.notifications.open = false;
+                    self.session.sync_progress_open = !self.session.sync_progress_open;
                     if !syncing {
                         self.request(Request::Sync);
                     }
@@ -299,10 +295,10 @@ impl Warden {
                             close = true;
                         }
                     });
-                self.show_progress_steps(ui);
+                self.login.show_progress_steps(ui);
             });
         if close {
-            self.sync_progress_open = false;
+            self.session.sync_progress_open = false;
         }
     }
 }

@@ -81,8 +81,8 @@ impl Host {
         if preferences && let Some(path) = &host.security_path {
             match crate::security::load(path) {
                 Ok(settings) => {
-                    host.app.security = settings;
-                    host.app.active_security = settings;
+                    host.app.settings.security = settings;
+                    host.app.settings.active_security = settings;
                 }
                 Err(_) => {
                     host.app.notice =
@@ -112,11 +112,11 @@ impl Host {
         host
     }
     fn poll_site_icons(&mut self) -> bool {
-        if !self.app.authenticated || !self.app.appearance.site_icons {
+        if !self.app.session.authenticated || !self.app.appearance.site_icons {
             if self.icon_loader.is_none() && self.icon_cache.is_empty() {
                 return false;
             }
-            for item in &mut self.app.items {
+            for item in &mut self.app.session.items {
                 item.icon = None;
             }
             self.icon_loader = None;
@@ -142,7 +142,7 @@ impl Host {
             );
             changed = true;
         }
-        for item in &mut self.app.items {
+        for item in &mut self.app.session.items {
             let Some(url) = &item.icon_url else { continue };
             if let Some(icon) = self.icon_cache.get(url) {
                 if item.icon.is_none() {
@@ -177,7 +177,7 @@ impl Host {
     }
     pub fn with_flight_recorder(mut self, recorder: Option<FlightRecorder>) -> Self {
         if let Some(recorder) = &recorder {
-            self.app.flight_status = recorder.status();
+            self.app.settings.flight_status = recorder.status();
         }
         self.flight_recorder = recorder;
         self
@@ -187,24 +187,24 @@ impl Host {
         let Some(recorder) = &self.flight_recorder else {
             return;
         };
-        if self.app.flight_exporting {
+        if self.app.settings.flight_exporting {
             return;
         }
-        self.app.flight_feedback = None;
+        self.app.settings.flight_feedback = None;
         match action {
             Action::Start => {
                 if recorder.start().is_err() {
-                    self.app.flight_feedback = Some("Could not start recording.");
+                    self.app.settings.flight_feedback = Some("Could not start recording.");
                 }
             }
             Action::Stop => recorder.stop(),
             Action::Discard => {
                 if recorder.discard().is_err() {
-                    self.app.flight_feedback = Some("Could not discard the recording.");
+                    self.app.settings.flight_feedback = Some("Could not discard the recording.");
                 }
             }
             Action::Export => {
-                self.app.flight_exporting = true;
+                self.app.settings.flight_exporting = true;
                 let recorder = recorder.clone();
                 let tx = self.flight_export_tx.clone();
                 let wake = self.wake.clone();
@@ -214,7 +214,7 @@ impl Host {
                 });
             }
         }
-        self.app.flight_status = recorder.status();
+        self.app.settings.flight_status = recorder.status();
     }
     pub fn with_settings_path(mut self, path: PathBuf) -> Self {
         self.settings_path = Some(path);
@@ -238,8 +238,8 @@ impl Host {
                 .swap(enabled, std::sync::atomic::Ordering::Relaxed)
                 != enabled
             {
-                self.app.shortcut_status.clear();
-                self.app.shortcut_triggers = None;
+                self.app.settings.shortcut_status.clear();
+                self.app.settings.shortcut_triggers = None;
                 (self.wake)();
             }
         }
@@ -294,7 +294,7 @@ impl Host {
                 HostCommand::Disconnect => {
                     tracing::info!(target: RECORDER_TARGET, "Vault session closed");
                     self.transfer_generation = self.transfer_generation.wrapping_add(1);
-                    self.app.transfer_dialog = false;
+                    self.app.session.transfer_dialog = false;
                     self.auth_poll_at = None;
                     self.auth_poll_in_flight = false;
                     self.client.take();
@@ -313,7 +313,7 @@ impl Host {
                     if let Some(operation) = operation {
                         tracing::info!(target: RECORDER_TARGET, operation, "Account operation requested");
                     }
-                    let settings = self.app.active_security;
+                    let settings = self.app.settings.active_security;
                     let client = self.client.get_or_insert_with(|| {
                         let client = Client::with_pin_sessions(settings, self.app.pins.clone());
                         client.set_wake(Arc::clone(&self.wake));
@@ -351,10 +351,10 @@ impl TreeView for Host {
     }
     fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
         self.poll_site_icons();
-        if matches!(self.app.flight_status, Status::Recording(_))
+        if matches!(self.app.settings.flight_status, Status::Recording(_))
             && let Some(recorder) = &self.flight_recorder
         {
-            self.app.flight_status = recorder.status();
+            self.app.settings.flight_status = recorder.status();
         }
         self.app.show(ui);
     }
@@ -363,16 +363,16 @@ impl TreeView for Host {
     }
     fn commit_declaration(&mut self) -> bool {
         let previous = (
-            self.app.flight_status,
-            self.app.flight_feedback,
-            self.app.flight_exporting,
+            self.app.settings.flight_status,
+            self.app.settings.flight_feedback,
+            self.app.settings.flight_exporting,
         );
         self.flush();
         previous
             != (
-                self.app.flight_status,
-                self.app.flight_feedback,
-                self.app.flight_exporting,
+                self.app.settings.flight_status,
+                self.app.settings.flight_feedback,
+                self.app.settings.flight_exporting,
             )
     }
     fn on_unhandled_key(
@@ -399,15 +399,15 @@ impl TreeView for Host {
     fn poll_updates(&mut self) -> bool {
         let mut changed = self.poll_site_icons();
         while let Ok(result) = self.flight_export_rx.try_recv() {
-            self.app.flight_exporting = false;
-            self.app.flight_feedback = match result {
+            self.app.settings.flight_exporting = false;
+            self.app.settings.flight_feedback = match result {
                 Ok(true) => Some("Recording saved."),
                 Ok(false) => None,
                 Err(error) => Some(error),
             };
             changed = true;
         }
-        if self.app.authenticated
+        if self.app.session.authenticated
             && !self.auth_poll_in_flight
             && self
                 .auth_poll_at
@@ -429,11 +429,11 @@ impl TreeView for Host {
                 crate::desktop::AppEvent::Lock => self.app.lock(),
                 crate::desktop::AppEvent::Search => self.app.global_search(),
                 crate::desktop::AppEvent::ShortcutTriggers(triggers) => {
-                    self.app.shortcut_triggers = Some(triggers);
+                    self.app.settings.shortcut_triggers = Some(triggers);
                 }
                 crate::desktop::AppEvent::ShortcutStatus(status) => {
-                    self.app.shortcut_triggers = None;
-                    self.app.shortcut_status = status
+                    self.app.settings.shortcut_triggers = None;
+                    self.app.settings.shortcut_status = status
                 }
                 crate::desktop::AppEvent::Notice(message) => self.app.notice = message,
             }
@@ -457,8 +457,8 @@ impl TreeView for Host {
                     continue;
                 }
             }
-            let previous = self.app.ssh_approvals.len();
-            let previous_auth = self.app.auth_requests.len();
+            let previous = self.app.session.ssh.approvals.len();
+            let previous_auth = self.app.session.auth_requests.len();
             let reload_accounts = matches!(
                 &event.result,
                 Ok(plicowarden_sdk::Reply::Login(_))
@@ -466,10 +466,10 @@ impl TreeView for Host {
                     | Ok(plicowarden_sdk::Reply::BackgroundSnapshot(_))
                     | Ok(plicowarden_sdk::Reply::BiometricConfigured(_))
             );
-            let had_browser_request = self.app.browser_approval.is_some();
+            let had_browser_request = self.app.session.browser_approval.is_some();
             self.app.apply(event);
             if !had_browser_request
-                && self.app.browser_approval.is_some()
+                && self.app.session.browser_approval.is_some()
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_browser();
@@ -480,12 +480,12 @@ impl TreeView for Host {
             {
                 self.app.saved_accounts = accounts;
             }
-            if self.app.ssh_approvals.len() > previous
+            if self.app.session.ssh.approvals.len() > previous
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_ssh();
             }
-            if self.app.auth_requests.len() > previous_auth
+            if self.app.session.auth_requests.len() > previous_auth
                 && let Some(desktop) = &self.desktop
             {
                 desktop.notify_sign_in();
@@ -493,7 +493,7 @@ impl TreeView for Host {
             changed = true;
         }
         while let Ok(result) = self.settings_rx.try_recv() {
-            self.app.settings_saving = false;
+            self.app.settings.saving = false;
             match result {
                 Ok(()) => self.app.notice = "Appearance saved.".into(),
                 Err(error) => self.app.error = error,
@@ -501,10 +501,10 @@ impl TreeView for Host {
             changed = true;
         }
         while let Ok((settings, result)) = self.security_rx.try_recv() {
-            self.app.security_saving = false;
+            self.app.settings.security_saving = false;
             match result {
                 Ok(()) => {
-                    self.app.active_security = settings;
+                    self.app.settings.active_security = settings;
                     self.app.notice = "Security settings saved.".into();
                     if let Some(client) = &self.client
                         && client
@@ -521,12 +521,12 @@ impl TreeView for Host {
         }
         while let Ok((generation, request)) = self.transfer_rx.try_recv() {
             if generation != self.transfer_generation
-                || !self.app.authenticated
-                || !self.app.transfer_dialog
+                || !self.app.session.authenticated
+                || !self.app.session.transfer_dialog
             {
                 continue;
             }
-            self.app.transfer_dialog = false;
+            self.app.session.transfer_dialog = false;
             if let Some(request) = request {
                 self.app.request(request);
             } else {
@@ -553,10 +553,10 @@ mod transfer_tests {
     #[test]
     fn disabling_icons_clears_cached_images_without_starting_a_worker() {
         let mut app = Warden::default();
-        app.authenticated = true;
+        app.session.authenticated = true;
         app.appearance.site_icons = false;
         let url = "https://icons.example.invalid/test".to_owned();
-        app.items[0].icon_url = Some(url.clone());
+        app.session.items[0].icon_url = Some(url.clone());
         let mut host = Host::new(app, false);
         host.icon_cache.insert(url.clone(), None);
         host.icon_pending.insert(url);
@@ -568,8 +568,8 @@ mod transfer_tests {
     #[test]
     fn stale_file_dialog_results_cannot_reuse_a_disconnected_session() {
         let mut app = Warden::default();
-        app.authenticated = true;
-        app.transfer_dialog = true;
+        app.session.authenticated = true;
+        app.session.transfer_dialog = true;
         let mut host = Host::new(app, false);
         host.transfer_generation = 2;
         host.transfer_tx

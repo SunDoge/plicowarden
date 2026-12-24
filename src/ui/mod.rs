@@ -5,10 +5,13 @@ mod editor;
 pub(crate) mod effects;
 mod generator;
 pub(crate) mod health;
+mod item_action;
 mod list;
 mod login;
 mod modals;
+mod notifications;
 mod overlays;
+mod palette;
 
 pub(crate) mod radix;
 pub(crate) mod sends;
@@ -98,28 +101,31 @@ impl Warden {
     fn show_layout(&mut self, ui: &mut Ui, design: &crate::vault_schema::VaultLayout) {
         self.apply_deferred_snapshot();
         if !self.router.show(Page::Send) {
-            self.sends.close_editor();
+            self.session.sends.close_editor();
         }
         self.update_local_search();
         let visible = self.visible_items(ui);
-        self.bulk_selected
-            .retain(|id| visible.iter().any(|row| &self.items[row.index].id == id));
-        if self.editor.is_none()
+        self.session.bulk.selected.retain(|id| {
+            visible
+                .iter()
+                .any(|row| &self.session.items[row.index].id == id)
+        });
+        if self.session.editor.is_none()
             && !self.busy
             && !visible.is_empty()
             && !visible
                 .iter()
-                .any(|row| self.items[row.index].id == self.selected)
+                .any(|row| self.session.items[row.index].id == self.session.selected)
         {
-            self.select(&self.items[visible[0].index].id.clone());
+            self.select(&self.session.items[visible[0].index].id.clone());
         }
-        if self.refresh_detail_on_return
+        if self.session.refresh_detail_on_return
             && self.router.show(Page::Vault)
             && !self.busy
-            && self.editor.is_none()
-            && !self.selected.is_empty()
+            && self.session.editor.is_none()
+            && !self.session.selected.is_empty()
         {
-            self.request(Request::Details(self.selected.clone()));
+            self.request(Request::Details(self.session.selected.clone()));
         }
         column()
             .position(plico::Position::Relative)
@@ -171,7 +177,7 @@ impl Warden {
                     44.
                 };
                 let extent = if narrow {
-                    if self.compact_sidebar {
+                    if self.session.compact_sidebar {
                         viewport_width
                     } else {
                         0.
@@ -234,7 +240,7 @@ impl Warden {
                                             .show(ui);
                                     });
                             }
-                            if narrow && self.compact_sidebar {
+                            if narrow && self.session.compact_sidebar {
                                 self.show_sidebar(ui, true, design);
                             } else {
                                 if !narrow && extent > f32::EPSILON {
@@ -259,23 +265,32 @@ impl Warden {
                             }
                         });
                 });
-                if !self.settings_open
-                    && self.editor.is_none()
-                    && self.sync_progress_open
-                    && !self.login_progress.steps.is_empty()
+                if !self.settings.open
+                    && self.session.editor.is_none()
+                    && self.session.sync_progress_open
+                    && !self.login.progress.steps.is_empty()
                 {
                     self.show_sync_progress_float(ui, header_height);
                 }
-                self.show_notifications_panel(ui, header_height);
+                if let Some(action) = self.notifications.show(ui, header_height) {
+                    self.apply_notification(action);
+                }
                 if self.show_settings_modal(ui) {
-                    self.settings_open = false;
+                    self.settings.open = false;
                 }
                 self.show_pin_setup(ui);
                 self.show_biometric_confirmation(ui);
                 self.show_item_confirmation(ui);
-                let mut palette_state = std::mem::take(&mut self.palette_modal_open);
-                self.show_palette(ui, &mut palette_state, &design.commands);
-                self.palette_modal_open = palette_state;
+                if let Some(selection) = self.session.palette.show(
+                    ui,
+                    palette::Props {
+                        commands: &design.commands,
+                        items: &self.session.items,
+                        show_item_id: self.session.show_item_id,
+                    },
+                ) {
+                    self.apply_palette(selection, ui.viewport_width() < 640.);
+                }
                 self.show_accounts_modal(ui);
                 self.show_transfer_modal(ui);
                 self.show_move_dialog(ui);
@@ -304,7 +319,7 @@ impl Warden {
             list_width,
             compact,
         } = layout;
-        let active_pane = if self.editor.is_some() {
+        let active_pane = if self.session.editor.is_some() {
             ActivePane::Editor
         } else if self.router.show(Page::Health) {
             ActivePane::Health
@@ -344,7 +359,7 @@ impl Warden {
                 let reduced = ui.display_preferences().reduce_motion || (resized && switched);
                 std::array::from_fn::<_, { ActivePane::PAINT_ORDER.len() }, _>(|index| {
                     let pane = ActivePane::PAINT_ORDER[index];
-                    let editor_closed = pane == ActivePane::Editor && self.editor.is_none();
+                    let editor_closed = pane == ActivePane::Editor && self.session.editor.is_none();
                     // Fade the old labels out sooner so they do not compete
                     // with the incoming content while both panes overlap.
                     let duration = if pane == active_pane { 180 } else { 100 };
@@ -374,7 +389,7 @@ impl Warden {
             .height_full()
             .gap(0.)
             .show(ui, |ui| {
-                if self.bulk_mode {
+                if self.session.bulk.mode {
                     self.show_bulk_toolbar(ui, visible);
                 }
                 row()
@@ -437,11 +452,14 @@ impl Warden {
                                     // A list click can synchronously swap cached details. Resolve the
                                     // heading, scroll identity and motion together after that click.
                                     let presented_id = self
+                                        .session
                                         .details
                                         .as_ref()
                                         .map(|details| details.id.as_str())
-                                        .filter(|id| self.items.iter().any(|item| item.id == *id))
-                                        .unwrap_or(self.selected.as_str())
+                                        .filter(|id| {
+                                            self.session.items.iter().any(|item| item.id == *id)
+                                        })
+                                        .unwrap_or(self.session.selected.as_str())
                                         .to_owned();
                                     let detail_key = crate::model::business_key(&presented_id);
                                     let detail_motion = detail_enter_motion(ui, detail_key);
@@ -464,7 +482,7 @@ impl Warden {
                                         let pane_key = plico_tree::Key::of((
                                             pane,
                                             (pane == ActivePane::Vault).then_some((
-                                                self.filter.as_str(),
+                                                self.session.filter.as_str(),
                                                 (!visible.is_empty()).then_some(detail_key),
                                             )),
                                         ));
@@ -519,7 +537,7 @@ impl Warden {
                 ActivePane::Totp => self.show_totp(ui),
                 ActivePane::Generator => self.show_generator(ui),
                 ActivePane::Vault => {
-                    if self.items.is_empty() {
+                    if self.session.items.is_empty() {
                         column()
                             .size_full()
                             .center()
@@ -537,8 +555,12 @@ impl Warden {
                                     });
                             });
                     } else if !visible.is_empty()
-                        && let Some(item) =
-                            self.items.iter().find(|i| i.id == presented_id).cloned()
+                        && let Some(item) = self
+                            .session
+                            .items
+                            .iter()
+                            .find(|i| i.id == presented_id)
+                            .cloned()
                     {
                         let mut content = column().key(detail_key).width_full().gap(12.);
                         if let Some((y, opacity)) = detail_motion {

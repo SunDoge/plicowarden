@@ -16,10 +16,10 @@ fn mount(screen: &str, width: u32, height: u32) -> Ui {
     }
     .app();
     if screen == "password-reprompt" {
-        app.authenticated = true;
+        app.session.authenticated = true;
     }
     if screen == "edit-password" {
-        app.editor = Some(plicowarden::model::Editor::from_edit(
+        app.session.editor = Some(plicowarden::model::Editor::from_edit(
             plicowarden_sdk::service::EditData {
                 id: "github".into(),
                 kind: "login",
@@ -89,7 +89,7 @@ fn device_sign_in(width: u32) {
     click(&mut ui, "Continue");
     text(&mut ui, "Master password", "discarded-fixture");
     click(&mut ui, "Log in with another device");
-    assert!(ui.view().password.is_empty());
+    assert!(ui.view().login.password.is_empty());
     let (ticket, request) = pending(&ui);
     assert!(matches!(request,Request::LoginWithDevice(config) if config.email==email));
     reply(
@@ -106,7 +106,7 @@ fn device_sign_in(width: u32) {
         Reply::DeviceLoginFingerprint(PHRASE.into()),
     );
     assert!(!texts(&ui).contains(&PHRASE.into()));
-    assert!(!ui.view().authenticated && !ui.view().busy);
+    assert!(!ui.view().session.authenticated && !ui.view().busy);
     assert_eq!(ui.view().commands.len(), 1);
     assert!(matches!(
         ui.view().commands.last(),
@@ -124,13 +124,13 @@ fn device_sign_in_ignores_late_reply_1000px() {
 #[test]
 fn device_approval_waits_for_worker_reply() {
     let mut ui = mount("login-approval", 1440, 1000);
-    assert_eq!(ui.view().auth_requests.len(), 1);
-    assert!(ui.view().auth_request_modal_open);
+    assert_eq!(ui.view().session.auth_requests.len(), 1);
+    assert!(ui.view().session.auth_request_modal_open);
     assert!(texts(&ui).contains(&"203.0.113.42".into()));
     assert!(texts(&ui).contains(&PHRASE.into()));
     click(&mut ui, "Approve");
     let id = "018f767d-6d67-7b5a-a281-9a54fd2f15b7";
-    assert!(ui.view().busy && ui.view().auth_requests.len() == 1);
+    assert!(ui.view().busy && ui.view().session.auth_requests.len() == 1);
     let (ticket, request) = pending(&ui);
     assert!(matches!(request,Request::AnswerAuthRequest{id:sent,approve:true} if sent==id));
     reply(
@@ -141,7 +141,9 @@ fn device_approval_waits_for_worker_reply() {
             approved: true,
         },
     );
-    assert!(ui.view().auth_requests.is_empty() && !ui.view().auth_request_modal_open);
+    assert!(
+        ui.view().session.auth_requests.is_empty() && !ui.view().session.auth_request_modal_open
+    );
     assert_eq!(ui.view().notice, "Sign-in approved.");
     ui.update_view(|app| app.lock()).unwrap();
     reply(
@@ -156,7 +158,9 @@ fn device_approval_waits_for_worker_reply() {
             fingerprint: "synthetic-stale-phrase".into(),
         }]),
     );
-    assert!(ui.view().auth_requests.is_empty() && !ui.view().auth_request_modal_open);
+    assert!(
+        ui.view().session.auth_requests.is_empty() && !ui.view().session.auth_request_modal_open
+    );
 }
 #[test]
 fn protected_quick_copy_can_cancel_after_failed_password() {

@@ -519,7 +519,7 @@ fn solid_toolbar_keeps_hit_target_and_opens_settings_without_backdrop() {
         Modifiers::empty(),
     ))
     .unwrap();
-    assert!(ui.view().settings_open);
+    assert!(ui.view().settings.open);
     assert_eq!(backdrop_shaders(ui.scene()), 0);
 }
 

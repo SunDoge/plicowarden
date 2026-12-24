@@ -101,12 +101,12 @@ impl Warden {
             .font_size(13.)
             .color(MUTED)
             .show(ui);
-        let mut lock = self.security.auto_lock_minutes.to_string();
+        let mut lock = self.settings.security.auto_lock_minutes.to_string();
         let locks: Vec<_> = plicowarden_sdk::security::AUTO_LOCK_MINUTES
             .iter()
             .map(|value| (value.to_string(), minutes_label(ui, *value)))
             .collect();
-        let mut clipboard = self.security.clipboard_seconds.to_string();
+        let mut clipboard = self.settings.security.clipboard_seconds.to_string();
         let clipboards: Vec<_> = plicowarden_sdk::security::CLIPBOARD_SECONDS
             .iter()
             .map(|value| {
@@ -123,7 +123,7 @@ impl Warden {
         column()
             .width_full()
             .gap(8.)
-            .disabled(self.security_saving)
+            .disabled(self.settings.security_saving)
             .show(ui, |ui| {
                 text(ui.msg("Auto-lock after"))
                     .font_size(14.)
@@ -137,12 +137,12 @@ impl Warden {
                 picker(ui, "Clear clipboard after", &mut clipboard, &clipboards);
                 switch(
                     ui.msg("Minimize after copying"),
-                    &mut self.security.minimize_on_copy,
+                    &mut self.settings.security.minimize_on_copy,
                 )
                 .show(ui);
             });
-        self.security.auto_lock_minutes = lock.parse().unwrap_or(5);
-        self.security.clipboard_seconds = clipboard.parse().unwrap_or(30);
+        self.settings.security.auto_lock_minutes = lock.parse().unwrap_or(5);
+        self.settings.security.clipboard_seconds = clipboard.parse().unwrap_or(30);
         column().width_full().show(ui, |ui| {
             text(ui.msg("Clipboard expiry leaves newer clipboard content untouched."))
                 .font_size(12.)
@@ -155,30 +155,34 @@ impl Warden {
                 .primary()
                 .radius(RADIUS)
                 .elevation(Elevation::CONTROL)
-                .disabled(self.security_saving)
+                .disabled(self.settings.security_saving)
                 .show(ui)
                 .clicked()
             {
-                self.security = self.security.validated();
-                self.security_saving = true;
-                self.commands.push(HostCommand::SaveSecurity(self.security));
+                self.settings.security = self.settings.security.validated();
+                self.settings.security_saving = true;
+                self.commands
+                    .push(HostCommand::SaveSecurity(self.settings.security));
             }
             if button(ui.msg("Reset"))
                 .icon(crate::icons::get("restore"))
                 .ghost()
                 .radius(RADIUS)
-                .disabled(self.security_saving)
+                .disabled(self.settings.security_saving)
                 .show(ui)
                 .clicked()
             {
-                self.security = Default::default();
+                self.settings.security = Default::default();
             }
         });
     }
 
     #[component]
     pub(crate) fn security_error(&mut self, ui: &mut Ui) {
-        if self.pin_setup.is_none() && !self.biometric_modal_open && !self.error.is_empty() {
+        if self.settings.pin_setup.is_none()
+            && !self.settings.biometric_modal_open
+            && !self.error.is_empty()
+        {
             column().width_full().show(ui, |ui| {
                 text(&self.error)
                     .font_size(12.)
@@ -190,15 +194,15 @@ impl Warden {
 
     #[component]
     pub(crate) fn security_browser(&mut self, ui: &mut Ui) {
-        if self.authenticated && browser::SUPPORTED {
+        if self.session.authenticated && browser::SUPPORTED {
             self.show_browser_settings(ui);
         }
     }
 
     #[component]
     pub(crate) fn security_pin(&mut self, ui: &mut Ui) {
-        if self.authenticated
-            && let Some(id) = &self.active_account_id
+        if self.session.authenticated
+            && let Some(id) = &self.session.active_account_id
         {
             let enabled = self.pins.enabled(id);
             let persistent = self.pins.persistent(id);
@@ -228,7 +232,7 @@ impl Warden {
                     .clicked()
                     {
                         self.error.clear();
-                        self.pin_setup = Some(PinSetup::start());
+                        self.settings.pin_setup = Some(PinSetup::start());
                     }
                     if enabled
                         && button(ui.msg("Disable PIN"))
@@ -247,11 +251,10 @@ impl Warden {
     #[component]
     pub(crate) fn security_biometric(&mut self, ui: &mut Ui) {
         if biometric::SUPPORTED
-            && self.authenticated
-            && let Some(account) = self
-                .saved_accounts
-                .iter()
-                .find(|account| self.active_account_id.as_deref() == Some(account.id.as_str()))
+            && self.session.authenticated
+            && let Some(account) = self.saved_accounts.iter().find(|account| {
+                self.session.active_account_id.as_deref() == Some(account.id.as_str())
+            })
         {
             let enabled = account.biometric_unlock;
             surface().padding(18.).gap(12.).show(ui, |ui| {
@@ -286,7 +289,7 @@ impl Warden {
                         .clicked()
                     {
                         self.error.clear();
-                        self.biometric_modal_open = true;
+                        self.settings.biometric_modal_open = true;
                     }
                 }
             });
@@ -294,10 +297,10 @@ impl Warden {
     }
     #[component]
     pub(crate) fn show_pin_setup(&mut self, ui: &mut Ui) {
-        if !self.authenticated || !self.settings_open || self.settings_tab != "security" {
-            self.pin_setup = None;
+        if !self.session.authenticated || !self.settings.open || self.settings.tab != "security" {
+            self.settings.pin_setup = None;
         }
-        let Some(form) = self.pin_setup.as_mut() else {
+        let Some(form) = self.settings.pin_setup.as_mut() else {
             return;
         };
         let mut cancel = false;
@@ -409,7 +412,7 @@ impl Warden {
                 });
             });
         if cancel || response.dismissed() {
-            self.pin_setup = None;
+            self.settings.pin_setup = None;
             self.error.clear();
         } else if submit {
             let request = match form {
@@ -438,13 +441,13 @@ impl Warden {
 
     #[component]
     pub(crate) fn show_biometric_confirmation(&mut self, ui: &mut Ui) {
-        if (!self.authenticated || !self.settings_open || self.settings_tab != "security")
-            && self.biometric_modal_open
+        if (!self.session.authenticated || !self.settings.open || self.settings.tab != "security")
+            && self.settings.biometric_modal_open
         {
-            self.biometric_modal_open = false;
-            self.biometric_password.clear();
+            self.settings.biometric_modal_open = false;
+            self.login.biometric_password.clear();
         }
-        let mut state = std::mem::take(&mut self.biometric_modal_open);
+        let mut state = std::mem::take(&mut self.settings.biometric_modal_open);
         let open = state;
         let title = format!("Enable {}", biometric::NAME);
         let response = radix::dialog(ui, &title, state, radix::Dialog::Prompt).dismiss_on_escape(!self.busy).dismiss_on_backdrop(false).show(ui, |ui| {
@@ -454,8 +457,8 @@ impl Warden {
                     column().width_full().show(ui, |ui| { text(ui.msg("Before enabling Touch ID, sign Plicowarden.app yourself with an Apple signing identity and a matching macOS provisioning profile that authorizes Keychain access.")).color(MUTED).show(ui); });
                     text(ui.msg("Confirm the master password for this account.")).color(MUTED).show(ui);
                     let placeholder=ui.msg("Master password");
-                    let submitted = buffer_input(ui, "Master password", &self.biometric_password, |input| input.placeholder(placeholder).autofocus(true).width_full().disabled(self.busy)).submitted();
-                    if self.awaiting_biometric {
+                    let submitted = buffer_input(ui, "Master password", &self.login.biometric_password, |input| input.placeholder(placeholder).autofocus(true).width_full().disabled(self.busy)).submitted();
+                    if self.login.awaiting_biometric {
                         text(BIOMETRIC_PROMPT_HINT).font_size(13.).color(MUTED).show(ui);
                     }
                     if !self.error.is_empty() {
@@ -465,11 +468,11 @@ impl Warden {
                         if button(ui.msg("Cancel")).ghost().disabled(self.busy).show(ui).clicked() {
                             state = false;
                         }
-                        let ready = open && !self.busy && !self.biometric_password.is_empty();
+                        let ready = open && !self.busy && !self.login.biometric_password.is_empty();
                         let confirmed = button(if self.busy { ui.msg("Enabling…") } else { &title }).primary().disabled(!ready).show(ui).clicked();
                         if ready && (confirmed || submitted) {
                             self.request(plicowarden_sdk::Request::ConfigureBiometric {
-                                password: Some(self.biometric_password.take()),
+                                password: Some(self.login.biometric_password.take()),
                             });
                         }
                     });
@@ -477,10 +480,10 @@ impl Warden {
             });
         if response.dismissed() || (open && !state) {
             state = false;
-            self.biometric_password.clear();
+            self.login.biometric_password.clear();
             self.error.clear();
         }
-        self.biometric_modal_open = state;
+        self.settings.biometric_modal_open = state;
     }
 }
 
@@ -491,7 +494,7 @@ impl Warden {
             text(ui.msg("Bitwarden extension")).font_size(14.).weight(600).show(ui);
             let hint = "Connect one browser until the vault locks. Each request requires confirmation here.";
             text(ui.msg(hint)).color(MUTED).font_size(13.).show(ui);
-            if let Some(browser) = self.browser {
+            if let Some(browser) = self.session.browser {
                 let setup = "In the official extension, enable Unlock with biometrics under Settings → Account security.";
                 text(ui.msg(setup)).font_size(13.).show(ui);
                 row().gap(10.).show(ui, |ui| {
@@ -516,7 +519,7 @@ impl Warden {
 
     #[component]
     pub(crate) fn show_browser_approval(&mut self, ui: &mut Ui) {
-        let Some(approval) = self.browser_approval.clone() else {
+        let Some(approval) = self.session.browser_approval.clone() else {
             return;
         };
         let mut decision = None;
@@ -540,7 +543,7 @@ impl Warden {
                 text(format!(
                     "{} · {}",
                     approval.browser.name(),
-                    self.account_email
+                    self.session.account_email
                 ))
                 .weight(600)
                 .show(ui);
@@ -555,12 +558,17 @@ impl Warden {
                     .color(MUTED)
                     .show(ui);
                 let placeholder = ui.msg("Master password");
-                buffer_input(ui, "Master password", &self.browser_password, |input| {
-                    input
-                        .placeholder(placeholder)
-                        .width_full()
-                        .disabled(self.busy)
-                });
+                buffer_input(
+                    ui,
+                    "Master password",
+                    &self.session.browser_password,
+                    |input| {
+                        input
+                            .placeholder(placeholder)
+                            .width_full()
+                            .disabled(self.busy)
+                    },
+                );
                 row()
                     .gap(8.)
                     .width_full()
@@ -572,7 +580,8 @@ impl Warden {
                         }
                         if biometric::SUPPORTED
                             && self.saved_accounts.iter().any(|a| {
-                                a.biometric_unlock && self.active_account_id.as_ref() == Some(&a.id)
+                                a.biometric_unlock
+                                    && self.session.active_account_id.as_ref() == Some(&a.id)
                             })
                             && button(ui.msg("Approve with Touch ID"))
                                 .disabled(self.busy)
@@ -583,11 +592,12 @@ impl Warden {
                         }
                         if button(ui.msg("Approve once"))
                             .primary()
-                            .disabled(self.busy || self.browser_password.is_empty())
+                            .disabled(self.busy || self.session.browser_password.is_empty())
                             .show(ui)
                             .clicked()
                         {
-                            decision = Some(Decision::Password(self.browser_password.take()));
+                            decision =
+                                Some(Decision::Password(self.session.browser_password.take()));
                         }
                     });
             });
@@ -596,8 +606,8 @@ impl Warden {
             decision = Some(Decision::Deny);
         }
         if let Some(decision) = decision {
-            self.browser_approval = None;
-            self.browser_password.clear();
+            self.session.browser_approval = None;
+            self.session.browser_password.clear();
             let request = plicowarden_sdk::Request::BrowserDecision(approval.id, decision);
             if matches!(
                 request,
