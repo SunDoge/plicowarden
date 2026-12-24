@@ -106,12 +106,13 @@ impl Warden {
 #[rustfmt::skip]
 #[component]
 fn header(ui: &mut Ui, query: &mut String, count: usize, live: bool) {
+    let tr = ui.translator();
     row().width_full().align(Align::Center).gap(14.).wrap(true).show(ui, |ui| {
         row().width(0.).grow(1.).min_width(220.).align(Align::Center).gap(12.).show(ui, |ui| {
             heading(ui, count, live);
         });
         column().width(240.).shrink(0.).show(ui, |ui| {
-            search_field(ui.msg("Filter one-time codes"), query).placeholder(ui.msg("Filter codes…")).show(ui);
+            search_field(tr("Filter one-time codes"), query).placeholder(tr("Filter codes…")).show(ui);
         });
     });
 }
@@ -119,13 +120,14 @@ fn header(ui: &mut Ui, query: &mut String, count: usize, live: bool) {
 #[rustfmt::skip]
 #[component]
 fn heading(ui: &mut Ui, count: usize, live: bool) {
+    let tr = ui.translator();
     column().size(40., 40.).shrink(0.).radius(10.).corner_smoothing(1.).background(Color::Literal(0xe0f2fe))
         .border(1., Color::Literal(0xbae6fd)).center().show(ui, |ui| {
             glyph(ui, "clock", 20., Color::Literal(0x0284c7));
         });
     column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
         row().align(Align::Center).gap(8.).show(ui, |ui| {
-            TextRole::Title1.emphasized().text(ui.msg("One-time Codes")).color(INK).show(ui);
+            TextRole::Title1.emphasized().text(tr("One-time Codes")).color(INK).show(ui);
             row().padding_x(7.).padding_y(2.).radius(4.).background(Color::Control).border(1., EDGE).show(ui, |ui| {
                 TextRole::Subheadline.text(format!(
                     "{count} {}",
@@ -134,7 +136,7 @@ fn heading(ui: &mut Ui, count: usize, live: bool) {
             });
         });
         TextRole::Callout.text(if live {
-            ui.msg("Live verification codes generated locally on this device.")
+            tr("Live verification codes generated locally on this device.")
         } else {
             "Demonstration verification codes · sign in to view your vault codes."
         }).color(MUTED).show(ui);
@@ -144,19 +146,20 @@ fn heading(ui: &mut Ui, count: usize, live: bool) {
 #[rustfmt::skip]
 #[component]
 fn empty_state(ui: &mut Ui, query: &mut String, unfiltered: bool) {
+    let tr = ui.translator();
     column().width_full().padding_y(40.).align(Align::Center).gap(10.).show(ui, |ui| {
         column().size(44., 44.).radius(22.).background(Color::Control).border(1., EDGE).center().show(ui, |ui| {
             glyph(ui, "clock", 18., MUTED);
         });
-        TextRole::Label.text(if unfiltered { ui.msg("No one-time codes yet") } else { ui.msg("No matching codes") })
+        TextRole::Label.text(if unfiltered { tr("No one-time codes yet") } else { tr("No matching codes") })
             .color(INK).show(ui);
         TextRole::Callout.text(if unfiltered {
             "Add an authenticator key to any login item to see live codes here."
         } else {
-            ui.msg("Try a different keyword or clear the search filter.")
+            tr("Try a different keyword or clear the search filter.")
         }).color(MUTED).show(ui);
         if !unfiltered
-            && button(ui.msg("Clear filter")).height(28.).radius(RADIUS).background(Color::Control).border(1., EDGE)
+            && button(tr("Clear filter")).height(28.).radius(RADIUS).background(Color::Control).border(1., EDGE)
                 .show(ui).clicked()
         {
             query.clear();
@@ -261,13 +264,14 @@ impl CodeGrid<'_> {
 #[rustfmt::skip]
 #[component]
 fn card_header(ui: &mut Ui, item: &Item) -> bool {
+    let tr = ui.translator();
     let mut open = false;
     row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
         item_identity(ui, item, IdentityStyle::Card);
         open = button_base(format!("Open {}", item.name)).height(24.).padding_x(8.).radius(6.).border(0., EDGE)
             .background(Color::Rgba(0)).hover_background(Color::ControlHover).center()
             .shrink(0.).show_children(ui, |ui| {
-                TextRole::Subheadline.text(ui.msg("Open")).weight(600).color(MUTED).show(ui);
+                TextRole::Subheadline.text(tr("Open")).weight(600).color(MUTED).show(ui);
             }).response.clicked();
     });
     open
@@ -276,6 +280,7 @@ fn card_header(ui: &mut Ui, item: &Item) -> bool {
 #[rustfmt::skip]
 #[component]
 fn load_code(ui: &mut Ui, item: &Item) -> bool {
+    let tr = ui.translator();
     column().grow(1.).show(ui, |ui| {
         TextRole::Title2.emphasized().text("— — — · — — —").font_family("monospace").color(MUTED).show(ui);
     });
@@ -283,7 +288,7 @@ fn load_code(ui: &mut Ui, item: &Item) -> bool {
         .border(1., EDGE).background(Color::Panel).hover_background(Color::ControlHover).center()
         .shrink(0.).show_children(ui, |ui| {
             glyph(ui, "sync", 13., MUTED);
-            TextRole::Section.text(ui.msg("Load")).color(INK).show(ui);
+            TextRole::Section.text(tr("Load")).color(INK).show(ui);
         }).response.clicked()
 }
 
@@ -296,6 +301,7 @@ fn totp_code_row(
     countdown: Countdown,
     copied: bool,
 ) -> bool {
+    let tr = ui.translator();
     row().grow(1.).align(Align::Center).font_size(22.).show(ui, |ui| {
         numeric_text(formatted, false).show(ui);
     });
@@ -308,7 +314,7 @@ fn totp_code_row(
         .shrink(0.).show_children(ui, |ui| {
             glyph_transition(ui, if copied { "check" } else { "copy" }, 13.,
                 if copied { Color::Success } else { MUTED });
-            TextRole::Section.text(if copied { ui.msg("Copied") } else { ui.msg("Copy") })
+            TextRole::Section.text(if copied { tr("Copied") } else { tr("Copy") })
                 .color(if copied { Color::Success } else { INK }).show(ui);
         }).response.clicked()
 }

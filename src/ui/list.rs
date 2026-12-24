@@ -1,4 +1,5 @@
 use super::item_action::ItemAction;
+mod header;
 use super::*;
 mod item_row;
 use crate::{
@@ -14,11 +15,12 @@ use crate::vault_schema::RowStyle;
 #[rustfmt::skip]
 #[component]
 fn list_tool(ui: &mut Ui, name: &str, label: &str, active: bool, disabled: bool) -> bool {
-    plico_ui::icon_button(ui.msg(label), ControlSize::Regular).background(ui.theme().with_alpha(
+    let tr = ui.translator();
+    plico_ui::icon_button(tr(label), ControlSize::Regular).background(ui.theme().with_alpha(
         if active { Color::ControlPressed } else { Color::Panel },
         if active { 1. } else { 0. },
     )).hover_background(if active { Color::ControlPressed } else { Color::ControlHover }).disabled(disabled)
-        .tooltip(ui.msg(label)).show_children(ui, |ui| {
+        .tooltip(tr(label)).show_children(ui, |ui| {
             glyph(ui, name, 15., if active { INK } else { ICON });
         }).response.clicked()
 }
@@ -56,29 +58,28 @@ fn kind_group_label(kind: &str) -> &'static str {
 }
 
 fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'static>> {
+    let tr = ui.translator();
     let mut items = vec![
-        MenuItem::new("open", ui.msg("Open")),
-        MenuItem::new("copy-id", ui.msg("Copy item ID")),
+        MenuItem::new("open", tr("Open")),
+        MenuItem::new("copy-id", tr("Copy item ID")),
     ];
     if !item.deleted && item.kind == "login" {
         items.push(MenuItem::separator());
         if !item.user.is_empty() {
-            items.push(MenuItem::new("copy-username", ui.msg("Copy username")).disabled(!can_act));
+            items.push(MenuItem::new("copy-username", tr("Copy username")).disabled(!can_act));
         }
-        items.push(MenuItem::new("copy-password", ui.msg("Copy password")).disabled(!can_act));
+        items.push(MenuItem::new("copy-password", tr("Copy password")).disabled(!can_act));
         if item.has_totp {
-            items.push(
-                MenuItem::new("copy-totp", ui.msg("Copy verification code")).disabled(!can_act),
-            );
+            items.push(MenuItem::new("copy-totp", tr("Copy verification code")).disabled(!can_act));
         }
     }
     if can_act {
         items.push(MenuItem::separator());
         if item.deleted {
-            items.push(MenuItem::new("restore", ui.msg("Restore")));
-            items.push(MenuItem::new("purge", ui.msg("Delete permanently…")));
+            items.push(MenuItem::new("restore", tr("Restore")));
+            items.push(MenuItem::new("purge", tr("Delete permanently…")));
         } else {
-            items.push(MenuItem::new("edit", ui.msg("Edit")));
+            items.push(MenuItem::new("edit", tr("Edit")));
             items.push(MenuItem::new(
                 if item.favorite {
                     "unfavorite"
@@ -86,13 +87,13 @@ fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'stati
                     "favorite"
                 },
                 if item.favorite {
-                    ui.msg("Remove from favorites")
+                    tr("Remove from favorites")
                 } else {
-                    ui.msg("Add to favorites")
+                    tr("Add to favorites")
                 },
             ));
-            items.push(MenuItem::new("move", ui.msg("Move to folder…")));
-            items.push(MenuItem::new("clone", ui.msg("Clone")));
+            items.push(MenuItem::new("move", tr("Move to folder…")));
+            items.push(MenuItem::new("clone", tr("Clone")));
             items.push(MenuItem::new(
                 if item.archived {
                     "unarchive"
@@ -100,13 +101,13 @@ fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'stati
                     "archive"
                 },
                 if item.archived {
-                    ui.msg("Unarchive")
+                    tr("Unarchive")
                 } else {
-                    ui.msg("Archive")
+                    tr("Archive")
                 },
             ));
             items.push(MenuItem::separator());
-            items.push(MenuItem::new("trash", ui.msg("Move to trash…")));
+            items.push(MenuItem::new("trash", tr("Move to trash…")));
         }
     }
     items
@@ -198,53 +199,43 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     pub(super) fn show_empty_vault(&mut self, ui: &mut Ui) {
-        TextRole::Body.text(ui.msg("Your vault is empty")).weight(650).show(ui);
+        let tr = ui.translator();
+        TextRole::Body.text(tr("Your vault is empty")).weight(650).show(ui);
         if self.session.authenticated {
-            TextRole::Callout.text(
-                ui.msg("Create your first item. It is encrypted before it leaves this device."),
-            ).color(MUTED).show(ui);
-            if button(ui.msg("Add item")).icon(icons::get("plus")).primary().disabled(self.busy).show(ui).clicked() {
+            TextRole::Callout.text(tr(
+                "Create your first item. It is encrypted before it leaves this device.",
+            )).color(MUTED).show(ui);
+            if button(tr("Add item")).icon(icons::get("plus")).primary().disabled(self.busy).show(ui).clicked() {
                 self.session.editor = Some(crate::model::Editor::new());
                 ui.request_rebuild();
             }
         }
     }
 
-    #[rustfmt::skip]
-    #[component]
-    fn show_empty_item_list(&mut self, ui: &mut Ui, has_query: bool, has_filter: bool) {
-        let heading = if has_query || !has_filter {
-            "No matching items".to_owned()
-        } else {
-            format!("No items in {}", display_filter_label(&self.session.filter))
-        };
-        column().width_full().padding_y(28.).padding_x(8.).align(Align::Center).gap(10.).show(ui, |ui| {
-            column().size(38., 38.).radius(19.).background(Color::Control).border(1., EDGE).center().show(ui, |ui| {
-                glyph(ui, if has_query { "search" } else { "folder" }, 16., MUTED);
-            });
-            TextRole::Label.text(&heading).color(INK).show(ui);
-            TextRole::Callout.text(if has_query {
-                ui.msg("Try a different keyword or clear the filter.")
-            } else {
-                ui.msg("Nothing saved in this category yet.")
-            }).color(MUTED).show(ui);
-            row().gap(8.).wrap(true).justify(Justify::Center).padding_top(4.).show(ui, |ui| {
-                if has_query
-                    && button(ui.msg("Clear search")).height(28.).radius(RADIUS).background(Color::Control)
-                        .border(1., EDGE).show(ui).clicked()
-                {
-                    self.clear_search();
-                    ui.request_rebuild();
-                }
-                if has_filter
-                    && button(ui.msg("Show all items")).height(28.).radius(RADIUS).background(Color::Control)
-                        .border(1., EDGE).show(ui).clicked()
-                {
-                    self.set_filter("All Items");
-                    ui.request_rebuild();
-                }
-            });
-        });
+    fn apply_list_action(&mut self, ui: &mut Ui, action: header::Action) {
+        use header::Action;
+        match action {
+            Action::ClearSearch => {
+                self.clear_search();
+                ui.request_rebuild();
+            }
+            Action::ClearFilter => {
+                self.set_filter("All Items");
+                ui.request_rebuild();
+            }
+            Action::Reverse => {
+                self.ascending = !self.ascending;
+                self.session.reveal_list_selection = true;
+            }
+            Action::Group => {
+                self.sort_by_type = !self.sort_by_type;
+                self.session.reveal_list_selection = true;
+            }
+            Action::ToggleBulk => {
+                self.session.bulk.mode = !self.session.bulk.mode;
+                self.session.bulk.selected.clear();
+            }
+        }
     }
 
     #[rustfmt::skip]
@@ -257,96 +248,19 @@ impl Warden {
         hide_detail: bool,
     ) {
         column().background(Color::Panel).width(width).shrink(0.).height_full().clip(true).show(ui, |ui| {
-            column().width_full().shrink(0.).min_height(vault_layout::style(ui).pane_header as f32).padding_x(10.)
-                .padding_top(8.).padding_bottom(6.).gap(6.).show(ui, |ui| {
-                    let response = search_field(
-                        ui.msg("Search all vaults"),
-                        &mut self.session.search.query,
-                    ).placeholder(ui.msg("Filter items…")).show(ui);
-                    if response.changed() && self.session.search.query.is_empty() {
-                        self.clear_search();
-                        ui.request_rebuild();
-                    }
-                    let has_filter = self.session.filter != "All Items";
-                    let has_query = !self.session.search.query.trim().is_empty();
-                    let label = display_filter_label(&self.session.filter);
-                    let noun = match (has_query, visible.len()) {
-                        (true, 1) => "match",
-                        (true, _) => "matches",
-                        (false, 1) => "item",
-                        (false, _) => "items",
-                    };
-                    row().width_full().height(28.).align(Align::Center).gap(6.).show(ui, |ui| {
-                        if has_filter {
-                            let chip_text_max = (width - 176.).max(56.);
-                            if button_base(ui.msg("Clear filter")).align(Align::Center).height(radix::COMPACT)
-                                .padding_x(8.).gap(5.).radius(6.).border(1., Color::Border)
-                                .background(Color::Control).hover_background(Color::ControlHover)
-                                .justify(Justify::Start).show_children(ui, |ui| {
-                                    column().max_width(chip_text_max).show(ui, |ui| {
-                                        TextRole::Section.text(
-                                            if self.session.filter.starts_with("path:") {
-                                                label.as_str()
-                                            } else {
-                                                ui.msg(&label)
-                                            },
-                                        ).ellipsis(true).show(ui);
-                                    });
-                                    glyph(ui, "close", 9., MUTED);
-                                }).response.clicked()
-                            {
-                                self.set_filter("All Items");
-                                ui.request_rebuild();
-                            }
-                        }
-                        column().shrink(0.).show(ui, |ui| {
-                            TextRole::Callout.text(if ui.chinese() {
-                                format!(
-                                "{} {}",
-                                visible.len(),
-                                if has_query {
-                                    "个匹配项"
-                                } else {
-                                    "个条目"
-                                }
-                            )
-                            } else {
-                                format!("{} {noun}", visible.len())
-                            }).color(MUTED).show(ui);
-                        });
-                        spacer().show(ui);
-                        row().shrink(0.).align(Align::Center).gap(4.).show(ui, |ui| {
-                            let sort_label = if self.sort_by_type {
-                                "Type"
-                            } else if self.ascending { "A–Z" } else { "Z–A" };
-                            if button_base(ui.msg("Reverse sort")).height(radix::COMPACT).padding_x(8.)
-                                .gap(4.).radius(6.).border(1., EDGE)
-                                .background(if !self.ascending { Color::Selection } else { Color::Control })
-                                .hover_background(Color::ControlHover).center().show_children(ui, |ui| {
-                                    glyph(ui, "sort", 12.,
-                                        if !self.ascending { Color::Accent } else { MUTED });
-                                    TextRole::Section.text(ui.msg(sort_label))
-                                        .color(if !self.ascending { Color::Accent } else { MUTED })
-                                        .show(ui);
-                                }).response.clicked()
-                            {
-                                self.ascending = !self.ascending;
-                                self.session.reveal_list_selection = true;
-                            }
-                            if list_tool(ui, "sliders",
-                                if self.sort_by_type { "Sort by name" } else { "Sort by type" },
-                                self.sort_by_type, false) {
-                                self.sort_by_type = !self.sort_by_type;
-                                self.session.reveal_list_selection = true;
-                            }
-                            if list_tool(ui, "check", "Bulk selection", self.session.bulk.mode,
-                                self.busy || self.session.editor.is_some()) {
-                                self.session.bulk.mode = !self.session.bulk.mode;
-                                self.session.bulk.selected.clear();
-                            }
-                        });
-                    });
-                });
+            let controls = header::Controls {
+                width,
+                count: visible.len(),
+                filter: &self.session.filter,
+                ascending: self.ascending,
+                by_type: self.sort_by_type,
+                bulk: self.session.bulk.mode,
+                blocked: self.busy || self.session.editor.is_some(),
+            };
+
+            if let Some(action) = controls.show(ui, &mut self.session.search.query) {
+                self.apply_list_action(ui, action);
+            }
             hairline_divider(ui);
             let has_filter = self.session.filter != "All Items";
             let has_query = !self.session.search.query.trim().is_empty();
@@ -359,8 +273,10 @@ impl Warden {
                         .gap(4.).show(ui, |ui| {
                             if self.session.items.is_empty() {
                                 self.show_empty_vault(ui);
-                            } else {
-                                self.show_empty_item_list(ui, has_query, has_filter);
+                            } else if let Some(action) =
+                                empty_list(ui, &self.session.filter, has_query, has_filter)
+                            {
+                                self.apply_list_action(ui, action);
                             }
                         });
                 }
@@ -374,6 +290,7 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     fn show_item_rows(&mut self, ui: &mut Ui, visible: &VisibleItems) {
+        let tr = ui.translator();
         let first_mount = ui.local(|| true, |first, _| std::mem::take(first));
         let reveal = (std::mem::take(&mut self.session.reveal_list_selection) || first_mount).then(|| {
             visible.iter().position(|row| self.session.items[row.index].id == self.session.selected)
@@ -408,7 +325,7 @@ impl Warden {
                     };
                     let response = if entry.heading {
                         let heading = if sort_by_type {
-                            ui.msg(kind_group_label(&item.kind)).to_owned()
+                            tr(kind_group_label(&item.kind)).to_owned()
                         } else {
                             name_initial(&item.name).to_string()
                         };
@@ -439,4 +356,47 @@ impl Warden {
             },
         );
     }
+}
+
+#[rustfmt::skip]
+#[component]
+fn empty_list(
+    ui: &mut Ui,
+    filter: &str,
+    has_query: bool,
+    has_filter: bool,
+) -> Option<header::Action> {
+    let tr = ui.translator();
+    let mut action = None;
+    let heading = if has_query || !has_filter {
+        "No matching items".to_owned()
+    } else {
+        format!("No items in {}", display_filter_label(filter))
+    };
+    column().width_full().padding_y(28.).padding_x(8.).align(Align::Center).gap(10.).show(ui, |ui| {
+        column().size(38., 38.).radius(19.).background(Color::Control).border(1., EDGE).center().show(ui, |ui| {
+            glyph(ui, if has_query { "search" } else { "folder" }, 16., MUTED);
+        });
+        TextRole::Label.text(&heading).color(INK).show(ui);
+        TextRole::Callout.text(if has_query {
+            tr("Try a different keyword or clear the filter.")
+        } else {
+            tr("Nothing saved in this category yet.")
+        }).color(MUTED).show(ui);
+        row().gap(8.).wrap(true).justify(Justify::Center).padding_top(4.).show(ui, |ui| {
+            if has_query
+                && button(tr("Clear search")).height(28.).radius(RADIUS).background(Color::Control)
+                    .border(1., EDGE).show(ui).clicked()
+            {
+                action = Some(header::Action::ClearSearch);
+            }
+            if has_filter
+                && button(tr("Show all items")).height(28.).radius(RADIUS).background(Color::Control)
+                    .border(1., EDGE).show(ui).clicked()
+            {
+                action = Some(header::Action::ClearFilter);
+            }
+        });
+    });
+    action
 }

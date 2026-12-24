@@ -27,7 +27,7 @@ impl plico_tree::TreeView for Warden {
     fn show(&mut self, ui: &mut plico_tree::Ui<'_>) {
         self.frame_time = ui.time();
         self.appearance.ui_scale = self.zoom.factor();
-        ui.provide(self.appearance.language.resolved(), |ui| self.show_ui(ui));
+        self.appearance.language.provide(ui, |ui| self.show_ui(ui));
     }
     fn theme(&self) -> plico::Theme {
         ui::radix::theme(self.appearance.theme.is_dark(self.system_dark))

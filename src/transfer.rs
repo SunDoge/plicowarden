@@ -23,6 +23,7 @@ pub struct TransferForm {
     master_password: TextBuffer,
     pub import_ack: bool,
 }
+
 impl Default for TransferForm {
     fn default() -> Self {
         Self {
@@ -40,6 +41,7 @@ impl Default for TransferForm {
         }
     }
 }
+
 impl TransferForm {
     pub fn clear_secrets(&mut self) {
         self.export_password.clear();
@@ -62,6 +64,7 @@ impl TransferForm {
         })
     }
 }
+
 pub enum TransferIntent {
     SendFile(Box<plicowarden_sdk::service::sends::Draft>),
     Export(ExportAuthorization),
@@ -81,6 +84,7 @@ pub enum TransferIntent {
         id: String,
     },
 }
+
 impl TransferIntent {
     /// Host-only file selection. No UI state is captured by the dialog worker.
     pub(crate) fn choose_file(self) -> Option<Request> {
@@ -151,6 +155,7 @@ impl TransferIntent {
         }
     }
 }
+
 impl Warden {
     pub(crate) fn choose_transfer_file(&mut self, intent: TransferIntent) {
         if self.session.authenticated && !self.busy && !self.session.transfer_dialog {
@@ -215,141 +220,256 @@ impl Warden {
         };
         self.commands.push(HostCommand::Transfer(intent));
     }
+
+    #[rustfmt::skip]
     #[component]
     pub fn show_transfer_modal(&mut self, ui: &mut Ui) {
+        let tr = ui.translator();
         if self.session.transfer.confirm_plaintext {
-            self.show_plaintext_export_confirmation(ui);
+            match self.session.transfer.confirm_export(ui, self.busy, &self.error)
+            {
+                Some(ExportDecision::Confirm) => {
+                    self.error.clear();
+                    self.request(Request::ConfirmPlaintextExport(self.session.transfer.master_password.take()));
+                }
+                Some(ExportDecision::Cancel) => self.error.clear(),
+                None => {}
+            }
             return;
         }
-        if modal(ui.msg("Import / Export"), self.session.transfer_modal_open)
-            .width(600.)
-            .show(ui, |ui| {
-                self.show_transfer_body(ui);
-            })
-            .dismissed()
+        let session = &mut self.session;
+        let mut intent = None;
+        if modal(tr("Import / Export"), session.transfer_modal_open).width(600.).show(ui, |ui| {
+            intent = session.transfer.body(ui, session.authenticated, self.busy, session.transfer_dialog);
+        }).dismissed()
         {
-            self.session.transfer_modal_open = false;
+            intent = Some(TransferAction::Close);
+        }
+        match intent {
+            Some(TransferAction::Close) => self.session.transfer_modal_open = false,
+            Some(TransferAction::Export) => self.begin_export(),
+            Some(TransferAction::Import) => self.begin_import(),
+            None => {}
         }
         if !self.session.transfer_modal_open {
             self.session.transfer.clear_secrets();
         }
     }
+}
+
+enum ExportDecision {
+    Confirm,
+    Cancel,
+}
+
+enum TransferAction {
+    Close,
+    Export,
+    Import,
+}
+
+impl TransferForm {
+    #[rustfmt::skip]
     #[component]
-    fn show_plaintext_export_confirmation(&mut self, ui: &mut Ui) {
+    fn confirm_export(&mut self, ui: &mut Ui, busy: bool, error: &str) -> Option<ExportDecision> {
+        let tr = ui.translator();
+        let mut decision = None;
         let mut cancel = false;
-        let dismissed = modal(ui.msg("Confirm plaintext export"), true)
-            .width(420.)
-            .dismiss_on_backdrop(false)
-            .dismiss_on_escape(!self.busy)
-            .show(ui, |ui| {
+        let dismissed = modal(tr("Confirm plaintext export"), true).width(420.).dismiss_on_backdrop(false)
+            .dismiss_on_escape(!busy).show(ui, |ui| {
                 column().width_full().gap(12.).show(ui, |ui| {
-                    text(ui.msg("Confirm plaintext export")).font_size(18.).weight(650).show(ui);
-                    text(ui.msg("Enter your master password to save an unencrypted copy of your personal vault."))
+                    text(tr("Confirm plaintext export")).font_size(18.).weight(650).show(ui);
+                    text(tr("Enter your master password to save an unencrypted copy of your personal vault."))
                         .color(MUTED).show(ui);
-                    let placeholder=ui.msg("Master password");
-                    let submitted = buffer_input(
-                        ui,
-                        "Master password",
-                        &self.session.transfer.master_password,
-                        |input| input.placeholder(placeholder).autofocus(true).width_full().disabled(self.busy),
-                    ).submitted();
-                    if !self.error.is_empty() {
-                        text(&self.error).color(Color::Danger).show(ui);
+                    let placeholder = tr("Master password");
+                    let submitted = buffer_input(ui, "Master password", &self.master_password, |input| {
+                        input.placeholder(placeholder).autofocus(true).width_full().disabled(busy)
+                    }).submitted();
+                    if !error.is_empty() {
+                        text(error).color(Color::Danger).show(ui);
                     }
                     row().gap(8.).width_full().justify(Justify::End).show(ui, |ui| {
-                        cancel = button(ui.msg("Cancel")).ghost().disabled(self.busy).show(ui).clicked();
-                        let ready = !self.busy && !self.session.transfer.master_password.is_empty();
-                        let clicked = button(if self.busy { ui.msg("Confirming…") } else { ui.msg("Confirm") })
-                            .primary().disabled(!ready).show(ui).clicked();
+                        cancel = button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked();
+                        let ready = !busy && !self.master_password.is_empty();
+                        let clicked = button(if busy { tr("Confirming…") } else { tr("Confirm") }).primary()
+                            .disabled(!ready).show(ui).clicked();
                         if ready && (clicked || submitted) {
-                            let password = self.session.transfer.master_password.take();
-                            self.error.clear();
-                            self.request(Request::ConfirmPlaintextExport(password));
+                            decision = Some(ExportDecision::Confirm);
                         }
                     });
                 });
-            })
-            .dismissed();
+            }).dismissed();
         if cancel || dismissed {
-            self.session.transfer.confirm_plaintext = false;
-            self.session.transfer.master_password.clear();
-            self.error.clear();
+            self.confirm_plaintext = false;
+            self.master_password.clear();
+            decision = Some(ExportDecision::Cancel);
         }
+        decision
     }
 
+    #[rustfmt::skip]
     #[component]
-    fn show_transfer_body(&mut self, ui: &mut Ui) {
-        let disabled = !self.session.authenticated || self.busy || self.session.transfer_dialog;
+    fn body(
+        &mut self,
+        ui: &mut Ui,
+        authenticated: bool,
+        busy: bool,
+        choosing: bool,
+    ) -> Option<TransferAction> {
+        let tr = ui.translator();
+        let mut action = None;
+        let disabled = !authenticated || busy || choosing;
         column().width_full().gap(12.).show(ui, |ui| {
             row().width_full().align(Align::Center).gap(12.).show(ui, |ui| {
-                column().grow(1.).show(ui, |ui| { text(ui.msg("Import / Export")).font_size(22.).weight(700).show(ui); });
+                column().grow(1.).show(ui, |ui| {
+                    text(tr("Import / Export")).font_size(22.).weight(700).show(ui);
+                });
                 if tool(ui, "close", "Close import / export", false) {
-                    self.session.transfer_modal_open = false;
+                    action = Some(TransferAction::Close);
                 }
             });
             row().gap(8.).show(ui, |ui| {
-                choice("Export", &mut self.session.transfer.import, false).show(ui);
-                choice("Import", &mut self.session.transfer.import, true).show(ui);
+                choice("Export", &mut self.import, false).show(ui);
+                choice("Import", &mut self.import, true).show(ui);
             });
-            if !self.session.authenticated {
-                column().width_full().show(ui, |ui| { text(ui.msg("Connect your account before importing or exporting your vault.")).color(MUTED).show(ui); });
-            }
-            if !self.session.transfer.import {
-                text(ui.msg("Export personal vault")).font_size(18.).weight(650).show(ui);
-                column().width_full().show(ui, |ui| { text(ui.msg("JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded.")).font_size(13.).color(MUTED).show(ui); });
-                let options = [
-                    ("encrypted".into(), "Password-protected JSON".into()),
-                    ("json".into(), "JSON (unencrypted)".into()),
-                ];
-                column().width_full().disabled(disabled).show(ui, |ui| {
-                    picker(ui, "Export format", &mut self.session.transfer.format, &options);
+            if !authenticated {
+                column().width_full().show(ui, |ui| {
+                    text(tr("Connect your account before importing or exporting your vault.")).color(MUTED).show(ui);
                 });
-                if self.session.transfer.format == "encrypted" {
-                    text(ui.msg("Export password")).font_size(13.).weight(600).show(ui);
-                    buffer_input(ui, "Export password", &self.session.transfer.export_password, |input| input.width_full().disabled(disabled));
-                    text(ui.msg("Confirm export password")).font_size(13.).weight(600).show(ui);
-                    buffer_input(ui, "Confirm export password", &self.session.transfer.confirmation, |input| input.width_full().disabled(disabled));
-                    column().width_full().show(ui, |ui| { text(ui.msg("Use at least 8 characters. You will need this password to restore the export.")).font_size(12.).color(MUTED).show(ui); });
-                } else {
-                    column().width_full().show(ui, |ui| { text(ui.msg("This file will contain your passwords in plain text.")).color(Color::Warning).show(ui); });
-                    checkbox(ui.msg("Export without encryption"), &mut self.session.transfer.plaintext_ack).disabled(disabled).show(ui);
-                }
-                column().width_full().show(ui, |ui| { text(ui.msg("Choose a new filename; existing files will not be overwritten.")).font_size(12.).color(MUTED).show(ui); });
-                if button(ui.msg("Export vault to file")).icon(crate::icons::get("save")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.session.transfer.export_ready()).show(ui).clicked()
-                {
-                    self.begin_export();
-                }
+            }
+
+            let requested = if self.import {
+                self.import_controls(ui, disabled).then_some(TransferAction::Import)
             } else {
-                text(ui.msg("Import into personal vault")).font_size(18.).weight(650).show(ui);
-                column().width_full().show(ui, |ui| { text(ui.msg("Choose a file up to 10 MiB. Importing the same file twice creates duplicates.")).font_size(13.).color(MUTED).show(ui); });
-                let options = [
-                    ("backup".into(), "Bitwarden password-protected JSON".into()),
-                    ("kdbx".into(), "KeePass database".into()),
-                ];
-                column().width_full().disabled(disabled).show(ui, |ui| {
-                    let format = self.session.transfer.import_format.clone();
-                    picker(ui, "Import format", &mut self.session.transfer.import_format, &options);
-                    if self.session.transfer.import_format != format {
-                        self.session.transfer.import_password.clear();
-                    }
-                });
-                let backup = self.session.transfer.import_format == "backup";
-                let password_label = if backup { "Backup password" } else { "Database password" };
-                text(password_label).font_size(13.).weight(600).show(ui);
-                buffer_input(ui, password_label, &self.session.transfer.import_password, |input| input.width_full().disabled(disabled));
-                if !backup {
-                    text(ui.msg("Key file path (optional)")).font_size(13.).weight(600).show(ui);
-                    text_input(ui.msg("Key file path"), &mut self.session.transfer.key_file).width_full().disabled(disabled).show(ui);
-                }
-                checkbox(ui.msg("Import into my personal vault"), &mut self.session.transfer.import_ack).disabled(disabled).show(ui);
-                if button(ui.msg("Choose file and import")).icon(crate::icons::get("plus")).primary().radius(RADIUS).elevation(Elevation::CONTROL).disabled(disabled || !self.session.transfer.import_ack || (backup && self.session.transfer.import_password.is_empty())).show(ui).clicked()
-                {
-                    self.begin_import();
-                }
+                self.export_controls(ui, disabled).then_some(TransferAction::Export)
+            };
+            if action.is_none() {
+                action = requested;
             }
-            if self.session.transfer_dialog {
-                column().width_full().show(ui, |ui| { text(ui.msg("Choose a file in the system dialog.")).color(MUTED).show(ui); });
+            if choosing {
+                column().width_full().show(ui, |ui| {
+                    text(tr("Choose a file in the system dialog.")).color(MUTED).show(ui);
+                });
             }
         });
+        action
+    }
+
+    #[rustfmt::skip]
+    #[component]
+    fn export_controls(&mut self, ui: &mut Ui, disabled: bool) -> bool {
+        let tr = ui.translator();
+        text(tr("Export personal vault")).font_size(18.).weight(650).show(ui);
+        column().width_full().show(ui, |ui| {
+            text(tr("JSON preserves supported item types and folders. Organization items, trash and attachment files are excluded."))
+                .font_size(13.).color(MUTED).show(ui);
+        });
+        let options = [
+            ("encrypted".into(), "Password-protected JSON".into()),
+            ("json".into(), "JSON (unencrypted)".into()),
+        ];
+        column().width_full().disabled(disabled).show(ui, |ui| {
+            picker(ui, "Export format", &mut self.format, &options);
+        });
+        if self.format == "encrypted" {
+            text(tr("Export password")).font_size(13.).weight(600).show(ui);
+            buffer_input(ui, "Export password", &self.export_password, |input| {
+                input.width_full().disabled(disabled)
+            });
+            text(tr("Confirm export password")).font_size(13.).weight(600).show(ui);
+            buffer_input(ui, "Confirm export password", &self.confirmation, |input| {
+                input.width_full().disabled(disabled)
+            });
+            column().width_full().show(ui, |ui| {
+                text(tr(
+                    "Use at least 8 characters. You will need this password to restore the export.",
+                )).font_size(12.).color(MUTED).show(ui);
+            });
+        } else {
+            column().width_full().show(ui, |ui| {
+                text(tr("This file will contain your passwords in plain text.")).color(Color::Warning).show(ui);
+            });
+            checkbox(tr("Export without encryption"), &mut self.plaintext_ack).disabled(disabled).show(ui);
+        }
+        column().width_full().show(ui, |ui| {
+            text(tr(
+                "Choose a new filename; existing files will not be overwritten.",
+            )).font_size(12.).color(MUTED).show(ui);
+        });
+        button(tr("Export vault to file")).icon(crate::icons::get("save")).primary().radius(RADIUS)
+            .elevation(Elevation::CONTROL).disabled(disabled || !self.export_ready()).show(ui).clicked()
+    }
+
+    #[rustfmt::skip]
+    #[component]
+    fn import_controls(&mut self, ui: &mut Ui, disabled: bool) -> bool {
+        let tr = ui.translator();
+        text(tr("Import into personal vault")).font_size(18.).weight(650).show(ui);
+        column().width_full().show(ui, |ui| {
+            text(tr(
+                "Choose a file up to 10 MiB. Importing the same file twice creates duplicates.",
+            )).font_size(13.).color(MUTED).show(ui);
+        });
+        let options = [
+            ("backup".into(), "Bitwarden password-protected JSON".into()),
+            ("kdbx".into(), "KeePass database".into()),
+        ];
+        column().width_full().disabled(disabled).show(ui, |ui| {
+            let format = self.import_format.clone();
+            picker(ui, "Import format", &mut self.import_format, &options);
+            if self.import_format != format {
+                self.import_password.clear();
+            }
+        });
+        let backup = self.import_format == "backup";
+        let password_label = if backup { "Backup password" } else { "Database password" };
+        text(password_label).font_size(13.).weight(600).show(ui);
+        buffer_input(ui, password_label, &self.import_password, |input| {
+            input.width_full().disabled(disabled)
+        });
+        if !backup {
+            text(tr("Key file path (optional)")).font_size(13.).weight(600).show(ui);
+            text_input(tr("Key file path"), &mut self.key_file).width_full().disabled(disabled).show(ui);
+        }
+        checkbox(tr("Import into my personal vault"), &mut self.import_ack).disabled(disabled).show(ui);
+        button(tr("Choose file and import")).icon(crate::icons::get("plus")).primary().radius(RADIUS)
+            .elevation(Elevation::CONTROL)
+            .disabled(disabled || !self.import_ack || (backup && self.import_password.is_empty())).show(ui).clicked()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Harness {
+        form: TransferForm,
+        actions: Vec<TransferAction>,
+    }
+
+    impl TreeView for Harness {
+        fn show(&mut self, ui: &mut Ui) {
+            if let Some(action) = self.form.body(ui, true, false, false) {
+                self.actions.push(action);
+            }
+        }
+    }
+
+    #[test]
+    fn switching_transfer_tabs_stays_local_and_close_reaches_the_host() {
+        let mut t = plico_tree::TreeTester::new(Harness::default());
+        t.click("Import");
+        assert!(t.view().form.import);
+        t.click("Import into my personal vault");
+        assert!(t.view().form.import_ack);
+        t.click("Export");
+        assert!(!t.view().form.import);
+        assert!(t.view().actions.is_empty());
+        t.click("Close import / export");
+        assert!(matches!(
+            t.view().actions.as_slice(),
+            [TransferAction::Close]
+        ));
     }
 }

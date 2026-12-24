@@ -200,9 +200,9 @@ pub struct VaultSession {
     pub transfer_modal_open: bool,
     pub show_item_id: bool,
     /// Ephemeral copy-success indicator `(key, at)` for spring check-mark feedback.
+    pub generator: GeneratorOutput,
     pub copied_feedback: Option<(String, std::time::Duration)>,
     pub(crate) item_confirmation: crate::reprompt::ItemConfirmation,
-    pub(crate) generator_error: Option<generator::Error>,
     pub authenticated: bool,
     pub active_account_id: Option<String>,
     pub offline: bool,
@@ -243,8 +243,6 @@ pub struct VaultSession {
     /// from the palette, a filter or the initial load.
     pub reveal_list_selection: bool,
     pub sidebar_closed_folders: std::collections::BTreeSet<String>,
-    pub generated: Zeroizing<String>,
-    pub history: VecDeque<Zeroizing<String>>,
     pub(crate) browser: Option<plicowarden_sdk::service::browser::Browser>,
     pub(crate) browser_approval: Option<plicowarden_sdk::service::browser::Approval>,
     pub(crate) browser_password: TextBuffer,
@@ -269,9 +267,9 @@ impl Default for VaultSession {
             transfer_dialog: false,
             transfer_modal_open: false,
             show_item_id: false,
+            generator: Default::default(),
             copied_feedback: None,
             item_confirmation: Default::default(),
-            generator_error: None,
             authenticated: false,
             active_account_id: None,
             offline: false,
@@ -299,8 +297,6 @@ impl Default for VaultSession {
             compact_detail: false,
             reveal_list_selection: false,
             sidebar_closed_folders: Default::default(),
-            generated: Zeroizing::new(String::new()),
-            history: VecDeque::new(),
             browser: None,
             browser_approval: None,
             browser_password: TextBuffer::secret(),
@@ -347,5 +343,55 @@ impl SettingsState {
         self.open = false;
         self.biometric_modal_open = false;
         self.flight_recorder_open = false;
+    }
+}
+
+pub struct GeneratorSettings {
+    pub length: f64,
+    pub symbols: bool,
+    pub word_count: f64,
+    pub mode: generator::Mode,
+    pub options: generator::Options,
+}
+impl Default for GeneratorSettings {
+    fn default() -> Self {
+        Self {
+            length: 24.,
+            symbols: true,
+            word_count: 6.,
+            mode: generator::Mode::Password,
+            options: Default::default(),
+        }
+    }
+}
+#[derive(Default)]
+pub struct GeneratorOutput {
+    pub generated: Zeroizing<String>,
+    pub history: VecDeque<Zeroizing<String>>,
+    pub(crate) error: Option<generator::Error>,
+}
+impl GeneratorSettings {
+    pub fn generate(&self, output: &mut GeneratorOutput) {
+        output.error = None;
+        let result = match self.mode {
+            generator::Mode::Password => self
+                .options
+                .password(self.length.round() as usize, self.symbols),
+            generator::Mode::Passphrase => {
+                self.options.passphrase(self.word_count.round() as usize)
+            }
+            generator::Mode::Username => self.options.username(),
+        };
+        match result {
+            Ok(value) => {
+                output.generated = value;
+                output.history.push_front(output.generated.clone());
+                output.history.truncate(5);
+            }
+            Err(error) => {
+                output.generated.clear();
+                output.error = Some(error);
+            }
+        }
     }
 }

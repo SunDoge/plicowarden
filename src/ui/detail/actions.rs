@@ -10,13 +10,14 @@ pub(super) fn item_actions(
     editable: bool,
     busy: bool,
 ) -> Option<ItemAction> {
+    let tr = ui.translator();
     let mut selected = None;
 
     if item.deleted {
         column().max_width(90.).show(ui, |ui| {
-            text(ui.msg("In Trash")).color(MUTED).ellipsis(true).show(ui);
+            text(tr("In Trash")).color(MUTED).ellipsis(true).show(ui);
         });
-        if button(ui.msg("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui).clicked() {
+        if button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui).clicked() {
             selected = Some(ItemAction::Restore);
         }
         if toolbar_tool(ui, "trash", "Delete permanently", busy) {
@@ -24,11 +25,11 @@ pub(super) fn item_actions(
         }
         return selected;
     }
-    if button_base(ui.msg("Edit item")).height(radix::CONTROL).padding_x(12.).gap(6.).radius(RADIUS).border(1., EDGE)
+    if button_base(tr("Edit item")).height(radix::CONTROL).padding_x(12.).gap(6.).radius(RADIUS).border(1., EDGE)
         .background(Color::Panel).hover_background(Color::ControlHover).center().shrink(0.)
         .disabled(busy || !editable).show_children(ui, |ui| {
             glyph(ui, "edit", radix::ICON_SIZE, INK);
-            TextRole::Label.text(ui.msg("Edit")).color(INK).show(ui);
+            TextRole::Label.text(tr("Edit")).color(INK).show(ui);
         }).response.clicked()
     {
         selected = Some(ItemAction::Edit);
@@ -53,9 +54,9 @@ pub(super) fn item_actions(
                 ("trash", "Move to trash", false, ItemAction::Trash),
             ] {
                 if ui.keyed(icon_name, |ui| {
-                    button_base(ui.msg(label)).size(26., 26.).padding(0.).radius(5.).border(0., EDGE).center()
+                    button_base(tr(label)).size(26., 26.).padding(0.).radius(5.).border(0., EDGE).center()
                         .background(Color::Rgba(0)).hover_background(Color::ControlHover).disabled(busy || !editable)
-                        .tooltip(ui.msg(label)).show_children(ui, |ui| {
+                        .tooltip(tr(label)).show_children(ui, |ui| {
                             glyph(ui, icon_name, 14., if active { Color::Literal(0xc39831) } else { MUTED });
                         }).response.clicked()
                 }) {

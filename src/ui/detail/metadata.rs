@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::interpolate;
 
 #[rustfmt::skip]
 #[component]
@@ -10,12 +11,13 @@ pub(super) fn show(
     history: &mut crate::model::PasswordHistory,
     busy: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     hairline_divider(ui);
     column().width_full().gap(8.).show(ui, |ui| {
         for (index, uri) in detail.uris.iter().enumerate() {
-            if copyable_field(ui, index, ui.msg("Website"), uri, "Copy website", busy) {
+            if copyable_field(ui, index, tr("Website"), uri, "Copy website", busy) {
                 action = Some(Action::Copy(zeroize::Zeroizing::new(uri.clone())));
             }
         }
@@ -51,7 +53,7 @@ pub(super) fn show(
             hairline_divider(ui);
             row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
                 column().grow(1.).show(ui, |ui| {
-                    TextRole::Section.text(ui.msg("Notes")).color(MUTED).show(ui);
+                    TextRole::Section.text(tr("Notes")).color(MUTED).show(ui);
                 });
                 if tool(ui, "copy", "Copy notes", busy) {
                     action = Some(Action::Copy(zeroize::Zeroizing::new(notes.to_owned())));
@@ -66,12 +68,13 @@ pub(super) fn show(
 #[rustfmt::skip]
 #[component]
 fn ssh_metadata(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     if let Some(public_key) = detail.ssh_public_key.as_deref() {
         row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
             column().grow(1.).show(ui, |ui| {
-                TextRole::Callout.text(ui.msg("Public key")).color(MUTED).show(ui);
+                TextRole::Callout.text(tr("Public key")).color(MUTED).show(ui);
             });
             if tool(ui, "copy", "Copy public key", busy) {
                 action = Some(Action::Copy(zeroize::Zeroizing::new(public_key.to_owned())));
@@ -83,7 +86,7 @@ fn ssh_metadata(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action>
         row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
             glyph(ui, "key", 16., MUTED);
             column().grow(1.).show(ui, |ui| {
-                text(ui.msg("Fingerprint")).show(ui);
+                text(tr("Fingerprint")).show(ui);
             });
             TextRole::Callout.text(fingerprint).font_family("monospace").color(MUTED).show(ui);
             if tool(ui, "copy", "Copy fingerprint", busy) {
@@ -100,6 +103,7 @@ fn ssh_metadata(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action>
 #[rustfmt::skip]
 #[component]
 fn record_fields(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     for field in &detail.record_fields {
@@ -107,14 +111,10 @@ fn record_fields(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action
             row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
                 glyph(ui, if field.value.is_some() { "note" } else { "lock" }, 16., MUTED);
                 column().width(0.).grow(1.).min_width(0.).gap(3.).show(ui, |ui| {
-                    TextRole::Callout.text(ui.msg(field.label)).color(MUTED).show(ui);
+                    TextRole::Callout.text(tr(field.label)).color(MUTED).show(ui);
                     TextRole::Body.text(field.value.as_deref().unwrap_or("••••••••")).show(ui);
                 });
-                let label = if ui.chinese() {
-                    format!("复制{}", ui.msg(field.label))
-                } else {
-                    format!("Copy {}", field.label)
-                };
+                let label = interpolate(tr("Copy {field}"), &[("field", &tr(field.label))]);
                 if tool(ui, "copy", &label, busy) {
                     if let Some(value) = &field.value {
                         action = Some(Action::Copy(zeroize::Zeroizing::new(value.clone())));

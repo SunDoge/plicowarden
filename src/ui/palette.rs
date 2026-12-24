@@ -42,8 +42,8 @@ impl PaletteState {
     #[rustfmt::skip]
     #[component]
     pub(super) fn show(&mut self, ui: &mut Ui, props: Props<'_>) -> Option<Selection> {
-        let dialog = radix::dialog(ui, ui.msg("Search"), self.modal_open, radix::Dialog::Panel)
-            .motion(plico::Motion::None);
+        let tr = ui.translator();
+        let dialog = radix::dialog(ui, tr("Search"), self.modal_open, radix::Dialog::Panel).motion(plico::Motion::None);
         if !self.modal_open {
             dialog.show(ui, |_| {});
             return None;
@@ -80,11 +80,11 @@ impl PaletteState {
     #[rustfmt::skip]
     #[component]
     fn search(&mut self, ui: &mut Ui, results: &Results<'_>) -> SearchInput {
+        let tr = ui.translator();
         let mut input = SearchInput::default();
-        let response = radix::form_field(text_input(
-            ui.msg("Search vault or commands"),
-            &mut self.query,
-        )).navigation(true).autofocus(true).width_full().placeholder(ui.msg("Search items or commands")).show(ui);
+        let response =
+            radix::form_field(text_input(tr("Search vault or commands"), &mut self.query)).navigation(true)
+                .autofocus(true).width_full().placeholder(tr("Search items or commands")).show(ui);
         if response.changed() {
             self.index = 0;
             input.scroll_to = Some(0.);
@@ -128,6 +128,7 @@ struct Results<'a> {
 
 impl<'a> Results<'a> {
     fn filter(ui: &Ui, query: &str, props: Props<'a>, style: DialogStyle) -> Self {
+        let tr = ui.translator();
         let Props {
             items,
             commands,
@@ -141,7 +142,7 @@ impl<'a> Results<'a> {
                 let (_, label) = command.presentation(show_item_id);
                 query.is_empty()
                     || label.to_lowercase().contains(&query)
-                    || ui.msg(label).contains(&query)
+                    || tr(label).contains(&query)
             })
             .map(PaletteEntry::Command)
             .collect();
@@ -185,6 +186,7 @@ impl<'a> Results<'a> {
     #[rustfmt::skip]
     #[component]
     fn show(&self, ui: &mut Ui, highlighted: usize, scroll_to: Option<f32>) -> Option<usize> {
+        let tr = ui.translator();
         let style = self.style;
         let mut clicked = None;
         scroll().width_full().max_height((style.list_height as f32).min((ui.viewport_size()[1] - 132.).max(80.)))
@@ -195,10 +197,10 @@ impl<'a> Results<'a> {
 
                 for (index, entry) in self.entries.iter().enumerate() {
                     if index == 0 && self.command_count > 0 {
-                        section(ui, style, ui.msg("COMMANDS"));
+                        section(ui, style, tr("COMMANDS"));
                     }
                     if index == self.command_count {
-                        section(ui, style, ui.msg("ITEMS"));
+                        section(ui, style, tr("ITEMS"));
                     }
                     let selected = index == highlighted;
                     let activate = match entry {
@@ -218,7 +220,7 @@ impl<'a> Results<'a> {
                 }
                 if self.entries.is_empty() {
                     column().padding(12.).width_full().show(ui, |ui| {
-                        TextRole::Body.text(ui.msg("No matches")).color(MUTED).show(ui);
+                        TextRole::Body.text(tr("No matches")).color(MUTED).show(ui);
                     });
                 }
             });
@@ -244,11 +246,12 @@ fn command_row(
     style: DialogStyle,
     selected: bool,
 ) -> bool {
+    let tr = ui.translator();
     let (icon, label) = command.presentation(show_item_id);
-    palette_row(ui.msg(label), selected, style.command_row).show_children(ui, |ui| {
+    palette_row(tr(label), selected, style.command_row).show_children(ui, |ui| {
         glyph(ui, icon, 15., if selected { Color::Accent } else { MUTED });
         column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-            TextRole::Body.text(ui.msg(label)).color(if selected { Color::Accent } else { INK })
+            TextRole::Body.text(tr(label)).color(if selected { Color::Accent } else { INK })
                 .weight(if selected { 600 } else { 400 }).show(ui);
         });
     }).response.clicked()

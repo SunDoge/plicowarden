@@ -93,47 +93,38 @@ impl DesktopHost {
         }
     }
     pub fn notify_ssh(&self) {
+        let tr = self.language.translator();
         // Notification contents are application policy. No approval metadata or secrets.
         let _ = self.native.handle().notify(
             1,
             NotificationRequest {
-                title: self.language.message("SSH signing approval").into(),
-                body: Some(
-                    self.language
-                        .message("Open Plicowarden to review a pending request.")
-                        .into(),
-                ),
+                title: tr("SSH signing approval").into(),
+                body: Some(tr("Open Plicowarden to review a pending request.").into()),
                 icon: None,
                 silent: false,
             },
         );
     }
     pub fn notify_browser(&self) {
+        let tr = self.language.translator();
         let _ = self.native.handle().notify(
             3,
             NotificationRequest {
-                title: self.language.message("Bitwarden extension").into(),
-                body: Some(
-                    self.language
-                        .message("Open Plicowarden to review a browser request.")
-                        .into(),
-                ),
+                title: tr("Bitwarden extension").into(),
+                body: Some(tr("Open Plicowarden to review a browser request.").into()),
                 icon: None,
                 silent: false,
             },
         );
     }
     pub fn notify_sign_in(&self) {
+        let tr = self.language.translator();
         // Do not expose the account, server, address or fingerprint on a lock screen.
         let _ = self.native.handle().notify(
             2,
             NotificationRequest {
-                title: self.language.message("Sign-in approval").into(),
-                body: Some(
-                    self.language
-                        .message("Open Plicowarden to review a pending device request.")
-                        .into(),
-                ),
+                title: tr("Sign-in approval").into(),
+                body: Some(tr("Open Plicowarden to review a pending device request.").into()),
                 icon: None,
                 silent: false,
             },
@@ -141,18 +132,19 @@ impl DesktopHost {
     }
 }
 pub fn integration(language: crate::i18n::Language) -> (DesktopHost, TrayExtension) {
+    let tr = language.translator();
     let preferences = preferences_path()
         .as_deref()
         .and_then(load_preferences)
         .unwrap_or_default();
     let action = |id: &str, label: &str, action| TrayItem::Action {
         id: id.into(),
-        label: language.message(label).into(),
+        label: tr(label).into(),
         action,
     };
     let toggle = |id: &str, label: &str, checked| TrayItem::Toggle {
         id: id.into(),
-        label: language.message(label).into(),
+        label: tr(label).into(),
         checked,
     };
     let (native, extension) = desktop::integration(DesktopOptions {

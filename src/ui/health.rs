@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::interpolate;
 use crate::icons;
 use plicowarden_sdk::service::health::{Issue, Report};
 
@@ -44,6 +45,7 @@ pub(crate) struct HealthPage {
 
 impl HealthPage {
     pub(super) fn show_findings(&self, ui: &mut Ui, id: &str) {
+        let tr = ui.translator();
         let Some(report) = &self.report else { return };
         for (issue, icon, label, _) in CHECKS {
             if report
@@ -59,7 +61,7 @@ impl HealthPage {
                         .padding_y(4.)
                         .show(ui, |ui| {
                             glyph(ui, icon, 15., Color::Warning);
-                            text(ui.msg(label)).weight(600).show(ui);
+                            text(tr(label)).weight(600).show(ui);
                         });
                 });
             }
@@ -114,203 +116,138 @@ impl Warden {
         }
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(super) fn show_health(&mut self, ui: &mut Ui) {
-        let mut refresh = false;
-        row()
-            .width_full()
-            .gap(10.)
-            .align(Align::Center)
-            .wrap(true)
-            .show(ui, |ui| {
-                TextRole::Title1
-                    .emphasized()
-                    .text(ui.msg("Vault health"))
-                    .show(ui);
-                column().grow(1.).show(ui, |_| {});
-                refresh = button(if self.busy {
-                    ui.msg("Checking…")
-                } else {
-                    ui.msg("Check again")
-                })
-                .icon(icons::get("sync"))
-                .disabled(self.busy)
-                .show(ui)
-                .clicked();
-            });
-        if refresh {
+        if refresh_button(ui, self.busy) {
             self.check_health();
         }
-        let Some(report) = self.session.health.report.as_ref() else {
-            text(if self.busy {
-                ui.msg("Checking logins and cards on this device…")
-            } else {
-                ui.msg("Run a new check to see current results.")
-            })
-            .color(MUTED)
-            .show(ui);
-            return;
-        };
-        let status = if self.session.authenticated {
-            "Checked on this device"
-        } else {
-            "Demo results"
-        };
-        text(if ui.chinese() {
-            format!(
-                "{}  ·  已检查 {} 项  ·  已跳过 {} 项",
-                ui.msg(status),
-                report.checked,
-                report.skipped
-            )
-        } else {
-            format!(
-                "{status}  ·  {} checked  ·  {} skipped",
-                report.checked, report.skipped
-            )
-        })
-        .color(MUTED)
-        .show(ui);
-        let narrow = ui.viewport_width() < 760.;
-        let mut open = None;
-        let layout = if narrow { column() } else { row() };
-        layout
-            .width_full()
-            .align(Align::Start)
-            .gap(12.)
-            .show(ui, |ui| {
-                let menu = if narrow {
-                    surface()
-                } else {
-                    surface().width(238.)
-                };
-                menu.padding(6.).gap(2.).show(ui, |ui| {
-                    for (index, &(issue, icon, label, _)) in CHECKS.iter().enumerate() {
-                        let count = report.findings.get(&issue).map_or(0, |ids| ids.len());
-                        let active = index == self.session.health.selected;
-                        let ink = if active { Color::Accent } else { INK };
-                        ui.keyed(issue, |ui| {
-                            if quiet_nav(ui.msg(label), active)
-                                .height(40.)
-                                .padding_x(10.)
-                                .gap(10.)
-                                .justify(Justify::Start)
-                                .show_children(ui, |ui| {
-                                    glyph(ui, icon, 16., if active { ink } else { MUTED });
-                                    text(ui.msg(label))
-                                        .color(ink)
-                                        .weight(if active { 600 } else { 450 })
-                                        .show(ui);
-                                    column().grow(1.).show(ui, |_| {});
-                                    text(count.to_string())
-                                        .color(if count > 0 { ink } else { MUTED })
-                                        .weight(600)
-                                        .show(ui);
-                                })
-                                .response
-                                .clicked()
-                            {
-                                self.session.health.selected = index;
-                                self.session.health.page = 0;
-                            }
-                        });
-                    }
-                });
-                let (issue, _, label, help) = CHECKS[self.session.health.selected];
-                let ids = report.findings.get(&issue);
-                let pane = if narrow {
-                    surface()
-                } else {
-                    surface().width(0.).grow(1.)
-                };
-                pane.padding(16.).gap(10.).show(ui, |ui| {
-                    TextRole::Title3.emphasized().text(ui.msg(label)).show(ui);
-                    text(ui.msg(help)).color(MUTED).show(ui);
-                    hairline_divider(ui);
-                    if let Some(ids) = ids {
-                        const LIMIT: usize = 40;
-                        for item in self
-                            .session
-                            .items
-                            .iter()
-                            .filter(|i| ids.contains(&i.id))
-                            .skip(self.session.health.page * LIMIT)
-                            .take(LIMIT)
-                        {
-                            ui.keyed(&item.id, |ui| {
-                                if quiet_nav(format!("Review {}", item.name), false)
-                                    .padding(8.)
-                                    .gap(12.)
-                                    .justify(Justify::Start)
-                                    .show_children(ui, |ui| {
-                                        brand(ui, item, 32.);
-                                        column().width(0.).grow(1.).gap(3.).show(ui, |ui| {
-                                            text(&item.name).weight(600).ellipsis(true).show(ui);
-                                            TextRole::Callout
-                                                .text(&item.user)
-                                                .color(MUTED)
-                                                .ellipsis(true)
-                                                .show(ui);
-                                        });
-                                        glyph(ui, "chevron", 14., MUTED);
-                                    })
-                                    .response
-                                    .clicked()
-                                {
-                                    open = Some(item.id.clone());
-                                }
-                            });
-                        }
-                        if ids.len() > LIMIT {
-                            row().gap(8.).align(Align::Center).show(ui, |ui| {
-                                if button(ui.msg("Previous"))
-                                    .disabled(self.session.health.page == 0)
-                                    .show(ui)
-                                    .clicked()
-                                {
-                                    self.session.health.page -= 1;
-                                }
-                                text(format!(
-                                    "{} / {}",
-                                    self.session.health.page + 1,
-                                    ids.len().div_ceil(LIMIT)
-                                ))
-                                .show(ui);
-                                if button(ui.msg("Next"))
-                                    .disabled((self.session.health.page + 1) * LIMIT >= ids.len())
-                                    .show(ui)
-                                    .clicked()
-                                {
-                                    self.session.health.page += 1;
-                                }
-                            });
-                        }
-                    } else {
-                        row()
-                            .align(Align::Center)
-                            .gap(8.)
-                            .padding_y(12.)
-                            .show(ui, |ui| {
-                                glyph(ui, "check", 16., Color::Success);
-                                text(ui.msg("No matches in checked items"))
-                                    .color(MUTED)
-                                    .show(ui);
-                            });
-                    }
-                });
-            });
-        TextRole::Callout
-            .text(ui.msg(
-                "Checks cover active logins and cards. Protected and unreadable items are skipped.",
-            ))
-            .color(MUTED)
-            .show(ui);
-        if let Some(id) = open {
+        if let Some(id) = self.session.health.results(ui, &self.session.items, self.session.authenticated, self.busy) {
             self.clear_search();
             self.set_filter("All Items");
             self.select(&id);
             self.session.compact_detail = true;
         }
+    }
+}
+
+#[rustfmt::skip]
+#[component]
+fn refresh_button(ui: &mut Ui, busy: bool) -> bool {
+    let tr = ui.translator();
+    let mut refresh = false;
+    row().width_full().gap(10.).align(Align::Center).wrap(true).show(ui, |ui| {
+        TextRole::Title1.emphasized().text(tr("Vault health")).show(ui);
+        column().grow(1.).show(ui, |_| {});
+        refresh = button(if busy { tr("Checking…") } else { tr("Check again") }).icon(icons::get("sync"))
+            .disabled(busy).show(ui).clicked();
+    });
+    refresh
+}
+
+impl HealthPage {
+    #[rustfmt::skip]
+    #[component]
+    fn results(
+        &mut self,
+        ui: &mut Ui,
+        items: &[crate::model::Item],
+        authenticated: bool,
+        busy: bool,
+    ) -> Option<String> {
+        let tr = ui.translator();
+        let Some(report) = self.report.as_ref() else {
+            text(if busy {
+                tr("Checking logins and cards on this device…")
+            } else {
+                tr("Run a new check to see current results.")
+            }).color(MUTED).show(ui);
+            return None;
+        };
+        let status = if authenticated { "Checked on this device" } else { "Demo results" };
+        text(interpolate(
+            tr("{status}  ·  {checked} checked  ·  {skipped} skipped"),
+            &[
+                ("status", &tr(status)),
+                ("checked", &report.checked),
+                ("skipped", &report.skipped),
+            ],
+        )).color(MUTED).show(ui);
+        let narrow = ui.viewport_width() < 760.;
+        let mut open = None;
+        let layout = if narrow { column() } else { row() };
+        layout.width_full().align(Align::Start).gap(12.).show(ui, |ui| {
+            let menu = if narrow { surface() } else { surface().width(238.) };
+            menu.padding(6.).gap(2.).show(ui, |ui| {
+                for (index, &(issue, icon, label, _)) in CHECKS.iter().enumerate() {
+                    let count = report.findings.get(&issue).map_or(0, |ids| ids.len());
+                    let active = index == self.selected;
+                    let ink = if active { Color::Accent } else { INK };
+                    ui.keyed(issue, |ui| {
+                        if quiet_nav(tr(label), active).height(40.).padding_x(10.).gap(10.)
+                            .justify(Justify::Start).show_children(ui, |ui| {
+                                glyph(ui, icon, 16., if active { ink } else { MUTED });
+                                text(tr(label)).color(ink).weight(if active { 600 } else { 450 }).show(ui);
+                                column().grow(1.).show(ui, |_| {});
+                                text(count.to_string()).color(if count > 0 { ink } else { MUTED }).weight(600)
+                                    .show(ui);
+                            }).response.clicked()
+                        {
+                            self.selected = index;
+                            self.page = 0;
+                        }
+                    });
+                }
+            });
+            let (issue, _, label, help) = CHECKS[self.selected];
+            let ids = report.findings.get(&issue);
+            let pane = if narrow { surface() } else { surface().width(0.).grow(1.) };
+            pane.padding(16.).gap(10.).show(ui, |ui| {
+                TextRole::Title3.emphasized().text(tr(label)).show(ui);
+                text(tr(help)).color(MUTED).show(ui);
+                hairline_divider(ui);
+                if let Some(ids) = ids {
+                    const LIMIT: usize = 40;
+                    for item in items.iter().filter(|i| ids.contains(&i.id)).skip(self.page * LIMIT).take(LIMIT)
+                    {
+                        ui.keyed(&item.id, |ui| {
+                            if quiet_nav(format!("Review {}", item.name), false).padding(8.).gap(12.)
+                                .justify(Justify::Start).show_children(ui, |ui| {
+                                    brand(ui, item, 32.);
+                                    column().width(0.).grow(1.).gap(3.).show(ui, |ui| {
+                                        text(&item.name).weight(600).ellipsis(true).show(ui);
+                                        TextRole::Callout.text(&item.user).color(MUTED).ellipsis(true).show(ui);
+                                    });
+                                    glyph(ui, "chevron", 14., MUTED);
+                                }).response.clicked()
+                            {
+                                open = Some(item.id.clone());
+                            }
+                        });
+                    }
+                    if ids.len() > LIMIT {
+                        row().gap(8.).align(Align::Center).show(ui, |ui| {
+                            if button(tr("Previous")).disabled(self.page == 0).show(ui).clicked() {
+                                self.page -= 1;
+                            }
+                            text(format!("{} / {}", self.page + 1, ids.len().div_ceil(LIMIT))).show(ui);
+                            if button(tr("Next")).disabled((self.page + 1) * LIMIT >= ids.len()).show(ui).clicked() {
+                                self.page += 1;
+                            }
+                        });
+                    }
+                } else {
+                    row().align(Align::Center).gap(8.).padding_y(12.).show(ui, |ui| {
+                        glyph(ui, "check", 16., Color::Success);
+                        text(tr("No matches in checked items")).color(MUTED).show(ui);
+                    });
+                }
+            });
+        });
+        TextRole::Callout.text(tr(
+            "Checks cover active logins and cards. Protected and unreadable items are skipped.",
+        )).color(MUTED).show(ui);
+        open
     }
 }
 

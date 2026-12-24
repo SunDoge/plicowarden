@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::interpolate;
 
 #[rustfmt::skip]
 #[component]
@@ -9,6 +10,7 @@ pub(super) fn card(
     feedback: Feedback,
     busy: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     let display_num = detail.card_number.as_deref().map(|number| {
@@ -37,7 +39,7 @@ pub(super) fn card(
                         number.chars().filter(char::is_ascii_digit).count() > 4;
                     row().width_full().align(Align::Center).gap(6.).show(ui, |ui| {
                         column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
-                            TextRole::Section.text(ui.msg("Card number")).color(MUTED).show(ui);
+                            TextRole::Section.text(tr("Card number")).color(MUTED).show(ui);
                             TextRole::Label.text(if revealed.reveal_card_number {
                                 revealed.shown_card_number.as_deref()
                                     .map_or(masked.as_str(), |n| n.as_str())
@@ -102,6 +104,7 @@ pub(super) fn login(
     selected: bool,
     busy: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     let username = detail.username.as_deref().filter(|s| !s.is_empty());
@@ -123,7 +126,7 @@ pub(super) fn login(
         if detail.has_password {
             column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
                 row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
-                    TextRole::Section.text(ui.msg("Password")).color(MUTED).show(ui);
+                    TextRole::Section.text(tr("Password")).color(MUTED).show(ui);
                     row().gap(4.).show(ui, |ui| {
                         if tool(ui, if revealed.reveal { "eye-off" } else { "eye" },
                             if revealed.reveal { "Hide password" } else { "Show password" }, busy) {
@@ -169,7 +172,7 @@ pub(super) fn login(
                 hairline_divider(ui);
             }
             column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                TextRole::Section.text(ui.msg("One-time code")).color(MUTED).show(ui);
+                TextRole::Section.text(tr("One-time code")).color(MUTED).show(ui);
                 row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
                     column().grow(1.).show(ui, |ui| {
                         TextRole::Title1.text(
@@ -182,13 +185,13 @@ pub(super) fn login(
                     }
                 });
                 row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                    if button(ui.msg("Generate current code")).icon(icons::get("clock")).ghost().disabled(busy).show(ui)
+                    if button(tr("Generate current code")).icon(icons::get("clock")).ghost().disabled(busy).show(ui)
                         .clicked()
                     {
                         action = Some(Action::Totp);
                     }
                     let current = totp.code.as_ref();
-                    if button(ui.msg("Copy code")).icon(icons::get("copy")).ghost().disabled(busy || current.is_none())
+                    if button(tr("Copy code")).icon(icons::get("copy")).ghost().disabled(busy || current.is_none())
                         .show(ui).clicked()
                         && let Some(code) = current
                     {
@@ -204,35 +207,34 @@ pub(super) fn login(
 #[rustfmt::skip]
 #[component]
 fn exposure(ui: &mut Ui, id: &str, revealed: &mut RevealedFields, busy: bool) -> bool {
+    let tr = ui.translator();
     let mut check = false;
 
     if let Some((_, count)) = revealed.exposure.as_ref().filter(|(checked, _)| checked == id) {
         if *count == 0 {
-            text(ui.msg("No match in Pwned Passwords.")).color(MUTED).show(ui);
+            text(tr("No match in Pwned Passwords.")).color(MUTED).show(ui);
         } else {
-            text(if ui.chinese() {
-                format!("此密码已在泄露数据中出现 {count} 次，请更改密码。")
-            } else {
-                format!("Seen {count} times in breaches. Change this password.")
-            }).color(Color::Danger).show(ui);
+            text(interpolate(
+                tr("Seen {count} times in breaches. Change this password."),
+                &[("count", count)],
+            )).color(Color::Danger).show(ui);
         }
     }
     if revealed.confirm_exposure.as_deref() == Some(id) {
-        TextRole::Callout.text(ui
-            .msg("Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally."))
-            .color(MUTED).show(ui);
+        TextRole::Callout.text(tr(
+            "Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.",
+        )).color(MUTED).show(ui);
         row().width_full().gap(6.).wrap(true).show(ui, |ui| {
-            if button(ui.msg("Cancel")).ghost().show(ui).clicked() {
+            if button(tr("Cancel")).ghost().show(ui).clicked() {
                 revealed.confirm_exposure = None;
             }
-            if button(ui.msg("Check online")).disabled(busy).show(ui).clicked() {
+            if button(tr("Check online")).disabled(busy).show(ui).clicked() {
                 revealed.confirm_exposure = None;
                 revealed.exposure = None;
                 check = true;
             }
         });
-    } else if button(ui.msg("Check for breaches")).ghost().icon(icons::get("shield")).disabled(busy).show(ui).clicked()
-    {
+    } else if button(tr("Check for breaches")).ghost().icon(icons::get("shield")).disabled(busy).show(ui).clicked() {
         revealed.confirm_exposure = Some(id.to_owned());
     }
     check

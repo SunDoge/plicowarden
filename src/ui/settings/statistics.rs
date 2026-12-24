@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::interpolate;
 
 pub(super) struct Stats {
     active: usize,
@@ -104,6 +105,7 @@ impl Stats {
     #[rustfmt::skip]
     #[component]
     pub(super) fn overview(&self, ui: &mut Ui, authenticated: bool) {
+        let tr = ui.translator();
         let Self {
             active,
             favorites,
@@ -116,8 +118,8 @@ impl Stats {
             unfiled,
             ..
         } = *self;
-        let zh = ui.chinese();
-        text(ui.msg(if authenticated {
+
+        text(tr(if authenticated {
             "Computed locally from your unlocked vault metadata."
         } else {
             "Showing statistics for the demonstration vault."
@@ -128,18 +130,15 @@ impl Stats {
                 Color::Accent,
                 "Active items",
                 active,
-                if zh {
-                    format!("归档 {archived} · 回收站 {trashed}")
-                } else {
-                    format!("{archived} archived · {trashed} trash")
-                },
+                interpolate(tr("{archived} archived · {trashed} trash"),
+                    &[("archived", &archived), ("trashed", &trashed)]),
             ),
             (
                 "star",
                 Color::Literal(0xd97706),
                 "Favorites",
                 favorites,
-                ui.msg("Pinned for quick access").to_owned(),
+                tr("Pinned for quick access").to_owned(),
             ),
             (
                 "clock",
@@ -147,15 +146,17 @@ impl Stats {
                 "2FA codes",
                 totp,
                 if logins == 0 {
-                    ui.msg("No login items").to_owned()
-                } else if zh { format!("占登录信息的 {totp_coverage}%") } else { format!("{totp_coverage}% of logins") },
+                    tr("No login items").to_owned()
+                } else {
+                    interpolate(tr("{coverage}% of logins"), &[("coverage", &totp_coverage)])
+                },
             ),
             (
                 "folder",
                 Color::Literal(0x475569),
                 "Folders",
                 folders,
-                if zh { format!("{unfiled} 个未分类") } else { format!("{unfiled} unfiled") },
+                interpolate(tr("{count} unfiled"), &[("count", &unfiled)]),
             ),
         ];
         row().width_full().gap(10.).wrap(true).align(Align::Stretch).show(ui, |ui| {
@@ -169,7 +170,7 @@ impl Stats {
                                         ui,
                                         |ui| {
                                             glyph(ui, icon, 16., *tint);
-                                            TextRole::Callout.text(ui.msg(label)).color(MUTED).weight(600).show(ui);
+                                            TextRole::Callout.text(tr(label)).color(MUTED).weight(600).show(ui);
                                         },
                                     );
                                     text(value.to_string()).font_size(20.).weight(700).font_family("monospace")
@@ -184,6 +185,7 @@ impl Stats {
     #[rustfmt::skip]
     #[component]
     pub(super) fn breakdown(&self, ui: &mut Ui) {
+        let tr = ui.translator();
         let total = self.active;
         for (i, (label, icon, count, color)) in [
             ("Logins", "key", self.logins, 0x0284c7),
@@ -203,7 +205,7 @@ impl Stats {
             column().key(label).width_full().gap(5.).show(ui, |ui| {
                 row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
                     glyph(ui, icon, 16., Color::Literal(color));
-                    TextRole::Callout.text(ui.msg(label)).weight(550).grow(1.).show(ui);
+                    TextRole::Callout.text(tr(label)).weight(550).grow(1.).show(ui);
                     TextRole::Callout.text(format!("{count} ({percent}%)")).color(MUTED).show(ui);
                 });
                 column().width_full().height(6.).radius(3.).background(Color::Panel).border(1., EDGE).show(ui, |ui| {
@@ -218,17 +220,17 @@ impl Stats {
     #[rustfmt::skip]
     #[component]
     pub(super) fn organization(&self, ui: &mut Ui) {
+        let tr = ui.translator();
         let Self {
             ssh_allowed,
             ssh_blocked,
             ..
         } = *self;
         let history = if ssh_allowed + ssh_blocked == 0 {
-            ui.msg("No requests").to_owned()
-        } else if ui.chinese() {
-            format!("允许 {ssh_allowed} · 未允许 {ssh_blocked}")
+            tr("No requests").to_owned()
         } else {
-            format!("{ssh_allowed} allowed · {ssh_blocked} not allowed")
+            interpolate(tr("{allowed} allowed · {blocked} not allowed"),
+                &[("allowed", &ssh_allowed), ("blocked", &ssh_blocked)])
         };
         for (label, value) in [
             ("Passkeys configured", self.passkeys.to_string()),
@@ -238,7 +240,7 @@ impl Stats {
             ("SSH signing history", history),
         ] {
             row().key(label).width_full().padding_y(3.).align(Align::Center).gap(10.).show(ui, |ui| {
-                TextRole::Callout.text(ui.msg(label)).grow(1.).color(MUTED).show(ui);
+                TextRole::Callout.text(tr(label)).grow(1.).color(MUTED).show(ui);
                 TextRole::Callout.text(value).weight(600).show(ui);
             });
         }

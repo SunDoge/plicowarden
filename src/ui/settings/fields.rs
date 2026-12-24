@@ -12,14 +12,15 @@ pub(super) fn switch_field(
     triggers: Option<&[String; 2]>,
     status: &str,
 ) -> bool {
-    let label = field.label.text(ui.chinese());
+    let tr = ui.translator();
+    let label = tr(field.label.source());
     let response = switch_base(label, checked).width_full().align(Align::Center).gap(12.).radius(6.)
         .track_press().show_children(ui, |ui| {
             column().width(0.).grow(1.).min_width(0.).gap(field.gap as f32).show(ui, |ui| {
                 TextRole::Label.text(label).semantic_hidden().show(ui);
                 match field.description {
                     Description::Text(key) => {
-                        TextRole::Callout.text(key.text(ui.chinese())).color(MUTED).show(ui);
+                        TextRole::Callout.text(tr(key.source())).color(MUTED).show(ui);
                     }
                     Description::Shortcuts => appearance::shortcut_hint(ui, triggers, status),
                 }
@@ -32,13 +33,14 @@ pub(super) fn switch_field(
 #[rustfmt::skip]
 #[component]
 pub(super) fn action_bar(ui: &mut Ui, reset: Msg, save: Msg, saving: bool) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     radix::actions().justify(Justify::End).show(ui, |ui| {
-        if button(reset.text(ui.chinese())).ghost().show(ui).clicked() {
+        if button(tr(reset.source())).ghost().show(ui).clicked() {
             action = Some(Action::Reset);
         }
-        if button(save.text(ui.chinese())).primary().disabled(saving).show(ui).clicked() {
+        if button(tr(save.source())).primary().disabled(saving).show(ui).clicked() {
             action = Some(Action::Save);
         }
     });

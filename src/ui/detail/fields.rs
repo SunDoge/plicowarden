@@ -9,11 +9,12 @@ pub(super) fn custom(
     revealed: &mut RevealedFields,
     busy: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     hairline_divider(ui);
     column().width_full().gap(10.).show(ui, |ui| {
-        TextRole::Section.text(ui.msg("Custom fields")).color(MUTED).show(ui);
+        TextRole::Section.text(tr("Custom fields")).color(MUTED).show(ui);
         for (index, field) in detail.fields.iter().enumerate() {
             ui.keyed(index as u64, |ui| {
                 row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
@@ -77,16 +78,17 @@ pub(super) fn attachments(
     busy: bool,
     transfer_dialog: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
 
     hairline_divider(ui);
     column().width_full().gap(8.).show(ui, |ui| {
         row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
             column().grow(1.).show(ui, |ui| {
-                TextRole::Section.text(ui.msg("Attachments")).color(MUTED).show(ui);
+                TextRole::Section.text(tr("Attachments")).color(MUTED).show(ui);
             });
             if can_change
-                && button(ui.msg("Add file…")).ghost().disabled(busy || transfer_dialog).show(ui).clicked()
+                && button(tr("Add file…")).ghost().disabled(busy || transfer_dialog).show(ui).clicked()
             {
                 action = Some(Action::Upload);
             }
@@ -101,7 +103,7 @@ pub(super) fn attachments(
                             TextRole::Callout.text(size).color(MUTED).show(ui);
                         }
                     });
-                    if button(ui.msg("Download…")).aria_label(format!("Download {}", attachment.name)).ghost()
+                    if button(tr("Download…")).aria_label(format!("Download {}", attachment.name)).ghost()
                         .disabled(busy || transfer_dialog).show(ui).clicked()
                     {
                         action = Some(Action::Download(attachment.id.clone(), attachment.name.clone()));
@@ -125,17 +127,18 @@ pub(super) fn item_id(
     feedback: Feedback,
     busy: bool,
 ) -> bool {
+    let tr = ui.translator();
     let mut copy = false;
 
     hairline_divider(ui);
     column().width_full().gap(8.).show(ui, |ui| {
         row().width_full().align(Align::Center).justify(Justify::SpaceBetween).show(ui, |ui| {
-            TextRole::Section.text(ui.msg("Item ID")).color(MUTED).show(ui);
+            TextRole::Section.text(tr("Item ID")).color(MUTED).show(ui);
             let label = if *visible { "Hide" } else { "Show" };
             let aria = if *visible { "Hide item ID" } else { "Show item ID" };
             if button_base(aria).height(22.).padding_x(8.).radius(6.).border(0., EDGE).background(Color::Rgba(0))
                 .hover_background(Color::ControlHover).center().shrink(0.).show_children(ui, |ui| {
-                    TextRole::Section.text(ui.msg(label)).color(MUTED).show(ui);
+                    TextRole::Section.text(tr(label)).color(MUTED).show(ui);
                 }).response.clicked()
             {
                 *visible = !*visible;

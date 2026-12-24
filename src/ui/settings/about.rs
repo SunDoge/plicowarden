@@ -26,11 +26,12 @@ pub(super) fn about_product(ui: &mut Ui) {
 #[rustfmt::skip]
 #[component]
 pub(super) fn about_build(ui: &mut Ui, busy: bool) -> Option<&'static str> {
+    let tr = ui.translator();
     let mut url = None;
 
     let repository = env!("CARGO_PKG_REPOSITORY");
 
-    TextRole::Label.text(ui.msg("Build & runtime")).show(ui);
+    TextRole::Label.text(tr("Build & runtime")).show(ui);
     let platform = format!("{} · {}", std::env::consts::OS, std::env::consts::ARCH);
     for (caption, value) in [
         ("Version", env!("CARGO_PKG_VERSION")),
@@ -41,7 +42,7 @@ pub(super) fn about_build(ui: &mut Ui, busy: bool) -> Option<&'static str> {
     ] {
         row().key(caption).width_full().align(Align::Center).gap(8.).show(ui, |ui| {
             let copy = caption == "Repository";
-            TextRole::Callout.text(ui.msg(caption)).color(MUTED).grow(if copy { 0. } else { 1. }).show(ui);
+            TextRole::Callout.text(tr(caption)).color(MUTED).grow(if copy { 0. } else { 1. }).show(ui);
             TextRole::Callout.text(value).grow(if copy { 1. } else { 0. }).ellipsis(true).show(ui);
             if copy && tool(ui, "copy", "Copy repository URL", busy) {
                 url = Some(repository);

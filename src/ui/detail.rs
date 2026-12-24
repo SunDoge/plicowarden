@@ -68,8 +68,9 @@ fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
 #[rustfmt::skip]
 #[component]
 fn username_field(ui: &mut Ui, username: &str) {
+    let tr = ui.translator();
     column().width(0.).grow(1.).min_width(0.).gap(4.).show(ui, |ui| {
-        TextRole::Section.text(ui.msg("Username")).color(MUTED).show(ui);
+        TextRole::Section.text(tr("Username")).color(MUTED).show(ui);
         TextRole::Body.text(username).weight(500).show(ui);
     });
 }
@@ -152,10 +153,11 @@ fn copyable_field(
 #[rustfmt::skip]
 #[component]
 fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
+    let tr = ui.translator();
     row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
         glyph(ui, icon_name, 16., MUTED);
         column().grow(1.).show(ui, |ui| {
-            TextRole::Body.text(ui.msg(label)).color(INK).show(ui);
+            TextRole::Body.text(tr(label)).color(INK).show(ui);
         });
         TextRole::Body.text(value).color(MUTED).show(ui);
     });
@@ -244,6 +246,7 @@ fn detail_identity(ui: &mut Ui, item: &Item, subtitle: &str, ellipsis: bool) {
 #[rustfmt::skip]
 #[component]
 fn loading_details(ui: &mut Ui) {
+    let tr = ui.translator();
     // While details round-trip, keep the pane's shape: same-sized
     // placeholder cards pulse in place of the real fields, so switching items never
     // collapses and re-expands the layout. Screen readers get one Loading status.
@@ -251,11 +254,11 @@ fn loading_details(ui: &mut Ui) {
     let pulse = loop_progress(ui, "detail-pulse", std::time::Duration::from_millis(1200), plico::Easing::EaseInOut);
     let shade = 0.55 + 0.45 * pulse;
     plico_ui::group().padding_x(14.).padding_y(12.).gap(8.).show(ui, |ui| {
-        TextRole::Callout.text(ui.msg("Loading details")).color(MUTED).show(ui);
+        TextRole::Callout.text(tr("Loading details")).color(MUTED).show(ui);
         skeleton_bone(ui, shade);
     });
     plico_ui::group().padding_x(14.).padding_y(12.).gap(8.).show(ui, |ui| {
-        TextRole::Callout.text(ui.msg("Loading fields")).color(MUTED).show(ui);
+        TextRole::Callout.text(tr("Loading fields")).color(MUTED).show(ui);
         skeleton_bone(ui, shade);
         skeleton_bone(ui, shade);
     });
@@ -437,6 +440,7 @@ impl DetailPane<'_> {
         compact: bool,
         data: LiveDetail<'_>,
     ) -> Option<Action> {
+        let tr = ui.translator();
         let mut action = None;
         radix::page(ui, compact).clip(true).show(ui, |ui| {
             action = live_heading(ui, item, compact, &data, self.busy);
@@ -445,8 +449,8 @@ impl DetailPane<'_> {
             } else {
                 if data.locked {
                     plico_ui::group().padding(16.).gap(8.).show(ui, |ui| {
-                        text(ui.msg("This item is protected by your master password.")).color(MUTED).show(ui);
-                        if button(ui.msg("Confirm master password")).disabled(self.busy).show(ui).clicked() {
+                        text(tr("This item is protected by your master password.")).color(MUTED).show(ui);
+                        if button(tr("Confirm master password")).disabled(self.busy).show(ui).clicked() {
                             action = Some(Action::Confirm);
                         }
                     });
@@ -516,13 +520,13 @@ fn live_heading(
     data: &LiveDetail<'_>,
     busy: bool,
 ) -> Option<Action> {
+    let tr = ui.translator();
     let mut action = None;
     let details = data.details;
     let editable = details.as_ref().is_some_and(|d| d.editable);
     detail_heading(ui, compact).wrap(true).show(ui, |ui| {
         row().width(0.).grow(1.).min_width(200.).align(Align::Center).gap(16.).show(ui, |ui| {
-            let subtitle = details.and_then(|d| d.uris.first())
-                .map_or(ui.msg(kind_label(&item.kind)), String::as_str);
+            let subtitle = details.and_then(|d| d.uris.first()).map_or(tr(kind_label(&item.kind)), String::as_str);
             detail_identity(ui, item, subtitle, true);
         });
         let loading_visible = data.switch_started.is_some_and(|started| {
@@ -539,7 +543,7 @@ fn live_heading(
                 plico::Easing::Linear);
             row().shrink(0.).align(Align::Center).gap(8.).show(ui, |ui| {
                 progress_ring_sized(ui, progress.max(0.08), 20., 2., Color::Accent, EDGE);
-                TextRole::Callout.text(ui.msg("Opening…")).color(MUTED).show(ui);
+                TextRole::Callout.text(tr("Opening…")).color(MUTED).show(ui);
             });
         } else {
             row().shrink(0.).align(Align::Center).gap(4.).show(ui, |ui| {

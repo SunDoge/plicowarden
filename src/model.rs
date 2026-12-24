@@ -387,7 +387,7 @@ pub struct Warden {
     pub(crate) pins: plicowarden_sdk::PinSessions,
     pub router: plico::Router<Page>,
     pub appearance: Appearance,
-    pub generator_options: generator::Options,
+    pub generator: GeneratorSettings,
     pub(crate) system_dark: bool,
     pub zoom: plico_desktop::ZoomController,
     pub notice: String,
@@ -398,10 +398,6 @@ pub struct Warden {
     pub busy: bool,
     pub(crate) sections: crate::vault_schema::Sections,
     pub notifications: NotificationCenter,
-    pub length: f64,
-    pub symbols: bool,
-    pub generator_mode: generator::Mode,
-    pub word_count: f64,
     pub commands: Vec<HostCommand>,
     pub pending: Option<u64>,
     ticket: u64,
@@ -425,7 +421,7 @@ impl Default for Warden {
             pins: Default::default(),
             router: plico::Router::new(Page::Vault),
             appearance: Appearance::default(),
-            generator_options: Default::default(),
+            generator: Default::default(),
             system_dark: false,
             zoom: Appearance::default().zoom_controller(),
             notice: String::new(),
@@ -440,10 +436,6 @@ impl Default for Warden {
                 tools: true,
             },
             notifications: Default::default(),
-            length: 24.,
-            symbols: true,
-            generator_mode: generator::Mode::Password,
-            word_count: 6.,
             commands: Vec::new(),
             pending: None,
             ticket: 0,
@@ -900,8 +892,8 @@ impl Warden {
         self.accounts_modal_open = false;
         self.notifications.on_lock();
         self.settings.on_lock();
-        self.generator_options.rules.clear();
-        self.generator_options.use_rules = false;
+        self.generator.options.rules.clear();
+        self.generator.options.use_rules = false;
         self.router.go(Page::Login);
         self.login.on_lock();
         self.login.password_step = self.has_cached_account();
@@ -1838,29 +1830,7 @@ impl Warden {
         }
     }
     pub fn generate(&mut self) {
-        self.session.generator_error = None;
-        let result = match self.generator_mode {
-            generator::Mode::Password => self
-                .generator_options
-                .password(self.length.round() as usize, self.symbols),
-            generator::Mode::Passphrase => self
-                .generator_options
-                .passphrase(self.word_count.round() as usize),
-            generator::Mode::Username => self.generator_options.username(),
-        };
-        match result {
-            Ok(value) => {
-                self.session.generated = value;
-                self.session
-                    .history
-                    .push_front(self.session.generated.clone());
-                self.session.history.truncate(5);
-            }
-            Err(error) => {
-                self.session.generated.clear();
-                self.session.generator_error = Some(error);
-            }
-        }
+        self.generator.generate(&mut self.session.generator);
     }
     pub fn close_ssh_approval(&mut self, id: u64) {
         self.session

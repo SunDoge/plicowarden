@@ -36,94 +36,81 @@ impl Warden {
         self.session.item_confirmation.message = message;
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_item_confirmation(&mut self, ui: &mut Ui) {
-        let mut dialog = std::mem::take(&mut self.session.item_confirmation.dialog);
+        match self.session.item_confirmation.show(ui, self.busy) {
+            Some(Confirmation::Cancel) => self.save_in_flight = false,
+            Some(Confirmation::Submit(operation)) => {
+                let history = matches!(operation.as_ref(), Request::PasswordHistory(_));
+                let password = self.session.item_confirmation.password.take();
+                self.request(Request::ConfirmItem {
+                    operation,
+                    password,
+                });
+                if history {
+                    self.session.revealed.history.ticket = self.pending;
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+enum Confirmation {
+    Cancel,
+    Submit(Box<Request>),
+}
+
+impl ItemConfirmation {
+    #[rustfmt::skip]
+    #[component]
+    fn show(&mut self, ui: &mut Ui, busy: bool) -> Option<Confirmation> {
+        let tr = ui.translator();
+        let mut result = None;
+        let mut dialog = std::mem::take(&mut self.dialog);
         let open = dialog;
         let response = radix::dialog(
             ui,
-            ui.msg("Confirm master password"),
+            tr("Confirm master password"),
             dialog,
             radix::Dialog::Prompt,
-        )
-        .dismiss_on_backdrop(false)
-        .dismiss_on_escape(!self.busy)
-        .show(ui, |ui| {
+        ).dismiss_on_backdrop(false).dismiss_on_escape(!busy).show(ui, |ui| {
             column().width_full().gap(12.).show(ui, |ui| {
-                TextRole::Title1
-                    .emphasized()
-                    .text(ui.msg("Confirm master password"))
-                    .show(ui);
-                text(ui.msg("Enter your master password to continue with this protected item."))
-                    .color(MUTED)
-                    .show(ui);
-                let placeholder = ui.msg("Master password");
-                let submitted = buffer_input(
-                    ui,
-                    "Master password",
-                    &self.session.item_confirmation.password,
-                    |input| {
-                        input
-                            .placeholder(placeholder)
-                            .autofocus(true)
-                            .width_full()
-                            .disabled(self.busy)
-                    },
-                )
-                .submitted();
-                if let Some(message) = &self.session.item_confirmation.message {
-                    text(ui.msg(message)).color(Color::Danger).show(ui);
+                TextRole::Title1.emphasized().text(tr("Confirm master password")).show(ui);
+                text(tr("Enter your master password to continue with this protected item.")).color(MUTED).show(ui);
+                let placeholder = tr("Master password");
+                let submitted = buffer_input(ui, "Master password", &self.password, |input| {
+                    input.placeholder(placeholder).autofocus(true).width_full().disabled(busy)
+                }).submitted();
+                if let Some(message) = &self.message {
+                    text(tr(message)).color(Color::Danger).show(ui);
                 }
-                row()
-                    .width_full()
-                    .gap(8.)
-                    .wrap(true)
-                    .justify(Justify::End)
-                    .show(ui, |ui| {
-                        if radix::form_button(ui.msg("Cancel"))
-                            .ghost()
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                        {
-                            dialog = false;
-                        }
-                        let ready = open
-                            && !self.busy
-                            && !self.session.item_confirmation.password.is_empty();
-                        let confirmed = radix::form_button(if self.busy {
-                            ui.msg("Confirming…")
-                        } else {
-                            ui.msg("Confirm")
-                        })
-                        .primary()
-                        .disabled(!ready)
-                        .show(ui)
-                        .clicked();
-                        if ready
-                            && (confirmed || submitted)
-                            && let Some(operation) = self.session.item_confirmation.operation.take()
-                        {
-                            let history = matches!(operation.as_ref(), Request::PasswordHistory(_));
-                            self.session.item_confirmation.message = None;
-                            self.request(Request::ConfirmItem {
-                                operation,
-                                password: self.session.item_confirmation.password.take(),
-                            });
-                            if history {
-                                self.session.revealed.history.ticket = self.pending;
-                            }
-                        }
-                    });
+                row().width_full().gap(8.).wrap(true).justify(Justify::End).show(ui, |ui| {
+                    if radix::form_button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked() {
+                        dialog = false;
+                    }
+                    let ready = open && !busy && !self.password.is_empty();
+                    let confirmed = radix::form_button(if busy { tr("Confirming…") } else { tr("Confirm") })
+                        .primary().disabled(!ready).show(ui).clicked();
+                    if ready
+                        && (confirmed || submitted)
+                        && let Some(operation) = self.operation.take()
+                    {
+                        self.message = None;
+                        result = Some(Confirmation::Submit(operation));
+                    }
+                });
             });
         });
         if response.dismissed() || (open && !dialog) {
             dialog = false;
-            self.session.item_confirmation.password.clear();
-            self.session.item_confirmation.message = None;
-            self.session.item_confirmation.operation = None;
-            self.save_in_flight = false;
+            self.password.clear();
+            self.message = None;
+            self.operation = None;
+            result = Some(Confirmation::Cancel);
         }
-        self.session.item_confirmation.dialog = dialog;
+        self.dialog = dialog;
+        result
     }
 }

@@ -68,7 +68,8 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     fn settings_part(&mut self, ui: &mut Ui, part: &Part, stats: &OnceCell<statistics::Stats>) {
-        let zh = ui.chinese();
+        let tr = ui.translator();
+
         let statistics = || {
             stats.get_or_init(|| {
                 statistics::Stats::new(&self.session.items, self.session.folders.len(), &self.session.ssh.history)
@@ -76,13 +77,13 @@ impl Warden {
         };
         match *part {
             Part::Heading(key) => {
-                TextRole::Body.text(key.text(zh)).weight(650).color(INK).show(ui);
+                TextRole::Body.text(tr(key.source())).weight(650).color(INK).show(ui);
             }
             Part::Body(key) => {
-                TextRole::Body.text(key.text(zh)).color(MUTED).show(ui);
+                TextRole::Body.text(tr(key.source())).color(MUTED).show(ui);
             }
             Part::Hint(key) => {
-                TextRole::Callout.text(key.text(zh)).color(MUTED).show(ui);
+                TextRole::Callout.text(tr(key.source())).color(MUTED).show(ui);
             }
             Part::Divider => hairline_divider(ui),
             Part::Theme {
@@ -90,10 +91,10 @@ impl Warden {
                 preview_height,
                 gap,
                 radius,
-            } => theme_picker::theme_picker(&mut self.appearance.theme, ui, label.text(zh), preview_height as f32,
+            } => theme_picker::theme_picker(&mut self.appearance.theme, ui, tr(label.source()), preview_height as f32,
                 gap as f32, radius as f32),
             Part::Language(key) => {
-                appearance::language_choice(ui, key.text(zh), &mut self.appearance.language)
+                appearance::language_choice(ui, tr(key.source()), &mut self.appearance.language)
             }
             Part::Switch(ref field) => {
                 let value = match field.binding {

@@ -1,16 +1,18 @@
 use super::*;
 use crate::i18n::Language;
+use crate::i18n::interpolate;
 
 #[rustfmt::skip]
 #[component]
 pub(super) fn language_choice(ui: &mut Ui, label: &str, language: &mut Language) {
+    let tr = ui.translator();
     plico_ui::choice_row(
         label,
         language,
         &[
-            (ui.msg("System language"), Language::System),
-            (ui.msg("English"), Language::English),
-            (ui.msg("简体中文"), Language::Chinese),
+            (tr("System language"), Language::System),
+            ("English", Language::English),
+            ("简体中文", Language::Chinese),
         ],
     ).show(ui);
 }
@@ -18,32 +20,31 @@ pub(super) fn language_choice(ui: &mut Ui, label: &str, language: &mut Language)
 #[rustfmt::skip]
 #[component]
 pub(super) fn shortcut_hint(ui: &mut Ui, triggers: Option<&[String; 2]>, status: &str) {
+    let tr = ui.translator();
     if let Some([search, lock]) = triggers {
-        TextRole::Callout.text(if ui.chinese() {
-            format!("{search}  搜索 · {lock}  锁定")
-        } else {
-            format!("{search}  Search · {lock}  Lock")
-        }).color(MUTED).show(ui);
+        TextRole::Callout.text(interpolate(tr("{search}  Search · {lock}  Lock"),
+            &[("search", search), ("lock", lock)])).color(MUTED).show(ui);
     } else {
         TextRole::Callout.text(if cfg!(target_os = "macos") {
-            ui.msg("⌘⇧K  Search · ⌘⇧L  Lock")
+            tr("⌘⇧K  Search · ⌘⇧L  Lock")
         } else {
-            ui.msg("Ctrl+Shift+K  Search · Ctrl+Shift+L  Lock")
+            tr("Ctrl+Shift+K  Search · Ctrl+Shift+L  Lock")
         }).color(MUTED).show(ui);
     }
     if !status.is_empty() {
-        TextRole::Callout.text(ui.msg(status)).color(MUTED).show(ui);
+        TextRole::Callout.text(tr(status)).color(MUTED).show(ui);
     }
 }
 
 #[rustfmt::skip]
 #[component]
 pub(super) fn scale_controls(ui: &mut Ui, factor: f64) -> Option<f64> {
+    let tr = ui.translator();
     let current_percent = (factor * 100.).round().clamp(50., 300.) as i32;
     let mut next_percent = current_percent;
     column().width_full().gap(10.).show(ui, |ui| {
         row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
-            TextRole::Body.text(ui.msg("Interface zoom")).weight(650).color(INK).show(ui);
+            TextRole::Body.text(tr("Interface zoom")).weight(650).color(INK).show(ui);
             spacer().show(ui);
             if tool(ui, "minus", "Zoom out", current_percent <= 50) {
                 next_percent = (current_percent - 5).max(50);
@@ -80,8 +81,9 @@ pub(super) fn scale_controls(ui: &mut Ui, factor: f64) -> Option<f64> {
                 });
             }
         });
-        TextRole::Callout.text(ui.msg("Scales text, panels and controls immediately. Save to keep your choice."))
-            .color(MUTED).show(ui);
+        TextRole::Callout.text(tr(
+            "Scales text, panels and controls immediately. Save to keep your choice.",
+        )).color(MUTED).show(ui);
     });
     (next_percent != current_percent).then(|| f64::from(next_percent) / 100.)
 }

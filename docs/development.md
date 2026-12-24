@@ -1,5 +1,7 @@
 # Development and architecture
 
+See [Composing Plico views](components.md) for state ownership, component interfaces and interaction tests.
+
 ## Repository boundary
 
 Plicowarden is an independent GPL-3.0-only Cargo workspace. Plico stays

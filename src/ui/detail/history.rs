@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::interpolate;
 use crate::model::PasswordHistory;
 
 /// A copy request only identifies the row. Passwords stay in the session.
@@ -12,11 +13,11 @@ impl PasswordHistory {
     #[rustfmt::skip]
     #[component]
     pub(super) fn show(&mut self, ui: &mut Ui, count: usize, busy: bool) -> Option<Intent> {
+        let tr = ui.translator();
         let mut action = None;
 
-        text(if ui.chinese() { format!("已保留 {count} 条历史密码") } else { format!("{count} previous passwords retained") })
-            .color(MUTED).show(ui);
-        if button(if self.visible { ui.msg("Hide password history") } else { ui.msg("Show password history") })
+        text(interpolate(tr("{count} previous passwords retained"), &[("count", &count)])).color(MUTED).show(ui);
+        if button(if self.visible { tr("Hide password history") } else { tr("Show password history") })
             .icon(icons::get("clock")).ghost().disabled(busy).show(ui).clicked()
         {
             if self.visible {
@@ -30,11 +31,8 @@ impl PasswordHistory {
             for (index, (timestamp, password)) in self.entries.iter().enumerate() {
                 let number = index + 1;
                 let when = relative_time(ui, unix_seconds(), *timestamp);
-                let label = if ui.chinese() {
-                    format!("历史密码 {number} · 上次使用：{when}")
-                } else {
-                    format!("Previous password {number} · last used {when}")
-                };
+                let label = interpolate(tr("Previous password {number} · last used {when}"),
+                    &[("number", &number), ("when", &when)]);
                 if copyable_field(ui, index, &label, password, "Copy previous password", busy) {
                     action = Some(Intent::Copy(index));
                 }

@@ -11,6 +11,7 @@ pub(super) fn theme_picker(
     gap: f32,
     radius: f32,
 ) {
+    let tr = ui.translator();
     column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
         TextRole::Label.text(label).show(ui);
         row().width_full().gap(gap).show(ui, |ui| {
@@ -20,7 +21,7 @@ pub(super) fn theme_picker(
                 (ThemeMode::Dark, "Dark"),
             ] {
                 let selected = *theme == mode;
-                let label = ui.msg(name);
+                let label = tr(name);
                 let edge = if selected { Color::Accent } else { EDGE };
                 let stroke = if selected { 2. } else { 1. };
                 let response = button_base(label).key(mode).selected(selected).width(0.).min_width(0.).grow(1.)

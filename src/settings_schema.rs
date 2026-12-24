@@ -113,50 +113,46 @@ impl Block {
     }
 }
 
-// Each key needs both translations to compile. The same table backs Rust callers.
+// Keep the schema typed. Translations live in the same catalog as other views.
 macro_rules! messages {
-    ($($key:ident => $en:literal, $zh:literal;)+) => {
-        $(const _: () = assert!(!$en.is_empty() && !$zh.is_empty());)+
+    ($($key:ident => $en:literal;)+) => {
         #[derive(Clone, Copy, PartialEq, Eq, Hash)]
         pub enum Msg { $($key),+ }
         impl Msg {
-            pub fn text(self, chinese: bool) -> &'static str {
-                match self { $(Self::$key => if chinese { $zh } else { $en }),+ }
-            }
-            pub fn translate(source: &str) -> Option<&'static str> {
-                match source { $($en => Some($zh),)+ _ => None }
+            pub const fn source(self) -> &'static str {
+                match self { $(Self::$key => $en,)+ }
             }
         }
     };
 }
 
 messages! {
-    ResetAppearance => "Reset appearance", "重置外观";
-    SaveAppearance => "Save appearance", "保存外观";
-    TitlebarHint => "Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.", "使用 Plicowarden 的紧凑标题栏替代系统窗口边框。立即生效，保存后下次启动仍然生效。";
-    CustomTitlebar => "Use custom title bar", "使用自定义标题栏";
-    Appearance => "Appearance", "外观";
-    Security => "Security", "安全";
-    SshAgent => "SSH agent", "SSH 代理";
-    Account => "Account", "账户";
-    Statistics => "Statistics", "统计";
-    About => "About", "关于";
-    Theme => "Theme", "主题";
-    SiteIcons => "Show website icons", "显示网站图标";
-    SiteIconsHint => "Fetches site icons from your server’s icon service. Turn off to show initials instead.", "从服务器的图标服务获取网站图标。关闭后改为显示首字母。";
-    Language => "Language", "语言";
-    Shortcuts => "Global shortcuts", "全局快捷键";
-    ScaleHint => "Panels, rows and controls keep one compact scale across the vault, forms and settings.", "密码库、表单和设置中的面板与控件使用统一的缩放比例。";
-    SshIntro => "Sign with vault SSH keys from OpenSSH and Git.", "在 OpenSSH 和 Git 中使用密码库的 SSH 密钥签名。";
-    SshPolicy => "Nothing has lasting access", "没有长期授权";
-    SshApproval => "Every signature is approved once. No app receives standing access, so there are no grants to end here.", "每个签名请求都需要单独批准，应用不会获得长期授权。";
-    SshHistory => "Finished requests appear under History with the key, the requesting process and the outcome.", "已完成的请求会显示在历史记录中，包括密钥、请求进程和结果。";
-    Privacy => "Privacy & architecture", "隐私与架构";
-    PrivacyHint => "Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts.", "密码库解密、本地加密缓存和 SSH 私钥签名均在后台 SDK 工作线程中处理。界面仅显示签名请求的公开信息和审批提示。";
-    Connection => "Connection", "连接";
-    Session => "Session", "会话";
-    Breakdown => "Item breakdown", "条目分布";
-    Organization => "Security & organization", "安全与整理";
+    ResetAppearance => "Reset appearance";
+    SaveAppearance => "Save appearance";
+    TitlebarHint => "Replace the desktop's native frame with Plicowarden's compact header. The window updates immediately; save to keep it.";
+    CustomTitlebar => "Use custom title bar";
+    Appearance => "Appearance";
+    Security => "Security";
+    SshAgent => "SSH agent";
+    Account => "Account";
+    Statistics => "Statistics";
+    About => "About";
+    Theme => "Theme";
+    SiteIcons => "Show website icons";
+    SiteIconsHint => "Fetches site icons from your server’s icon service. Turn off to show initials instead.";
+    Language => "Language";
+    Shortcuts => "Global shortcuts";
+    ScaleHint => "Panels, rows and controls keep one compact scale across the vault, forms and settings.";
+    SshIntro => "Sign with vault SSH keys from OpenSSH and Git.";
+    SshPolicy => "Nothing has lasting access";
+    SshApproval => "Every signature is approved once. No app receives standing access, so there are no grants to end here.";
+    SshHistory => "Finished requests appear under History with the key, the requesting process and the outcome.";
+    Privacy => "Privacy & architecture";
+    PrivacyHint => "Vault decryption, local encrypted caching, and SSH private key signing stay isolated inside the background SDK worker. The UI only displays public metadata and explicit approval prompts.";
+    Connection => "Connection";
+    Session => "Session";
+    Breakdown => "Item breakdown";
+    Organization => "Security & organization";
 }
 
 pub enum Visibility {

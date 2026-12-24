@@ -145,13 +145,13 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
     click(&mut ui, "Close settings");
     click(&mut ui, "Generator");
     click(&mut ui, "Generate password");
-    assert_eq!(ui.view().session.generated.len(), 24);
-    assert_eq!(ui.view().session.history.len(), 2);
+    assert_eq!(ui.view().session.generator.generated.len(), 24);
+    assert_eq!(ui.view().session.generator.history.len(), 2);
     click(&mut ui, "Connect account");
     assert!(ui.view().router.show(plicowarden::model::Page::Login));
     click(&mut ui, "Browse demo vault");
     assert!(ui.view().router.show(plicowarden::model::Page::Vault));
-    assert!(ui.view().session.generated.is_empty());
+    assert!(ui.view().session.generator.generated.is_empty());
     assert_eq!(ui.view().visible().len(), 12);
 }
 
@@ -645,22 +645,32 @@ fn arrow_keys_move_the_list_selection() {
 fn generator_mode_controls_produce_values_through_real_buttons() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
-    ui.update_view(|app| app.generator_options.separator = "/".into())
+    ui.update_view(|app| app.generator.options.separator = "/".into())
         .unwrap();
     click(&mut ui, "Passphrase");
     click(&mut ui, "Generate passphrase");
-    assert_eq!(ui.view().session.generated.split('/').count(), 6);
+    assert_eq!(ui.view().session.generator.generated.split('/').count(), 6);
     click(&mut ui, "Username");
     assert!(
-        ui.view().session.generated.rsplit_once('-').is_some_and(
-            |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
-        )
+        ui.view()
+            .session
+            .generator
+            .generated
+            .rsplit_once('-')
+            .is_some_and(
+                |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
+            )
     );
     click(&mut ui, "Generate username");
     assert!(
-        ui.view().session.generated.rsplit_once('-').is_some_and(
-            |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
-        )
+        ui.view()
+            .session
+            .generator
+            .generated
+            .rsplit_once('-')
+            .is_some_and(
+                |(_, suffix)| suffix.len() == 4 && suffix.bytes().all(|b| b.is_ascii_digit())
+            )
     );
     click(&mut ui, "Copy generated value");
     assert!(
@@ -3166,21 +3176,21 @@ fn generator_keeps_native_fields_and_mode_specific_options() {
         })
         .unwrap();
     };
-    let initial = ui.view().generator_options.numbers;
+    let initial = ui.view().generator.options.numbers;
     toggle(&mut ui, "Numbers");
-    assert_ne!(ui.view().generator_options.numbers, initial);
+    assert_ne!(ui.view().generator.options.numbers, initial);
     toggle(&mut ui, "Numbers");
     toggle(&mut ui, "Use website password rules");
-    assert!(ui.view().generator_options.use_rules);
+    assert!(ui.view().generator.options.use_rules);
     text(&mut ui, "Password rules", "minlength: 16;");
-    assert_eq!(ui.view().generator_options.rules, "minlength: 16;");
+    assert_eq!(ui.view().generator.options.rules, "minlength: 16;");
     toggle(&mut ui, "Use website password rules");
     click(&mut ui, "Passphrase");
     toggle(&mut ui, "Capitalize words");
-    assert!(ui.view().generator_options.capitalize);
+    assert!(ui.view().generator.options.capitalize);
     click(&mut ui, "Username");
-    assert!(!ui.view().generator_options.username_capitalize);
+    assert!(!ui.view().generator.options.username_capitalize);
     toggle(&mut ui, "Capitalize words");
-    assert!(ui.view().generator_options.username_capitalize);
-    assert!(ui.view().generator_options.capitalize);
+    assert!(ui.view().generator.options.username_capitalize);
+    assert!(ui.view().generator.options.capitalize);
 }

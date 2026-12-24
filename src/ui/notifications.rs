@@ -9,6 +9,7 @@ pub(super) enum Action {
 }
 #[component]
 fn notification_row(ui: &mut Ui, notification: &AppNotification, action: &mut Option<Action>) {
+    let tr = ui.translator();
     let (icon, color) = match notification.kind {
         NotificationKind::Error => ("alert", Color::Danger),
         NotificationKind::SessionExpired => ("lock", Color::Warning),
@@ -58,25 +59,17 @@ fn notification_row(ui: &mut Ui, notification: &AppNotification, action: &mut Op
                     row().gap(6.).padding_top(3.).show(ui, |ui| {
                         if notification.kind == NotificationKind::LoginRequest
                             && let Some(id) = notification.approval_id
-                            && button(ui.msg("Review"))
-                                .ghost()
-                                .height(24.)
-                                .show(ui)
-                                .clicked()
+                            && button(tr("Review")).ghost().height(24.).show(ui).clicked()
                         {
                             *action = Some(Action::Review(id));
                         }
                         if notification.kind == NotificationKind::SessionExpired
-                            && button(ui.msg("Sign in"))
-                                .ghost()
-                                .height(24.)
-                                .show(ui)
-                                .clicked()
+                            && button(tr("Sign in")).ghost().height(24.).show(ui).clicked()
                         {
                             *action = Some(Action::SignIn);
                         }
                         if notification.kind == NotificationKind::Error
-                            && button(ui.msg("Copy"))
+                            && button(tr("Copy"))
                                 .icon(crate::icons::get("copy"))
                                 .ghost()
                                 .height(24.)
@@ -93,6 +86,7 @@ fn notification_row(ui: &mut Ui, notification: &AppNotification, action: &mut Op
 impl NotificationCenter {
     #[component]
     pub(super) fn show(&mut self, ui: &mut Ui, header_height: f32) -> Option<Action> {
+        let tr = ui.translator();
         if !self.open {
             return None;
         }
@@ -104,7 +98,7 @@ impl NotificationCenter {
         let mut close = false;
 
         let scrim = ui.theme().with_alpha(Color::Literal(0x000000), 0.12);
-        if button(ui.msg("Dismiss notifications"))
+        if button(tr("Dismiss notifications"))
             .absolute(0., 0.)
             .size(viewport_width, viewport_height)
             .radius(0.)
@@ -150,11 +144,11 @@ impl NotificationCenter {
                     .show(ui, |ui| {
                         TextRole::Title3
                             .emphasized()
-                            .text(ui.msg("Notifications"))
+                            .text(tr("Notifications"))
                             .show(ui);
                         spacer().show(ui);
                         if !self.entries.is_empty()
-                            && button(ui.msg("Clear read"))
+                            && button(tr("Clear read"))
                                 .ghost()
                                 .height(26.)
                                 .show(ui)
@@ -177,9 +171,9 @@ impl NotificationCenter {
                         .padding(24.)
                         .show(ui, |ui| {
                             glyph(ui, "bell", 22., MUTED);
-                            TextRole::Label.text(ui.msg("No notifications")).show(ui);
+                            TextRole::Label.text(tr("No notifications")).show(ui);
                             TextRole::Callout
-                                .text(ui.msg("Errors and device signing requests appear here."))
+                                .text(tr("Errors and device signing requests appear here."))
                                 .color(MUTED)
                                 .show(ui);
                         });

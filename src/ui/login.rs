@@ -12,9 +12,11 @@ mod server;
 use crate::model::LoginState;
 use forms::{PasswordAction, VerificationAction};
 use server::{ServerAction, login_server_identity};
+
 #[rustfmt::skip]
 #[component]
 fn login_brand(ui: &mut Ui, width: f32) {
+    let tr = ui.translator();
     column().width(width.clamp(280., 560.)).height_full().shrink(0.).position(plico::Position::Relative).padding_x(48.)
         .padding_top(64.).padding_bottom(48.).justify(Justify::Center)
         .background(Color::Literal(0x090e1c)).show(ui, |ui| {
@@ -35,9 +37,8 @@ fn login_brand(ui: &mut Ui, width: f32) {
             });
             column().gap(4.).padding_top(24.).show(ui, |ui| {
                 TextRole::Headline.text("Plicowarden").color(Color::Literal(0x60a5fa)).show(ui);
-                TextRole::LargeTitle.emphasized().text(ui.msg("Every login,")).color(Color::Literal(0xf8fafc)).show(ui);
-                TextRole::LargeTitle.emphasized().text(ui.msg("behind one door.")).color(Color::Literal(0xf8fafc))
-                    .show(ui);
+                TextRole::LargeTitle.emphasized().text(tr("Every login,")).color(Color::Literal(0xf8fafc)).show(ui);
+                TextRole::LargeTitle.emphasized().text(tr("behind one door.")).color(Color::Literal(0xf8fafc)).show(ui);
             });
             column().gap(14.).padding_top(28.).show(ui, |ui| {
                 for (icon_name, label) in [
@@ -51,7 +52,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
                                 .border(1., Color::Literal(0x273b66)).center().show(ui, |ui| {
                                     glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
                                 });
-                            TextRole::Body.text(ui.msg(label)).color(Color::Literal(0xcbd5e1)).show(ui);
+                            TextRole::Body.text(tr(label)).color(Color::Literal(0xcbd5e1)).show(ui);
                         });
                     });
                 }
@@ -93,60 +94,61 @@ impl Warden {
                     column().width_full().min_height(height).center().padding(24.).padding_top(40.)
                         .gap(20.).show(ui, |ui| {
                             column().width(width).gap(8.).padding_bottom(24.).show(ui, |ui| {
-                                if !locked
-                                    && !self.login.password_step
-                                    && self.login.factors.is_empty()
-                                    && self.login.environment_open
-                                {
-                                    match self.login.server_config(ui, self.busy) {
-                                        Some(ServerAction::CopyError) => {
-                                            self.commands.push(HostCommand::CopyError(
-                                                self.login.environment_error.clone()))
-                                        }
-                                        Some(ServerAction::Done)
-                                            if self.validate_login_server() =>
-                                        {
-                                            self.login.persist_login_settings = true;
-                                            self.login.environment_open = false;
-                                        }
-                                        _ => {}
-                                    }
-                                } else {
-                                    self.show_login_card(ui, locked, focus);
-                                }
-                                if !self.saved_accounts.is_empty()
-                                    && radix::form_button(ui.msg("Switch account")).ghost().width_full()
-                                        .disabled(self.busy).show(ui).clicked()
-                                {
-                                    self.accounts_modal_open = true;
-                                }
-                                if !locked
-                                    && radix::form_button(ui.msg("Browse demo vault")).icon(icons::get("grid"))
-                                        .ghost().width_full().disabled(self.busy).show(ui).clicked()
-                                {
-                                    self.lock();
-                                    self.session.items = crate::model::demo_items();
-                                    self.session.selected = "github".into();
-                                    self.session.filter = "All Items".into();
-                                    self.show_vault();
-                                    self.notice.clear();
-                                }
-                                if self.settings.flight_status
-                                    != crate::logging::Status::Unavailable
-                                    && radix::form_button(ui.msg("Flight Recorder")).ghost().width_full().show(ui)
-                                        .clicked()
-                                {
-                                    self.settings.flight_recorder_open = true;
-                                    ui.request_rebuild();
-                                }
+                                self.show_sign_in(ui, locked, focus);
                             });
                         });
                 });
         });
     }
+
+    #[rustfmt::skip]
+    #[component]
+    fn show_sign_in(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
+        if !locked
+            && !self.login.password_step
+            && self.login.factors.is_empty()
+            && self.login.environment_open
+        {
+            match self.login.server_config(ui, self.busy) {
+                Some(ServerAction::CopyError) => self.commands
+                    .push(HostCommand::CopyError(self.login.environment_error.clone())),
+                Some(ServerAction::Done) if self.validate_login_server() => {
+                    self.login.persist_login_settings = true;
+                    self.login.environment_open = false;
+                }
+                _ => {}
+            }
+        } else {
+            self.show_login_card(ui, locked, focus);
+        }
+
+        let options = LoginOptions {
+            switch_account: !self.saved_accounts.is_empty(),
+            demo: !locked,
+            recorder: self.settings.flight_status != crate::logging::Status::Unavailable,
+        };
+        match options.show(ui, self.busy) {
+            Some(LoginAction::SwitchAccount) => self.accounts_modal_open = true,
+            Some(LoginAction::BrowseDemo) => {
+                self.lock();
+                self.session.items = crate::model::demo_items();
+                self.session.selected = "github".into();
+                self.session.filter = "All Items".into();
+                self.show_vault();
+                self.notice.clear();
+            }
+            Some(LoginAction::Recorder) => {
+                self.settings.flight_recorder_open = true;
+                ui.request_rebuild();
+            }
+            None => {}
+        }
+    }
+
     #[rustfmt::skip]
     #[component]
     fn show_login_card(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
+        let tr = ui.translator();
         let auth = vault_layout::style(ui).auth;
         let (inset, gap) = if ui.viewport_size()[1] < 720. || ui.viewport_width() < 900. {
             (auth.compact_inset, auth.compact_gap)
@@ -156,30 +158,20 @@ impl Warden {
         surface().width_full().radius(14.).padding(inset as f32).gap(gap as f32).show(ui, |ui| {
             self.login.show_login_header(ui, locked);
             hairline_divider(ui);
-            if !locked && login_server_identity(ui, &self.login.login_server_target(), self.login
-                .login_server_description(), self.busy) {
+            if !locked
+                && login_server_identity(ui, &self.login.login_server_target(),
+                    self.login.login_server_description(), self.busy)
+            {
                 self.edit_login_server();
             }
             if let Some(phrase) = self.login.device_login_phrase.as_deref() {
-                if phrase.is_empty() {
-                    text(ui.msg("Sending sign-in request…")).show(ui);
-                } else {
-                    text(
-                        ui.msg("Check the fingerprint phrase on your other device, then approve the request there."),
-                    ).color(MUTED).show(ui);
-                    text(ui.msg("Fingerprint phrase")).weight(600).show(ui);
-                    column().width_full().selectable(true).show(ui, |ui| {
-                        TextRole::Title3.text(phrase).show(ui);
-                    });
-                    text(ui.msg("Waiting for approval…")).color(MUTED).show(ui);
-                }
+                device_approval(ui, phrase);
             } else if self.login.factors.is_empty() {
                 if locked && !self.login.password_step {
-                    if radix::form_button(ui.msg("Sign in")).primary().width_full().show(ui).clicked() {
+                    if radix::form_button(tr("Sign in")).primary().width_full().show(ui).clicked() {
                         self.back_to_email();
                     }
                 } else if !self.login.password_step {
-
                     if forms::email(ui, &mut self.login.email, self.busy, focus) {
                         self.continue_login();
                     }
@@ -201,7 +193,7 @@ impl Warden {
                 self.login.show_login_progress(ui, !self.router.show(Page::Login));
             }
             if self.busy
-                && radix::form_button(ui.msg("Cancel sign-in")).icon(icons::get("close")).ghost().show(ui).clicked()
+                && radix::form_button(tr("Cancel sign-in")).icon(icons::get("close")).ghost().show(ui).clicked()
             {
                 self.lock();
                 self.notice = "Sign-in cancelled.".into();
@@ -210,12 +202,12 @@ impl Warden {
                 self.commands.push(HostCommand::CopyError(self.error.clone()));
             }
             if !self.notice.is_empty() && !(locked && self.notice == "Vault locked.") {
-                text(ui.msg(&self.notice)).color(MUTED).show(ui);
+                text(tr(&self.notice)).color(MUTED).show(ui);
             }
             if !locked
                 && (self.login.password_step || !self.login.factors.is_empty())
                 && !self.busy
-                && radix::form_button(ui.msg("Back")).ghost().icon(icons::get("arrow-left")).width_full().show(ui)
+                && radix::form_button(tr("Back")).ghost().icon(icons::get("arrow-left")).width_full().show(ui)
                     .clicked()
             {
                 self.back_to_email();
@@ -226,6 +218,7 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     fn show_unlock(&mut self, ui: &mut Ui, locked: bool, focus: bool) {
+        let tr = ui.translator();
         let available = locked
             && self.selected_cached_account().is_some_and(|account| self.pins.enabled(&account.id));
         let use_pin = available && !self.login.use_master_password;
@@ -247,8 +240,8 @@ impl Warden {
             }
         }
         if available
-            && radix::form_button(if use_pin { ui.msg("Use master password") } else { ui.msg("Use PIN") }).ghost()
-                .width_full().disabled(self.busy).show(ui).clicked()
+            && radix::form_button(if use_pin { tr("Use master password") } else { tr("Use PIN") }).ghost().width_full()
+                .disabled(self.busy).show(ui).clicked()
         {
             self.login.use_master_password = use_pin;
             self.login.focus = true;
@@ -268,5 +261,61 @@ impl Warden {
         if self.login.awaiting_biometric {
             TextRole::Body.text(crate::security::BIOMETRIC_PROMPT_HINT).color(MUTED).show(ui);
         }
+    }
+}
+
+enum LoginAction {
+    SwitchAccount,
+    BrowseDemo,
+    Recorder,
+}
+
+struct LoginOptions {
+    switch_account: bool,
+    demo: bool,
+    recorder: bool,
+}
+
+impl LoginOptions {
+    #[rustfmt::skip]
+    #[component]
+    fn show(self, ui: &mut Ui, busy: bool) -> Option<LoginAction> {
+        let tr = ui.translator();
+        let mut action = None;
+        if self.switch_account
+            && radix::form_button(tr("Switch account")).ghost().width_full().disabled(busy).show(ui).clicked()
+        {
+            action = Some(LoginAction::SwitchAccount);
+        }
+        if self.demo
+            && radix::form_button(tr("Browse demo vault")).icon(icons::get("grid")).ghost().width_full().disabled(busy)
+                .show(ui).clicked()
+        {
+            action = Some(LoginAction::BrowseDemo);
+        }
+        if self.recorder
+            && radix::form_button(tr("Flight Recorder")).ghost().width_full().show(ui).clicked()
+        {
+            action = Some(LoginAction::Recorder);
+        }
+        action
+    }
+}
+
+#[rustfmt::skip]
+#[component]
+fn device_approval(ui: &mut Ui, phrase: &str) {
+    let tr = ui.translator();
+    if phrase.is_empty() {
+        text(tr("Sending sign-in request…")).show(ui);
+    } else {
+        text(tr(
+            "Check the fingerprint phrase on your other device, then approve the request there.",
+        )).color(MUTED).show(ui);
+        text(tr("Fingerprint phrase")).weight(600).show(ui);
+        column().width_full().selectable(true).show(ui, |ui| {
+            TextRole::Title3.text(phrase).show(ui);
+        });
+        text(tr("Waiting for approval…")).color(MUTED).show(ui);
     }
 }

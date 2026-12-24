@@ -3,6 +3,7 @@ impl LoginState {
     #[rustfmt::skip]
     #[component]
     pub(crate) fn show_login_progress(&mut self, ui: &mut Ui, can_hide: bool) {
+        let tr = ui.translator();
         if !self.progress.visible || self.progress.steps.is_empty() {
             return;
         }
@@ -10,13 +11,12 @@ impl LoginState {
         column().width_full().gap(10.).padding(12.).radius(RADIUS).background(Color::Control).show(ui, |ui| {
             row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
                 column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
-                    TextRole::Label.text(ui.msg("Connection progress")).show(ui);
+                    TextRole::Label.text(tr("Connection progress")).show(ui);
                     TextRole::Subheadline.text(format!("Target · {}", self.login_server_target()))
                         .color(MUTED).ellipsis(true).show(ui);
                 });
                 if can_hide
-                    && radix::form_button(ui.msg("Hide progress")).ghost().height(radix::CONTROL).show(ui)
-                        .clicked()
+                    && radix::form_button(tr("Hide progress")).ghost().height(radix::CONTROL).show(ui).clicked()
                 {
                     hide = true;
                 }
@@ -32,6 +32,7 @@ impl LoginState {
     #[rustfmt::skip]
     #[component]
     pub(crate) fn show_progress_steps(&self, ui: &mut Ui) {
+        let tr = ui.translator();
         use crate::login_progress::StepState;
         for (index, step) in self.progress.steps.iter().enumerate() {
             ui.keyed(index as u64, |ui| {
@@ -55,7 +56,7 @@ impl LoginState {
                     }
                     column().width(0.).grow(1.).show(ui, |ui| {
                         TextRole::Body.text(if step.state == StepState::Loading {
-                            ui.msg(step.stage.label())
+                            tr(step.stage.label())
                         } else {
                             step.stage.title()
                         }).color(color).show(ui);

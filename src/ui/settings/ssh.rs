@@ -7,8 +7,9 @@ pub(super) enum AgentAction {
 #[rustfmt::skip]
 #[component]
 pub(super) fn ssh_tabs(ui: &mut Ui, tab: &mut usize) {
+    let tr = ui.translator();
     row().width_full().wrap(true).align(Align::Center).justify(Justify::End).gap(12.).show(ui, |ui| {
-        if segmented(tab, &[ui.msg("Permissions"), ui.msg("History")]).show(ui) {
+        if segmented(tab, &[tr("Permissions"), tr("History")]).show(ui) {
             ui.request_rebuild();
         }
     });
@@ -23,6 +24,7 @@ pub(super) fn ssh_agent_controls(
     busy: bool,
     error: &str,
 ) -> Option<AgentAction> {
+    let tr = ui.translator();
     let mut action = None;
 
     let enabled = socket.is_some();
@@ -31,17 +33,17 @@ pub(super) fn ssh_agent_controls(
             glyph(ui, "key", 16., if enabled { INK } else { MUTED });
         });
         column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
-            TextRole::Label.text(if enabled { ui.msg("Agent enabled") } else { ui.msg("Agent off") }).show(ui);
+            TextRole::Label.text(if enabled { tr("Agent enabled") } else { tr("Agent off") }).show(ui);
             TextRole::Callout.text(if enabled {
-                ui.msg("Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds.")
+                tr("Local tools can ask this vault to sign. Each request waits for your decision for 30 seconds.")
             } else {
-                ui.msg("Enable the agent to let local tools ask this vault to sign.")
+                tr("Enable the agent to let local tools ask this vault to sign.")
             }).color(MUTED).show(ui);
         });
     });
     if let Some(socket) = socket {
         column().width_full().gap(4.).padding(10.).radius(RADIUS).background(Color::Control).show(ui, |ui| {
-            TextRole::Callout.text(ui.msg(if cfg!(windows) {
+            TextRole::Callout.text(tr(if cfg!(windows) {
                 "Windows OpenSSH named pipe"
             } else {
                 "Socket · set SSH_AUTH_SOCK to this path"
@@ -57,14 +59,14 @@ pub(super) fn ssh_agent_controls(
             });
         });
     }
-    if button(if enabled { ui.msg("Disable SSH agent") } else { ui.msg("Enable SSH agent") })
+    if button(if enabled { tr("Disable SSH agent") } else { tr("Enable SSH agent") })
         .icon(icons::get(if enabled { "power" } else { "terminal" }))
         .disabled(busy || (!authenticated && !enabled) || !ssh_agent::SUPPORTED).show(ui).clicked()
     {
         action = Some(AgentAction::Enable(!enabled));
     }
-    TextRole::Callout.text(ui
-        .msg("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting."))
+    TextRole::Callout
+        .text(tr("Private keys stay in the unlocked vault. Locking or disabling the agent denies any request still waiting."))
         .color(MUTED).show(ui);
     if cfg!(windows) {
         let hint = if enabled {
@@ -72,15 +74,15 @@ pub(super) fn ssh_agent_controls(
         } else {
             "Windows OpenSSH shares one pipe. Stop any other SSH agent before enabling this one."
         };
-        TextRole::Callout.text(ui.msg(hint)).color(MUTED).show(ui);
+        TextRole::Callout.text(tr(hint)).color(MUTED).show(ui);
     }
     if !error.is_empty() {
-        TextRole::Callout.text(ui.msg(error)).color(Color::Danger).show(ui);
+        TextRole::Callout.text(tr(error)).color(Color::Danger).show(ui);
     }
     if !ssh_agent::SUPPORTED {
-        TextRole::Callout.text(ui.msg("SSH agent is unavailable on this platform.")).color(MUTED).show(ui);
+        TextRole::Callout.text(tr("SSH agent is unavailable on this platform.")).color(MUTED).show(ui);
     } else if !authenticated {
-        TextRole::Callout.text(ui.msg("Connect your account to enable SSH agent.")).color(MUTED).show(ui);
+        TextRole::Callout.text(tr("Connect your account to enable SSH agent.")).color(MUTED).show(ui);
     }
     action
 }
@@ -91,6 +93,7 @@ pub(super) fn show_ssh_history(
     history: &[AccessRecord],
     selected: &mut crate::model::SshHistoryFilter,
 ) -> bool {
+    let tr = ui.translator();
     let mut clear = false;
 
     let now = unix_seconds();
@@ -101,14 +104,14 @@ pub(super) fn show_ssh_history(
             ("Not allowed", crate::model::SshHistoryFilter::NotAllowed),
         ] {
             ui.keyed(label, |ui| {
-                if choice(ui.msg(label), selected, filter).show(ui) {
+                if choice(tr(label), selected, filter).show(ui) {
                     ui.request_rebuild();
                 }
             });
         }
         spacer().show(ui);
         if !history.is_empty()
-            && button(ui.msg("Clear history")).icon(icons::get("trash")).ghost().show(ui).clicked()
+            && button(tr("Clear history")).icon(icons::get("trash")).ghost().show(ui).clicked()
         {
             clear = true;
         }
@@ -117,15 +120,12 @@ pub(super) fn show_ssh_history(
     let mut records = history.iter().filter(|record| selected.includes(record.outcome)).peekable();
     if records.peek().is_none() {
         surface().padding(28.).gap(8.).show(ui, |ui| {
-            TextRole::Title3.emphasized().text(if history.is_empty() {
-                ui.msg("No SSH requests yet")
-            } else {
-                ui.msg("No matching requests")
-            }).show(ui);
+            TextRole::Title3.emphasized()
+                .text(if history.is_empty() { tr("No SSH requests yet") } else { tr("No matching requests") }).show(ui);
             TextRole::Body.text(if history.is_empty() {
                 "Each time an app asks to sign with an SSH key, the request and its outcome appear here."
             } else {
-                ui.msg("Try another result filter.")
+                tr("Try another result filter.")
             }).color(MUTED).show(ui);
         });
         return clear;
@@ -140,7 +140,8 @@ pub(super) fn show_ssh_history(
             });
         }
     });
-    TextRole::Callout.text(ui.msg("Last 200 signing requests. Key listings and signatures are not recorded."))
-        .color(MUTED).show(ui);
+    TextRole::Callout.text(tr(
+        "Last 200 signing requests. Key listings and signatures are not recorded.",
+    )).color(MUTED).show(ui);
     clear
 }

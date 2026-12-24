@@ -24,6 +24,7 @@ use plicowarden_sdk::{
 #[rustfmt::skip]
 #[component]
 fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
+    let tr = ui.translator();
     let (icon_name, label, color) = match record.outcome {
         Outcome::Allowed => ("check", "Allowed", MUTED),
         Outcome::Denied => ("close", "Denied", Color::Danger),
@@ -45,7 +46,7 @@ fn ssh_history_row(ui: &mut Ui, record: &AccessRecord, now: i64) {
             row().padding_x(7.).padding_y(3.).radius(RADIUS).corner_smoothing(1.).border(1., Color::Border)
                 .gap(4.).align(Align::Center).show(ui, |ui| {
                     glyph(ui, icon_name, 9., color);
-                    TextRole::Caption.text(ui.msg(label)).weight(600).color(color).show(ui);
+                    TextRole::Caption.text(tr(label)).weight(600).color(color).show(ui);
                 });
             TextRole::Caption.text(relative_time(ui, now, record.at)).color(MUTED).show(ui);
         });
@@ -72,6 +73,7 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     pub(super) fn show_settings_modal(&mut self, ui: &mut Ui) -> bool {
+        let tr = ui.translator();
         let [viewport_width, viewport_height] = ui.viewport_size();
         let sheet = vault_layout::style(ui).settings;
         let width = (viewport_width - 48.).clamp(560., sheet.width as f32);
@@ -87,33 +89,21 @@ impl Warden {
         // Settings is a full sheet of controls; an enter animation over that
         // much content reads as a stutter. It opens and closes in one step,
         // like a system settings window.
-        let response = modal(ui.msg("Settings"), self.settings.open).width(width).padding(f32::from(border))
+        let response = modal(tr("Settings"), self.settings.open).width(width).padding(f32::from(border))
             .motion(plico::Motion::None).show(ui, |ui| {
                 let pages = &*crate::settings_schema::PAGES;
                 column().width_full().height(height).radius(f32::from(inner_radius)).clip(true).show(ui, |ui| {
                     row().width_full().height(42.).shrink(0.).padding_x(sheet.inset as f32).align(Align::Center)
                         .gap(12.).show(ui, |ui| {
-                            TextRole::Title3.emphasized().text(ui.msg("Settings")).color(INK).show(ui);
+                            TextRole::Title3.emphasized().text(tr("Settings")).color(INK).show(ui);
                             spacer().show(ui);
-                            if button(ui.msg("Close settings")).icon(icons::get("close")).ghost().show(ui).clicked() {
+                            if button(tr("Close settings")).icon(icons::get("close")).ghost().show(ui).clicked() {
                                 self.settings.open = false;
                             }
                         });
                     hairline_divider(ui);
                     row().width_full().height(0.).grow(1.).gap(0.).show(ui, |ui| {
-                        column().width(sheet.navigation as f32).shrink(0.).height_full().padding_x(8.)
-                            .padding_y(8.).gap(2.).background(Color::Surface).show(ui, |ui| {
-                                for page in pages.iter() {
-                                    let tab = page.id;
-                                    ui.keyed(tab, |ui| {
-                                        if settings_nav(ui, page.icon, page.title.text(ui.chinese()),
-                                            self.settings.tab == tab) {
-                                            self.settings.tab = tab.into();
-                                            ui.request_rebuild();
-                                        }
-                                    });
-                                }
-                            });
+                        settings_sidebar(ui, pages, sheet.navigation as f32, &mut self.settings.tab);
                         column().width(1.).height_full().shrink(0.).background(EDGE).show(ui, |_| {});
                         let page = pages.iter().find(|page| page.id == self.settings.tab).unwrap_or_else(|| {
                             pages.iter().find(|page| page.id == "appearance").unwrap()
@@ -121,8 +111,7 @@ impl Warden {
                         column().width(0.).grow(1.).min_width(0.).height_full().show(ui, |ui| {
                             scroll().key(&self.settings.tab).width_full().height(0.).grow(1.).min_height(0.)
                                 .padding(sheet.inset as f32).gap(sheet.gap as f32).show(ui, |ui| {
-                                    TextRole::Title2.emphasized().text(page.title.text(ui.chinese()))
-                                        .show(ui);
+                                    TextRole::Title2.emphasized().text(tr(page.title.source())).show(ui);
                                     self.settings_page(ui, page);
                                 });
                             if let crate::settings_schema::Footer::Appearance {
@@ -149,15 +138,14 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     pub(super) fn show_flight_recorder_modal(&mut self, ui: &mut Ui) {
-        if modal(
-            ui.msg("Flight Recorder"),
-            self.settings.flight_recorder_open,
-        ).width((ui.viewport_width() - 48.).clamp(240., 440.)).show(ui, |ui| {
-            self.show_flight_recorder(ui);
-            if button(ui.msg("Close Flight Recorder")).ghost().show(ui).clicked() {
-                self.settings.flight_recorder_open = false;
-            }
-        }).dismissed()
+        let tr = ui.translator();
+        if modal(tr("Flight Recorder"), self.settings.flight_recorder_open)
+            .width((ui.viewport_width() - 48.).clamp(240., 440.)).show(ui, |ui| {
+                self.show_flight_recorder(ui);
+                if button(tr("Close Flight Recorder")).ghost().show(ui).clicked() {
+                    self.settings.flight_recorder_open = false;
+                }
+            }).dismissed()
         {
             self.settings.flight_recorder_open = false;
         }
@@ -166,40 +154,74 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     fn show_flight_recorder(&mut self, ui: &mut Ui) {
-        TextRole::Body.text(ui.msg("Flight Recorder")).weight(650).show(ui);
-        TextRole::Callout.text(ui
-            .msg("Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded."))
-            .color(MUTED).show(ui);
-
-        let action = match self.settings.flight_status {
-            Status::Unavailable => return,
-            Status::Idle => button(ui.msg("Start recording")).primary().show(ui).clicked().then_some(Action::Start),
-            Status::Recording(deadline) => {
-                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-                let seconds = remaining.as_millis().div_ceil(1_000);
-                TextRole::Label.text(format!(
-                    "Recording · {}:{:02} remaining",
-                    seconds / 60,
-                    seconds % 60
-                )).show(ui);
-                ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
-                button(ui.msg("Stop recording")).show(ui).clicked().then_some(Action::Stop)
-            }
-            Status::Ready => {
-                let label = if self.settings.flight_exporting { "Saving recording…" } else { "Save recording…" };
-                let export = button(ui.msg(label)).primary().disabled(self.settings.flight_exporting).show(ui)
-                    .clicked();
-                let discard = button(ui.msg("Discard recording")).ghost().disabled(self.settings.flight_exporting)
-                    .show(ui).clicked();
-                export.then_some(Action::Export).or(discard.then_some(Action::Discard))
-            }
-        };
-        if let Some(action) = action {
+        if let Some(action) = recorder(ui, self.settings.flight_status, self.settings.flight_exporting,
+            self.settings.flight_feedback) {
             self.commands.push(HostCommand::FlightRecorder(action));
             ui.request_rebuild();
         }
-        if let Some(feedback) = self.settings.flight_feedback {
-            TextRole::Callout.text(feedback).color(MUTED).show(ui);
-        }
     }
+}
+
+#[rustfmt::skip]
+#[component]
+fn recorder(
+    ui: &mut Ui,
+    status: Status,
+    exporting: bool,
+    feedback: Option<&str>,
+) -> Option<Action> {
+    let tr = ui.translator();
+    TextRole::Body.text(tr("Flight Recorder")).weight(650).show(ui);
+    TextRole::Callout.text(tr(
+        "Record up to 10 minutes of app and connection diagnostics. Save a copy to share it, or discard it here. Passwords and vault contents are excluded.",
+    )).color(MUTED).show(ui);
+
+    let action = match status {
+        Status::Unavailable => return None,
+        Status::Idle => button(tr("Start recording")).primary().show(ui).clicked().then_some(Action::Start),
+        Status::Recording(deadline) => {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let seconds = remaining.as_millis().div_ceil(1_000);
+            TextRole::Label.text(format!(
+                "Recording · {}:{:02} remaining",
+                seconds / 60,
+                seconds % 60
+            )).show(ui);
+            ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
+            button(tr("Stop recording")).show(ui).clicked().then_some(Action::Stop)
+        }
+        Status::Ready => {
+            let label = if exporting { "Saving recording…" } else { "Save recording…" };
+            let export = button(tr(label)).primary().disabled(exporting).show(ui).clicked();
+            let discard = button(tr("Discard recording")).ghost().disabled(exporting).show(ui).clicked();
+            export.then_some(Action::Export).or(discard.then_some(Action::Discard))
+        }
+    };
+    if let Some(feedback) = feedback {
+        TextRole::Callout.text(feedback).color(MUTED).show(ui);
+    }
+    action
+}
+
+#[rustfmt::skip]
+#[component]
+fn settings_sidebar(
+    ui: &mut Ui,
+    pages: &[crate::settings_schema::Page],
+    width: f32,
+    current: &mut String,
+) {
+    let tr = ui.translator();
+    column().width(width).shrink(0.).height_full().padding_x(8.).padding_y(8.).gap(2.)
+        .background(Color::Surface).show(ui, |ui| {
+            for page in pages.iter() {
+                let tab = page.id;
+                ui.keyed(tab, |ui| {
+                    if settings_nav(ui, page.icon, tr(page.title.source()), *current == tab) {
+                        *current = tab.into();
+                        ui.request_rebuild();
+                    }
+                });
+            }
+        });
 }

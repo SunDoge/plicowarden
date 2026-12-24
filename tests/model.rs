@@ -263,13 +263,13 @@ fn history_reply_is_scoped_to_selection_and_erased_on_filter_and_lock() {
     assert!(
         !app.session.revealed.history.visible && app.session.revealed.history.entries.is_empty()
     );
-    app.generator_mode = plicowarden::generator::Mode::Passphrase;
+    app.generator.mode = plicowarden::generator::Mode::Passphrase;
     app.generate();
-    assert_eq!(app.session.history.len(), 1);
+    assert_eq!(app.session.generator.history.len(), 1);
     app.lock();
     assert!(
-        app.session.generated.is_empty()
-            && app.session.history.is_empty()
+        app.session.generator.generated.is_empty()
+            && app.session.generator.history.is_empty()
             && app.session.revealed.history.entries.is_empty()
     );
 }
