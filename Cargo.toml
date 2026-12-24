@@ -12,13 +12,13 @@ repository = "https://github.com/SunDoge/plicowarden"
 
 [workspace.dependencies]
 # Keep every Plico crate on one reviewed framework revision.
-plico = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7" }
-plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7", default-features = false, features = ["wgpu", "desktop-integration", "clipboard", "open-url"] }
-plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7", default-features = false, features = ["global-hotkeys"] }
-plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7" }
-plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7" }
-plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7" }
-plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "d9f3ab55229397a764aead46dc7b486a753597f7" }
+plico = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e" }
+plico-desktop = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e", default-features = false, features = ["wgpu", "desktop-integration", "clipboard", "open-url"] }
+plico-shell = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e", default-features = false, features = ["global-hotkeys"] }
+plico-renderer = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e" }
+plico-tree = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e" }
+plico-ui = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e" }
+plico-wgpu = { git = "https://github.com/SunDoge/plico.git", rev = "84837462a5245b29cb04ab3d15b76a464aad284e" }
 plicowarden-sdk = { path = "crates/plicowarden-sdk" }
 
 # Keep the copied application service on one official SDK revision.

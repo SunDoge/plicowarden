@@ -205,7 +205,9 @@ impl Warden {
             TextRole::Callout.text(tr(
                 "Create your first item. It is encrypted before it leaves this device.",
             )).color(MUTED).show(ui);
-            if button(tr("Add item")).icon(icons::get("plus")).primary().disabled(self.busy).show(ui).clicked() {
+            if radix::form_button(tr("Add item")).icon(icons::get("plus")).primary().disabled(self.busy).show(ui)
+                .clicked()
+            {
                 self.session.editor = Some(crate::model::Editor::new());
                 ui.request_rebuild();
             }
@@ -385,14 +387,14 @@ fn empty_list(
         }).color(MUTED).show(ui);
         row().gap(8.).wrap(true).justify(Justify::Center).padding_top(4.).show(ui, |ui| {
             if has_query
-                && button(tr("Clear search")).height(28.).radius(RADIUS).background(Color::Control)
+                && radix::form_button(tr("Clear search")).height(28.).radius(RADIUS).background(Color::Control)
                     .border(1., EDGE).show(ui).clicked()
             {
                 action = Some(header::Action::ClearSearch);
             }
             if has_filter
-                && button(tr("Show all items")).height(28.).radius(RADIUS).background(Color::Control)
-                    .border(1., EDGE).show(ui).clicked()
+                && radix::form_button(tr("Show all items")).height(28.).radius(RADIUS)
+                    .background(Color::Control).border(1., EDGE).show(ui).clicked()
             {
                 action = Some(header::Action::ClearFilter);
             }

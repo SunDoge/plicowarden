@@ -45,7 +45,7 @@ fn dialogs(compact: bool) -> DialogStyle {
     DialogStyle {
         prompt_width: 440,
         panel_width: 540,
-        inset: 20,
+        inset: 16,
         gap: 16,
         list_height: 368,
         folder_row: 48,
@@ -62,11 +62,11 @@ fn dialogs(compact: bool) -> DialogStyle {
 fn vault_style() -> VaultStyle {
     VaultStyle {
         search_width: 300,
-        toolbar_gap: 10,
+        toolbar_gap: 8,
         pane_header: 80,
         auth: AuthStyle {
             card_width: 440,
-            inset: 28,
+            inset: 24,
             gap: 20,
             compact_inset: 20,
             compact_gap: 16,
@@ -86,18 +86,18 @@ fn vault_style() -> VaultStyle {
         detail: DetailStyle {
             inset: 28,
             compact_inset: 16,
-            gap: 14,
+            gap: 16,
             compact_gap: 12,
             icon: 48,
             title: 20,
             card_inset: 16,
-            card_gap: 10,
+            card_gap: 16,
         },
         settings: SheetStyle {
             width: 840,
             height: 558,
             navigation: 178,
-            inset: 14,
+            inset: 16,
             gap: 10,
         },
     }
@@ -256,7 +256,7 @@ pub(super) fn account_picker([width, height]: [f32; 2]) -> AccountLayout {
     }
     AccountLayout {
         width: 480,
-        inset: 20,
+        inset: 16,
         gap: 16,
         row_height: 64,
         avatar: 36,

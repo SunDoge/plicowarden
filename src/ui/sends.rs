@@ -314,7 +314,7 @@ impl Editor {
             } else {
                 text_area(tr("Send text"), &mut form.draft.text).placeholder(tr("Text to share")).width_full()
                     .height(100.).show(ui);
-                switch(tr("Hide text by default"), &mut form.draft.hidden).show(ui);
+                plico_ui::nova::switch(tr("Hide text by default"), &mut form.draft.hidden).show(ui);
             }
             let placeholder = tr(if editing {
                 "New password (leave blank to keep access settings)"
@@ -330,8 +330,8 @@ impl Editor {
                 send_time(ui, "Delete after", &mut form.deletion, editing, false);
                 send_time(ui, "Expire after", &mut form.expiry, editing, true);
             });
-            switch(tr("Hide my email address"), &mut form.draft.hide_email).show(ui);
-            switch(tr("Disable this Send"), &mut form.draft.disabled).show(ui);
+            plico_ui::nova::switch(tr("Hide my email address"), &mut form.draft.hide_email).show(ui);
+            plico_ui::nova::switch(tr("Disable this Send"), &mut form.draft.disabled).show(ui);
             radix::actions().justify(Justify::End).show(ui, |ui| {
                 cancel = radix::form_button(tr("Cancel")).ghost().show(ui).clicked();
                 let ready = !form.draft.name.trim().is_empty()

@@ -17,7 +17,9 @@ pub(super) fn item_actions(
         column().max_width(90.).show(ui, |ui| {
             text(tr("In Trash")).color(MUTED).ellipsis(true).show(ui);
         });
-        if button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui).clicked() {
+        if radix::form_button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui)
+            .clicked()
+        {
             selected = Some(ItemAction::Restore);
         }
         if toolbar_tool(ui, "trash", "Delete permanently", busy) {

@@ -1,7 +1,6 @@
 //! Native renderers for the settings component descriptors.
 use super::*;
 use crate::settings_schema::{Action, Description, Msg, SwitchField};
-use plico_tree::widgets::SwitchMotion;
 
 #[rustfmt::skip]
 #[component]
@@ -25,7 +24,7 @@ pub(super) fn switch_field(
                     Description::Shortcuts => appearance::shortcut_hint(ui, triggers, status),
                 }
             });
-            switch_track(ui, field, checked);
+            plico_ui::nova::switch_track(checked).show(ui);
         }).response;
     response.clicked()
 }
@@ -37,27 +36,12 @@ pub(super) fn action_bar(ui: &mut Ui, reset: Msg, save: Msg, saving: bool) -> Op
     let mut action = None;
 
     radix::actions().justify(Justify::End).show(ui, |ui| {
-        if button(tr(reset.source())).ghost().show(ui).clicked() {
+        if radix::form_button(tr(reset.source())).ghost().show(ui).clicked() {
             action = Some(Action::Reset);
         }
-        if button(tr(save.source())).primary().disabled(saving).show(ui).clicked() {
+        if radix::form_button(tr(save.source())).primary().disabled(saving).show(ui).clicked() {
             action = Some(Action::Save);
         }
     });
     action
-}
-
-#[rustfmt::skip]
-#[component]
-fn switch_track(ui: &mut Ui, field: &SwitchField, on: bool) {
-    let motion = SwitchMotion::sample(ui, on, false,
-        plico::Animation::tween(std::time::Duration::from_millis(140), Easing::EaseOut));
-    let (w, h) = (field.width as f32, field.height as f32);
-    let diameter = h - 2. * field.inset as f32;
-    let x = motion.center_x(w, h) - diameter * 0.5;
-    let ink = ui.theme().blend(Color::Muted, Color::Accent, motion.position);
-    row().size(w, h).shrink(0.).radius(h / 2.).align(Align::Center).background(ink).show(ui, |ui| {
-        column().size(diameter, diameter).radius(diameter / 2.).translate(x, 0.)
-            .background(Color::Literal(0xffffff)).show(ui, |_| {});
-    });
 }

@@ -123,9 +123,9 @@ fn account_row(
         {
             action = Some(RowAction::Select);
         }
-        if radix::regular_icon(plico_ui::icon_button(tr("Forget"), ControlSize::Large))
-            .aria_label(format!("Forget account {email} on {host}")).tooltip(tr("Forget")).focus_ring_offset(-2.)
-            .disabled(busy).show_children(ui, |ui| glyph(ui, "trash", 16., MUTED)).response.clicked()
+        if plico_ui::nova::icon_button(tr("Forget")).aria_label(format!("Forget account {email} on {host}"))
+            .tooltip(tr("Forget")).focus_ring_offset(-2.).disabled(busy)
+            .show_children(ui, |ui| glyph(ui, "trash", 16., MUTED)).response.clicked()
         {
             action = Some(RowAction::Forget);
         }
@@ -149,10 +149,8 @@ fn header(ui: &mut Ui, confirming: bool) -> bool {
     column().width_full().gap(2.).show(ui, |ui| {
         row().width_full().align(Align::Center).justify(Justify::SpaceBetween).show(ui, |ui| {
             TextRole::Title1.emphasized().text(tr(title)).show(ui);
-            close = radix::regular_icon(plico_ui::icon_button(
-                tr("Close accounts"),
-                ControlSize::Large,
-            )).focus_ring_offset(-2.).show_children(ui, |ui| glyph(ui, "close", 16., MUTED)).response.clicked();
+            close = plico_ui::nova::icon_button(tr("Close accounts")).focus_ring_offset(-2.)
+                .show_children(ui, |ui| glyph(ui, "close", 16., MUTED)).response.clicked();
         });
         TextRole::Body.text(tr(description)).color(MUTED).show(ui);
     });
@@ -169,10 +167,10 @@ fn confirm_forget(ui: &mut Ui, account: &SavedAccount, busy: bool) -> Option<Act
         TextRole::Callout.text(server(account)).color(MUTED).show(ui);
     });
     row().width_full().justify(Justify::End).gap(8.).show(ui, |ui| {
-        if button(tr("Cancel")).show(ui).clicked() {
+        if radix::form_button(tr("Cancel")).show(ui).clicked() {
             action = Some(Action::Cancel);
         }
-        if button(tr("Forget")).primary().background(Color::Danger).disabled(busy).show(ui).clicked() {
+        if radix::form_button(tr("Forget")).primary().background(Color::Danger).disabled(busy).show(ui).clicked() {
             action = Some(Action::Forget(account.id.clone()));
         }
     });

@@ -3,18 +3,6 @@ use crate::model::{Item, Page, Warden};
 use crate::vault_schema::{Destination, MenuItem, NavEvent, NavGroup};
 use plico_tree::prelude::*;
 
-fn menu_button<'a>(
-    label: &'a str,
-    state: SelectionState,
-    depth: usize,
-) -> plico_tree::widgets::Button<'a> {
-    let h = radix::CONTROL;
-    plico_ui::sidebar_item(label, state, depth)
-        .height(h)
-        .min_height(h)
-        .max_height(h)
-}
-
 struct NavItem<'a> {
     label: &'a str,
     accessible_name: &'a str,
@@ -36,7 +24,7 @@ fn nav_item(
         |focused, ui| {
             let active = selected && *focused;
             let state = SelectionState::new(selected, *focused);
-            let button = menu_button(item.accessible_name, state, item.depth).disabled(disabled)
+            let button = plico_ui::nova::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
                 .opacity(if disabled { 0.45 } else { 1. });
             let response = effects::lit_button(ui, button, disabled, |ui| {
                 icon(ui, active);
@@ -483,7 +471,7 @@ impl FolderGroup<'_> {
                 if let Some(path) = choose {
                     action = Some(FolderAction::Filter(format!("path:{path}")));
                 }
-                if menu_button(tr("Manage folders"), SelectionState::Idle, 0)
+                if plico_ui::nova::sidebar_item(tr("Manage folders"), SelectionState::Idle, 0)
                     .disabled(!self.authenticated || self.blocked).show_children(ui, |ui| {
                         let size = radix::ICON_SIZE;
                         glyph(ui, "folder", size, MUTED);

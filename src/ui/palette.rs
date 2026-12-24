@@ -43,17 +43,14 @@ impl PaletteState {
     #[component]
     pub(super) fn show(&mut self, ui: &mut Ui, props: Props<'_>) -> Option<Selection> {
         let tr = ui.translator();
-        let dialog = radix::dialog(ui, tr("Search"), self.modal_open, radix::Dialog::Panel).motion(plico::Motion::None);
-        if !self.modal_open {
-            dialog.show(ui, |_| {});
-            return None;
-        }
-        let style = radix::dialog_style(ui);
-
-        let results = Results::filter(ui, &self.query, props, style);
-        self.index = self.index.min(results.entries.len().saturating_sub(1));
-        let mut input = SearchInput::default();
+        let dialog = radix::dialog(ui, tr("Search"), self.modal_open, radix::Dialog::Panel);
+        // Keep one mount site across open and closed frames so Tree can
+        // retain the outgoing panel without filtering the vault again.
         let response = dialog.show(ui, |ui| {
+            let style = radix::dialog_style(ui);
+            let results = Results::filter(ui, &self.query, props, style);
+            self.index = self.index.min(results.entries.len().saturating_sub(1));
+            let mut input = SearchInput::default();
             column().width_full().gap(10.).show(ui, |ui| {
                 input = self.search(ui, &results);
                 if let Some(index) = results.show(ui, self.index, input.scroll_to) {
@@ -61,20 +58,24 @@ impl PaletteState {
                     input.activate = true;
                 }
             });
+            if input.cancel {
+                self.modal_open = false;
+            }
+            if !input.activate {
+                return None;
+            }
+            let entry = results.entries.get(self.index)?;
+            self.modal_open = false;
+            ui.request_rebuild();
+            Some(match entry {
+                PaletteEntry::Command(command) => Selection::Command(*command),
+                PaletteEntry::Item(index) => Selection::Item(results.items[*index].id.clone()),
+            })
         });
-        if response.dismissed() || input.cancel {
+        if response.dismissed() {
             self.modal_open = false;
         }
-        if !input.activate {
-            return None;
-        }
-        let entry = results.entries.get(self.index)?;
-        self.modal_open = false;
-        ui.request_rebuild();
-        Some(match entry {
-            PaletteEntry::Command(command) => Selection::Command(*command),
-            PaletteEntry::Item(index) => Selection::Item(results.items[*index].id.clone()),
-        })
+        response.inner.flatten()
     }
 
     #[rustfmt::skip]

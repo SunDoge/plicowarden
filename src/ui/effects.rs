@@ -558,36 +558,33 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    radix::regular_icon(plico_ui::icon_button(
-        tr(label),
-        plico_ui::ControlSize::Large,
-    ))
-    .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
-    .background(ui.theme().with_alpha(
-        if copied {
+    plico_ui::nova::icon_button(tr(label))
+        .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
+        .background(ui.theme().with_alpha(
+            if copied {
+                Color::Literal(0xdcfce7)
+            } else {
+                Color::Panel
+            },
+            if copied { 1. } else { 0. },
+        ))
+        .hover_background(if copied {
             Color::Literal(0xdcfce7)
         } else {
-            Color::Panel
-        },
-        if copied { 1. } else { 0. },
-    ))
-    .hover_background(if copied {
-        Color::Literal(0xdcfce7)
-    } else {
-        Color::ControlHover
-    })
-    .center()
-    .disabled(disabled)
-    .show_children(ui, |ui| {
-        glyph_transition(
-            ui,
-            if copied { "check" } else { "copy" },
-            15. * scale,
-            if copied { Color::Success } else { MUTED },
-        );
-    })
-    .response
-    .clicked()
+            Color::ControlHover
+        })
+        .center()
+        .disabled(disabled)
+        .show_children(ui, |ui| {
+            glyph_transition(
+                ui,
+                if copied { "check" } else { "copy" },
+                15. * scale,
+                if copied { Color::Success } else { MUTED },
+            );
+        })
+        .response
+        .clicked()
 }
 
 struct ForgePulseState {

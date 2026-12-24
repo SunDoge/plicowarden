@@ -450,7 +450,7 @@ impl DetailPane<'_> {
                 if data.locked {
                     plico_ui::group().padding(16.).gap(8.).show(ui, |ui| {
                         text(tr("This item is protected by your master password.")).color(MUTED).show(ui);
-                        if button(tr("Confirm master password")).disabled(self.busy).show(ui).clicked() {
+                        if radix::form_button(tr("Confirm master password")).disabled(self.busy).show(ui).clicked() {
                             action = Some(Action::Confirm);
                         }
                     });

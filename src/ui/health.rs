@@ -139,8 +139,8 @@ fn refresh_button(ui: &mut Ui, busy: bool) -> bool {
     row().width_full().gap(10.).align(Align::Center).wrap(true).show(ui, |ui| {
         TextRole::Title1.emphasized().text(tr("Vault health")).show(ui);
         column().grow(1.).show(ui, |_| {});
-        refresh = button(if busy { tr("Checking…") } else { tr("Check again") }).icon(icons::get("sync"))
-            .disabled(busy).show(ui).clicked();
+        refresh = radix::form_button(if busy { tr("Checking…") } else { tr("Check again") })
+            .icon(icons::get("sync")).disabled(busy).show(ui).clicked();
     });
     refresh
 }
@@ -227,11 +227,13 @@ impl HealthPage {
                     }
                     if ids.len() > LIMIT {
                         row().gap(8.).align(Align::Center).show(ui, |ui| {
-                            if button(tr("Previous")).disabled(self.page == 0).show(ui).clicked() {
+                            if radix::form_button(tr("Previous")).disabled(self.page == 0).show(ui).clicked() {
                                 self.page -= 1;
                             }
                             text(format!("{} / {}", self.page + 1, ids.len().div_ceil(LIMIT))).show(ui);
-                            if button(tr("Next")).disabled((self.page + 1) * LIMIT >= ids.len()).show(ui).clicked() {
+                            if radix::form_button(tr("Next")).disabled((self.page + 1) * LIMIT >= ids.len())
+                                .show(ui).clicked()
+                            {
                                 self.page += 1;
                             }
                         });

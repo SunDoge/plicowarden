@@ -2,12 +2,12 @@ use super::radix;
 use crate::i18n::Messages;
 use crate::i18n::interpolate;
 use crate::{icons, model::Item};
-use plico::BoxShadow;
 use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
+use plico_ui::nova;
 
-pub(crate) const RADIUS: f32 = 8.;
 pub(crate) use super::radix::TextRole;
+pub(crate) use plico_ui::nova::RADIUS;
 pub(crate) use plico_ui::{ControlSize, SelectionState};
 
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
@@ -152,27 +152,16 @@ pub(crate) fn accent_soft(ui: &Ui) -> Color {
     })
 }
 
-/// Primary content surfaces use a soft shadow and hairline border.
 #[track_caller]
 pub fn surface() -> Flex {
-    plico_ui::group().elevation(Elevation {
-        contact: Some(BoxShadow {
-            offset_x: 0.,
-            offset_y: 4.,
-            blur: 14.,
-            spread: -2.,
-            color: Color::Literal(0x0f172a),
-            opacity: 0.08,
-        }),
-        ambient: None,
-    })
+    plico_ui::group().radius(nova::CARD_RADIUS)
 }
 
 /// Inset grouping surface used inside an already-white sheet or modal,
 /// preventing white-on-white double-card noise.
 #[track_caller]
 pub fn inset_card() -> Flex {
-    plico_ui::group().background(Color::Control)
+    surface().background(Color::Control)
 }
 
 #[rustfmt::skip]
@@ -247,32 +236,19 @@ pub(super) fn tool_response(
     ink: Color,
 ) -> Response {
     let tr = ui.translator();
-    radix::regular_icon(plico_ui::icon_button(tr(label), ControlSize::Large)).disabled(disabled)
-        .tooltip(tr(label)).show_children(ui, |ui| {
-            glyph(ui, name, 16., ink);
-        }).response
+    plico_ui::nova::icon_button(tr(label)).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
+        glyph(ui, name, 16., ink);
+    }).response
 }
 
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    let size = ControlSize::Regular;
-    radix::regular_button(plico_ui::action_style(
-        ui,
-        plico_ui::toolbar_button(tr(label), size),
-        size,
-    ))
-    .radius(6.)
+    nova::toolbar_button(ui, tr(label))
 }
 
 pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    let size = ControlSize::Regular;
-    radix::regular_icon(plico_ui::action_style(
-        ui,
-        plico_ui::icon_button(tr(label), size),
-        size,
-    ))
-    .radius(6.)
+    plico_ui::action_style(ui, nova::icon_button(tr(label)), ControlSize::Large).radius(RADIUS)
 }
 
 /// A labeled action with the same height as icon-only toolbar controls.

@@ -175,15 +175,15 @@ impl GeneratorSettings {
                 }
             }
             row().width_full().gap(10.).align(Align::Center).wrap(true).padding_top(2.).show(ui, |ui| {
-                if button(tr(generate_label)).icon(icons::get("sync")).height(34.).primary().show(ui).clicked() {
+                if radix::form_button(tr(generate_label)).icon(icons::get("sync")).primary().show(ui).clicked() {
                     self.generate(output);
                     ui.request_rebuild();
                 }
                 let copied = effects::is_copied(ui, feedback, "generator");
-                if button(if copied { tr("Copied") } else { tr(copy_label) })
+                if radix::form_button(if copied { tr("Copied") } else { tr(copy_label) })
                     .icon(icons::get(if copied { "check" } else { "copy" })).aria_label(tr(copy_label))
-                    .height(34.).radius(RADIUS)
-                    .background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel }).border(
+                    .radius(RADIUS).background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
+                    .border(
                     1.,
                     if copied { Color::Literal(0x86efac) } else { EDGE },
                 ).disabled(output.generated.is_empty() || busy).show(ui).clicked()

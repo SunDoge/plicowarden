@@ -75,9 +75,6 @@ pub struct SwitchField {
     pub binding: Setting,
     pub label: Msg,
     pub description: Description,
-    pub width: u32,
-    pub height: u32,
-    pub inset: u32,
     pub gap: u32,
 }
 
@@ -165,7 +162,7 @@ fn card_when(visible: Visibility, gap: u32, rows: Vec<Part>) -> Block {
     Block::Card {
         visible,
         gap,
-        padding: 14,
+        padding: 16,
         radius: 12,
         rows,
     }
@@ -178,9 +175,6 @@ fn switch(binding: Setting, label: Msg, description: Description) -> Part {
         binding,
         label,
         description,
-        width: 35,
-        height: 20,
-        inset: 2,
         gap: 4,
     })
 }

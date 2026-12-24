@@ -78,8 +78,8 @@ fn edit_field_with_action(
                     TextRole::Section.text(tr(label)).color(MUTED).show(ui);
                 }
                 if show_generate
-                    && button(tr("Generate a strong password")).icon(icons::get("sync")).ghost().height(24.)
-                        .show(ui).clicked()
+                    && radix::form_button(tr("Generate a strong password")).icon(icons::get("sync")).ghost()
+                        .height(24.).show(ui).clicked()
                 {
                     generate_clicked = true;
                 }
@@ -158,7 +158,9 @@ fn form(
                     TextRole::Callout.text(tr("Changes are encrypted before they leave this device.")).color(MUTED)
                         .show(ui);
                 });
-                if button(tr("Cancel editing")).icon(icons::get("close")).ghost().disabled(busy).show(ui).clicked() {
+                if radix::form_button(tr("Cancel editing")).icon(icons::get("close")).ghost().disabled(busy).show(ui)
+                    .clicked()
+                {
                     cancel = true;
                 }
             });
@@ -179,8 +181,8 @@ fn form(
             .justify(Justify::SpaceBetween).align(Align::Center).gap(10.).show(ui, |ui| {
                 let empty = draft.fields.get("name").is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
                 TextRole::Callout.text(if busy { tr("Saving…") } else { "" }).color(MUTED).show(ui);
-                if button(tr("Save item")).icon(icons::get("save")).primary().disabled(busy || empty || !authenticated)
-                    .show(ui).clicked()
+                if radix::form_button(tr("Save item")).icon(icons::get("save")).primary()
+                    .disabled(busy || empty || !authenticated).show(ui).clicked()
                 {
                     save = true;
                 }
@@ -270,7 +272,7 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
     plico_ui::settings_group().show(ui, |ui| {
         row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
             TextRole::Callout.text(tr("Custom fields")).weight(650).color(INK).show(ui);
-            if button(tr("Add custom field")).icon(icons::get("plus")).ghost().show(ui).clicked() {
+            if radix::form_button(tr("Add custom field")).icon(icons::get("plus")).ghost().show(ui).clicked() {
                 draft.custom.push(plicowarden_sdk::FieldView {
                     name: Some(String::new()),
                     value: Some(String::new()),
@@ -329,7 +331,7 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                         }
                         field.r#type = kind;
                     }
-                    if button(tr("Remove field")).icon(icons::get("close")).ghost().show(ui).clicked() {
+                    if radix::form_button(tr("Remove field")).icon(icons::get("close")).ghost().show(ui).clicked() {
                         remove = Some(index);
                     }
                 });

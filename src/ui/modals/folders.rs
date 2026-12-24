@@ -84,11 +84,8 @@ pub(super) fn manager(
         column().width_full().gap(2.).show(ui, |ui| {
             row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
                 TextRole::Title1.emphasized().text(tr("Folders")).show(ui);
-                if radix::regular_icon(plico_ui::icon_button(
-                    tr("Done"),
-                    ControlSize::Large,
-                )).focus_ring_offset(-2.).disabled(busy).show_children(ui, |ui| glyph(ui, "close", 16., MUTED))
-                    .response.clicked()
+                if plico_ui::nova::icon_button(tr("Done")).focus_ring_offset(-2.).disabled(busy)
+                    .show_children(ui, |ui| glyph(ui, "close", 16., MUTED)).response.clicked()
                 {
                     state = false;
                 }

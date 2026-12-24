@@ -159,8 +159,8 @@ fn empty_state(ui: &mut Ui, query: &mut String, unfiltered: bool) {
             tr("Try a different keyword or clear the search filter.")
         }).color(MUTED).show(ui);
         if !unfiltered
-            && button(tr("Clear filter")).height(28.).radius(RADIUS).background(Color::Control).border(1., EDGE)
-                .show(ui).clicked()
+            && radix::form_button(tr("Clear filter")).height(28.).radius(RADIUS).background(Color::Control)
+                .border(1., EDGE).show(ui).clicked()
         {
             query.clear();
             ui.request_rebuild();

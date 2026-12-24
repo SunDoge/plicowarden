@@ -85,19 +85,18 @@ impl Warden {
         // the modal's hairline border outside the clipped content.
         let border = 1u16;
         let metrics = ui.theme().metrics;
-        let inner_radius = metrics.inset_radius(metrics.surface_radius(), border);
-        // Settings is a full sheet of controls; an enter animation over that
-        // much content reads as a stutter. It opens and closes in one step,
-        // like a system settings window.
-        let response = modal(tr("Settings"), self.settings.open).width(width).padding(f32::from(border))
-            .motion(plico::Motion::None).show(ui, |ui| {
+        let inner_radius = metrics.inset_radius(plico_ui::nova::CARD_RADIUS as u16, border);
+        let response = plico_ui::nova::dialog(tr("Settings"), self.settings.open).width(width)
+            .padding(f32::from(border)).show(ui, |ui| {
                 let pages = &*crate::settings_schema::PAGES;
                 column().width_full().height(height).radius(f32::from(inner_radius)).clip(true).show(ui, |ui| {
                     row().width_full().height(42.).shrink(0.).padding_x(sheet.inset as f32).align(Align::Center)
                         .gap(12.).show(ui, |ui| {
                             TextRole::Title3.emphasized().text(tr("Settings")).color(INK).show(ui);
                             spacer().show(ui);
-                            if button(tr("Close settings")).icon(icons::get("close")).ghost().show(ui).clicked() {
+                            if radix::form_button(tr("Close settings")).icon(icons::get("close")).ghost().show(ui)
+                                .clicked()
+                            {
                                 self.settings.open = false;
                             }
                         });
@@ -142,7 +141,7 @@ impl Warden {
         if modal(tr("Flight Recorder"), self.settings.flight_recorder_open)
             .width((ui.viewport_width() - 48.).clamp(240., 440.)).show(ui, |ui| {
                 self.show_flight_recorder(ui);
-                if button(tr("Close Flight Recorder")).ghost().show(ui).clicked() {
+                if radix::form_button(tr("Close Flight Recorder")).ghost().show(ui).clicked() {
                     self.settings.flight_recorder_open = false;
                 }
             }).dismissed()
@@ -178,7 +177,7 @@ fn recorder(
 
     let action = match status {
         Status::Unavailable => return None,
-        Status::Idle => button(tr("Start recording")).primary().show(ui).clicked().then_some(Action::Start),
+        Status::Idle => radix::form_button(tr("Start recording")).primary().show(ui).clicked().then_some(Action::Start),
         Status::Recording(deadline) => {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let seconds = remaining.as_millis().div_ceil(1_000);
@@ -188,12 +187,12 @@ fn recorder(
                 seconds % 60
             )).show(ui);
             ui.request_rebuild_at(ui.now() + remaining.min(std::time::Duration::from_secs(1)));
-            button(tr("Stop recording")).show(ui).clicked().then_some(Action::Stop)
+            radix::form_button(tr("Stop recording")).show(ui).clicked().then_some(Action::Stop)
         }
         Status::Ready => {
             let label = if exporting { "Saving recording…" } else { "Save recording…" };
-            let export = button(tr(label)).primary().disabled(exporting).show(ui).clicked();
-            let discard = button(tr("Discard recording")).ghost().disabled(exporting).show(ui).clicked();
+            let export = radix::form_button(tr(label)).primary().disabled(exporting).show(ui).clicked();
+            let discard = radix::form_button(tr("Discard recording")).ghost().disabled(exporting).show(ui).clicked();
             export.then_some(Action::Export).or(discard.then_some(Action::Discard))
         }
     };

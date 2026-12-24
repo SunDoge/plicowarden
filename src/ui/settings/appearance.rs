@@ -69,7 +69,8 @@ pub(super) fn scale_controls(ui: &mut Ui, factor: f64) -> Option<f64> {
                 let label = format!("{preset}%");
                 let active = current_percent == preset;
                 ui.keyed(preset as u64, |ui| {
-                    let control = button(&label).height(radix::COMPACT).padding_x(9.).radius(RADIUS).font_size(12.);
+                    let control = radix::form_button(&label).height(radix::COMPACT).padding_x(9.).radius(RADIUS)
+                        .font_size(12.);
                     let control = if active {
                         control.background(Color::Selection).border(1., Color::Accent).text_color(Color::Accent)
                     } else {

@@ -3381,3 +3381,40 @@ fn generator_keeps_native_fields_and_mode_specific_options() {
     assert!(ui.view().generator.options.username_capitalize);
     assert!(ui.view().generator.options.capitalize);
 }
+
+#[test]
+fn settings_and_palette_zoom_only_when_motion_is_enabled() {
+    use plico_renderer::PaintCommand;
+    use plico_tree::TreeTester;
+    use std::time::Duration;
+
+    for reduced in [false, true] {
+        let mut ui = TreeTester::new(Warden::default());
+        ui.resize(1200, 840);
+        ui.set_reduced_motion(reduced);
+        let zoomed = |ui: &TreeTester<Warden>| {
+            ui.scene.flattened().commands.iter().any(|command| {
+                matches!(command, PaintCommand::Fill { shape, transform, .. }
+                    if shape.continuous_geometry().is_some_and(|g| g.rect.width() > 300.)
+                        && (0.95..1.).contains(&transform.as_coeffs()[0]))
+            })
+        };
+        for (trigger, child) in [
+            ("Settings", "Close settings"),
+            ("Search or run a command", "Search vault or commands"),
+        ] {
+            ui.click_button(trigger);
+            ui.advance(Duration::from_millis(35));
+            assert!(ui.find(child).is_some(), "{trigger}");
+            assert_eq!(zoomed(&ui), !reduced, "entering {trigger}");
+            ui.advance(Duration::from_millis(150));
+            assert!(!zoomed(&ui));
+            ui.press_key("Escape");
+            ui.advance(Duration::from_millis(35));
+            assert_eq!(zoomed(&ui), !reduced, "exiting {trigger}");
+            ui.advance(Duration::from_millis(150));
+            assert!(ui.find(child).is_none(), "{trigger}");
+            assert!(!zoomed(&ui));
+        }
+    }
+}

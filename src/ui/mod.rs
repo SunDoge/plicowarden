@@ -212,7 +212,8 @@ impl Warden {
             self.show_sync_progress_float(ui, header_height);
         }
         let toast = self.session.sends.take_copy_toast(ui);
-        radix::toast_region(ui, toast);
+        let tr = ui.translator();
+        plico_ui::nova::toast_region(toast, tr("Close toast"), crate::icons::get("close")).show(ui);
         if let Some(action) = self.notifications.show(ui, header_height) {
             self.apply_notification(action);
         }

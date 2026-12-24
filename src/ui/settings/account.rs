@@ -33,10 +33,14 @@ pub(super) fn profile(
     });
     divider().show(ui);
     row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-        if button(tr("Sync now")).icon(icons::get("sync")).ghost().disabled(!authenticated || busy).show(ui).clicked() {
+        if radix::form_button(tr("Sync now")).icon(icons::get("sync")).ghost().disabled(!authenticated || busy).show(ui)
+            .clicked()
+        {
             action = Some(ProfileAction::Sync);
         }
-        if button(tr("Manage accounts")).icon(icons::get("person")).ghost().disabled(busy).show(ui).clicked() {
+        if radix::form_button(tr("Manage accounts")).icon(icons::get("person")).ghost().disabled(busy).show(ui)
+            .clicked()
+        {
             action = Some(ProfileAction::Accounts);
         }
     });
@@ -99,7 +103,8 @@ pub(super) fn session_actions(ui: &mut Ui, minutes: u32, authenticated: bool, bu
 
     TextRole::Callout.text(idle_lock_label(ui, minutes)).color(MUTED).show(ui);
     row().width_full().gap(10.).wrap(true).show(ui, |ui| {
-        if button(tr("Lock vault")).icon(icons::get("lock")).ghost().disabled(!authenticated || busy).show(ui).clicked()
+        if radix::form_button(tr("Lock vault")).icon(icons::get("lock")).ghost().disabled(!authenticated || busy)
+            .show(ui).clicked()
         {
             lock = true;
         }
