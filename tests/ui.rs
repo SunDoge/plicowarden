@@ -2379,6 +2379,87 @@ fn send_list_filters_and_requires_confirmation_before_deleting() {
     assert!(ui.view().commands.iter().any(|cmd|matches!(cmd,HostCommand::Account{request,..} if matches!(request.as_ref(),Request::Send(Action::Delete(target)) if *target==id))));
 }
 
+#[test]
+fn send_copy_replays_motion_and_accepts_pointer_dismissal() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Event, Reply, Request, service::sends::Action};
+    use std::time::Duration;
+    let mut ui = Tester::new(
+        PreviewConfig {
+            screen: "send".into(),
+            ..Default::default()
+        }
+        .app(),
+        960,
+        720,
+    )
+    .unwrap();
+    let close = |ui: &Tester<Warden>| {
+        ui.snapshot()
+            .exposed_nodes()
+            .into_iter()
+            .find(|n| n.label.as_deref() == Some("Close toast"))
+            .unwrap()
+            .bounds
+    };
+    let pointer = |ui: &mut Tester<Warden>, label: &str| {
+        ui.execute(Command::PointerClick {
+            role: "button".into(),
+            label: label.into(),
+            occurrence: None,
+        })
+        .unwrap()
+    };
+    for _ in 0..2 {
+        pointer(&mut ui, "Copy link");
+        ui.update_view(|app| {
+            let ticket = app
+                .commands
+                .drain(..)
+                .find_map(|cmd| match cmd {
+                    HostCommand::Account { ticket, request }
+                        if matches!(*request, Request::Send(Action::CopyLink(_))) =>
+                    {
+                        Some(ticket)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            app.apply(Event {
+                ticket,
+                result: Ok(Reply::Copied),
+            });
+        })
+        .unwrap();
+        ui.advance(Duration::from_millis(50)).unwrap();
+        let entering = close(&ui);
+        ui.advance(Duration::from_millis(180)).unwrap();
+        let settled = close(&ui);
+        assert!(entering[1] > settled[1] + 4., "{entering:?} {settled:?}");
+        assert_eq!(
+            ui.snapshot()
+                .exposed_nodes()
+                .iter()
+                .filter(|n| n.label.as_deref() == Some("Close toast"))
+                .count(),
+            1
+        );
+    }
+    let settled = close(&ui);
+    ui.execute(Command::PointerMove {
+        x: f64::from(settled[0] + settled[2]) * 0.5,
+        y: f64::from(settled[1] + settled[3]) * 0.5,
+    })
+    .unwrap();
+    ui.advance(Duration::from_secs(6)).unwrap();
+    assert_eq!(settled, close(&ui));
+    pointer(&mut ui, "Close toast");
+    ui.advance(Duration::from_millis(50)).unwrap();
+    assert!(close(&ui)[0] > settled[0]);
+    ui.advance(Duration::from_millis(200)).unwrap();
+    assert!(!has_copy_toast(&ui));
+}
+
 fn has_copy_toast(ui: &Tester<Warden>) -> bool {
     ui.snapshot()
         .exposed_nodes()

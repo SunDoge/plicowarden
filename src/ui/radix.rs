@@ -224,21 +224,72 @@ pub(super) fn actions() -> plico_tree::widgets::Flex {
 #[rustfmt::skip]
 #[plico_tree::component]
 pub(super) fn toast_region(ui: &mut Ui, next: Option<plico::widgets::Toast>) {
-    use plico_tree::prelude::{Component, Justify, ToastHost, toast_viewport};
+    use plico::widgets::ToastHost;
     ui.local(
-        || None::<ToastHost>,
-        |slot, ui| {
+        || (0u64, None::<ToastHost>),
+        |(serial, slot), ui| {
+            // One notification at a time. A fresh mount replays both entry and
+            // the live announcement even when the previous message was identical.
             if let Some(toast) = next {
-                slot.get_or_insert_with(ToastHost::default).add(toast);
+                *serial = serial.wrapping_add(1);
+                slot.insert(ToastHost::default()).add(toast);
             }
-            let Some(host) = slot else { return };
-            // Anchor the absolute viewport without reserving any space in the page.
-            let visible = column().absolute_bottom_right(0., 0.).width_full().height(0.).align(Align::End)
-                .justify(Justify::End).show(ui, |ui| toast_viewport(host).show(ui)).inner;
-            if !visible {
+            if let Some(host) = slot
+                && !toast_card(ui, host, *serial)
+            {
                 *slot = None;
-                ui.request_rebuild();
             }
         },
     );
+}
+
+// Desktop geometry and motion follow shadcn/ui toast.tsx (shadcn@2.3.0)
+// and Radix Toast's pause/resume and dismissal behavior.
+#[rustfmt::skip]
+#[plico_tree::component]
+fn toast_card(ui: &mut Ui, host: &mut plico::widgets::ToastHost, serial: u64) -> bool {
+    use super::Messages;
+    use plico_tree::prelude::*;
+    let now = ui.now();
+    let duration = if ui.display_preferences().reduce_motion { 0 } else { 200 };
+    let (frames, _) = host.step_frame(now, duration);
+    let Some(frame) = frames.first() else {
+        return false;
+    };
+    let width = (ui.viewport_width() - 32.).clamp(0., 388.);
+    let offset = 1. - frame.value;
+    let (right, bottom) = if frame.exiting { (16. - (width + 16.) * offset, 16.) } else { (16., 16. - 112. * offset) };
+    let mut close = false;
+    let mut action = false;
+    let mut held = false;
+    let tr = ui.translator();
+    column().key(serial).absolute_bottom_right(right, bottom).width(width).track_hover().radius(8.)
+        .background(Color::Panel).border(1., Color::Border).padding(24.).padding_right(36.).gap(4.)
+        .aria_log("Toasts").show(ui, |ui| {
+            held = ui.hover_within();
+            TextRole::Headline.text(frame.title.as_str()).color(frame.accent).show(ui);
+            if let Some(description) = &frame.description {
+                TextRole::Body.text(description.as_str()).color(Color::Muted).show(ui);
+            }
+            if let Some(label) = &frame.action {
+                action = button(label.as_str()).show(ui).clicked();
+            }
+            let response = button_base(tr("Close toast")).absolute_right(8., 8.).size(24., 24.).radius(4.).center()
+                .hover_background(Color::Control).show_children(ui, |ui| {
+                    icon(crate::icons::get("close")).size(16., 16.).color(Color::Muted).show(ui);
+                });
+            close = response.clicked();
+            held |= response.focused();
+        });
+    let ids = std::slice::from_ref(&frame.id);
+    let result = host.finish_frame(now, held, if action { ids } else { &[] }, if close { ids } else { &[] });
+    if result.state_changed {
+        ui.request_rebuild();
+    }
+    if result.animating {
+        ui.request_animation_frame();
+    } else if let Some(at) = result.next_expiry {
+        ui.request_rebuild_at(at);
+    }
+    result.has_visible
 }

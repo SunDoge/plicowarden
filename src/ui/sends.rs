@@ -88,6 +88,7 @@ impl SendPage {
         };
         Some(Toast {
             id: "send-copy".into(),
+            timeout_ms: 5000,
             kind,
             description: Some(description),
             ..Toast::message(title)
