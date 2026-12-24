@@ -6,622 +6,157 @@ use crate::{
 use plico_tree::prelude::*;
 use plicowarden_sdk::Request;
 
-#[component]
-fn approval_detail_row(ui: &mut Ui, label: &str, value: &str) {
-    row()
-        .width_full()
-        .min_height(27.)
-        .align(Align::Center)
-        .gap(12.)
-        .show(ui, |ui| {
-            column().width(92.).shrink(0.).show(ui, |ui| {
-                TextRole::Subheadline
-                    .text(ui.msg(label))
-                    .color(MUTED)
-                    .show(ui);
-            });
-            column().width(0.).grow(1.).show(ui, |ui| {
-                TextRole::Callout
-                    .text(value)
-                    .weight(550)
-                    .ellipsis(true)
-                    .show(ui);
-            });
-        });
-}
+use plicowarden_sdk::service::VaultFolder;
+mod approvals;
+mod folders;
+use folders::{FolderAction, MoveAction};
 
 impl Warden {
-    #[component]
-    pub(crate) fn show_accounts_modal(&mut self, ui: &mut Ui) {
-        let mut state = std::mem::take(&mut self.accounts_modal_open);
-        if modal(ui.msg("Accounts"), state)
-            .width(520.)
-            .show(ui, |ui| {
-                TextRole::Title2
-                    .emphasized()
-                    .text(ui.msg("Accounts"))
-                    .show(ui);
-                TextRole::Callout
-                    .text(ui.msg("Saved accounts stay encrypted on this device."))
-                    .color(MUTED)
-                    .show(ui);
-                if self.saved_accounts.is_empty() {
-                    surface().padding(18.).gap(4.).show(ui, |ui| {
-                        TextRole::Label.text(ui.msg("No saved accounts")).show(ui);
-                        TextRole::Callout
-                            .text(ui.msg("Add an account to unlock it without signing in again."))
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                }
-                for account in self.saved_accounts.clone() {
-                    let server = account
-                        .config
-                        .server_url
-                        .as_deref()
-                        .unwrap_or(&account.config.region);
-                    let current = self.active_account_id.as_deref() == Some(account.id.as_str());
-                    let initial = account_initial(&account.config.email).to_string();
-                    let label = format!("Unlock account {} on {}", account.config.email, server);
-                    ui.keyed(crate::model::business_key(&account.id), |ui| {
-                        row()
-                            .width_full()
-                            .align(Align::Center)
-                            .gap(8.)
-                            .show(ui, |ui| {
-                                if quiet_nav(label, current)
-                                    .width(0.)
-                                    .grow(1.)
-                                    .height(64.)
-                                    .disabled(self.busy)
-                                    .show_children(ui, |ui| {
-                                        row().width_full().align(Align::Center).gap(10.).show(
-                                            ui,
-                                            |ui| {
-                                                avatar(&initial)
-                                                    .size(32.)
-                                                    .colors(Color::Control, INK)
-                                                    .show(ui);
-                                                column()
-                                                    .width(0.)
-                                                    .grow(1.)
-                                                    .min_width(0.)
-                                                    .gap(3.)
-                                                    .show(ui, |ui| {
-                                                        TextRole::Label
-                                                            .text(&account.config.email)
-                                                            .color(INK)
-                                                            .ellipsis(true)
-                                                            .show(ui);
-                                                        TextRole::Callout
-                                                            .text(server)
-                                                            .color(MUTED)
-                                                            .ellipsis(true)
-                                                            .show(ui);
-                                                    });
-                                                if current {
-                                                    row()
-                                                        .padding_x(7.)
-                                                        .padding_y(3.)
-                                                        .radius(RADIUS)
-                                                        .corner_smoothing(0.)
-                                                        .border(1., Color::Border)
-                                                        .show(ui, |ui| {
-                                                            TextRole::Caption
-                                                                .text(ui.msg("Current"))
-                                                                .weight(600)
-                                                                .color(MUTED)
-                                                                .show(ui);
-                                                        });
-                                                }
-                                            },
-                                        );
-                                    })
-                                    .response
-                                    .clicked()
-                                {
-                                    self.choose_account(&account);
-                                    state = false;
-                                }
-                                if button(ui.msg("Forget"))
-                                    .icon(icons::get("trash"))
-                                    .aria_label(format!(
-                                        "Forget account {} on {}",
-                                        account.config.email, server
-                                    ))
-                                    .ghost()
-                                    .disabled(self.busy)
-                                    .show(ui)
-                                    .clicked()
-                                {
-                                    self.request(Request::ForgetAccount(account.id.clone()));
-                                    state = false;
-                                }
-                            });
-                    });
-                }
-                if button(ui.msg("Add account"))
-                    .icon(icons::get("plus"))
-                    .width_full()
-                    .disabled(self.busy)
-                    .show(ui)
-                    .clicked()
-                {
-                    self.add_account();
-                    state = false;
-                }
-            })
-            .dismissed()
-        {
-            state = false;
-        }
-        self.accounts_modal_open = state;
-    }
-
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_move_dialog(&mut self, ui: &mut Ui) {
-        let mut state = std::mem::take(&mut self.move_modal_open);
-        let mut confirmed = false;
-        if modal(ui.msg("Move to folder"), state)
-            .width(440.)
-            .show(ui, |ui| {
-                TextRole::Title2
-                    .emphasized()
-                    .text(ui.msg("Move to folder"))
-                    .show(ui);
-                TextRole::Body
-                    .text(format!(
-                        "Choose a destination for {} item{}.",
-                        self.move_ids.len(),
-                        if self.move_ids.len() == 1 { "" } else { "s" }
-                    ))
-                    .color(MUTED)
-                    .show(ui);
-                TextRole::Label.text(ui.msg("Destination folder")).show(ui);
-                let mut folders = vec![(String::new(), "No folder".to_owned())];
-                folders.extend(
-                    self.folders
-                        .iter()
-                        .map(|folder| (folder.id.clone(), folder.name.clone())),
-                );
-                column().width_full().disabled(self.busy).show(ui, |ui| {
-                    picker(ui, "Destination folder", &mut self.move_folder, &folders);
-                });
-                if copyable_error(ui, &self.error) {
-                    self.commands
-                        .push(HostCommand::CopyError(self.error.clone()));
-                }
-                row()
-                    .width_full()
-                    .gap(10.)
-                    .justify(Justify::End)
-                    .show(ui, |ui| {
-                        if button(ui.msg("Cancel"))
-                            .aria_label("Cancel move")
-                            .ghost()
-                            .radius(RADIUS)
-                            .show(ui)
-                            .clicked()
-                        {
-                            state = false;
-                        }
-                        if button(ui.msg("Move"))
-                            .aria_label("Move selected items")
-                            .icon(icons::get("folder"))
-                            .primary()
-                            .radius(RADIUS)
-                            .disabled(self.busy || self.move_ids.is_empty())
-                            .show(ui)
-                            .clicked()
-                        {
-                            confirmed = true;
-                        }
-                    });
-            })
-            .dismissed()
-        {
-            state = false;
-        }
-        self.move_modal_open = state;
-        if confirmed {
-            self.move_items();
+        let session = &mut self.session;
+        match folders::move_dialog(ui, &mut session.move_modal_open, session.move_ids.len(), &session.folders,
+            &mut session.move_folder, self.busy, &self.error) {
+            Some(MoveAction::Confirm) => self.move_items(),
+            Some(MoveAction::CopyError) => self.commands.push(HostCommand::CopyError(self.error.clone())),
+            None => {}
         }
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_folder_manager(&mut self, ui: &mut Ui) {
-        let mut state = std::mem::take(&mut self.folders_modal_open);
-        if modal(ui.msg("Folders"), state)
-            .width(560.)
-            .show(ui, |ui| {
-                TextRole::Title1
-                    .emphasized()
-                    .text(ui.msg("Folders"))
-                    .show(ui);
-                text(ui.msg("Organize your personal vault. Folder names are encrypted."))
-                    .color(MUTED)
-                    .show(ui);
-                let list_height = (self.folders.len() as f32 * 42.).clamp(42., 360.);
-                scroll()
-                    .width_full()
-                    .height(list_height)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        for folder in self.folders.clone() {
-                            ui.keyed(crate::model::business_key(&folder.id), |ui| {
-                                row()
-                                    .width_full()
-                                    .gap(8.)
-                                    .align(Align::Center)
-                                    .show(ui, |ui| {
-                                        let value = self
-                                            .folder_names
-                                            .entry(folder.id.clone())
-                                            .or_insert_with(|| folder.name.clone());
-                                        text_input(ui.msg("Folder name"), value)
-                                            .width(0.)
-                                            .grow(1.)
-                                            .disabled(self.busy)
-                                            .show(ui);
-                                        let name = value.clone();
-                                        if button(ui.msg("Rename"))
-                                            .icon(icons::get("edit"))
-                                            .ghost()
-                                            .disabled(
-                                                self.busy
-                                                    || name.trim().is_empty()
-                                                    || name.trim() == folder.name,
-                                            )
-                                            .show(ui)
-                                            .clicked()
-                                        {
-                                            self.request(Request::Folder {
-                                                id: Some(folder.id.clone()),
-                                                name,
-                                                delete: false,
-                                            });
-                                        }
-                                        if button(ui.msg("Delete folder"))
-                                            .icon(icons::get("trash"))
-                                            .ghost()
-                                            .disabled(self.busy)
-                                            .show(ui)
-                                            .clicked()
-                                        {
-                                            self.ask(&folder.id, "deleteFolder");
-                                            state = false;
-                                        }
-                                    });
-                            });
-                        }
-                    });
-                row().width_full().gap(8.).show(ui, |ui| {
-                    text_input(ui.msg("New folder name"), &mut self.folder_name)
-                        .placeholder(ui.msg("New folder"))
-                        .width(0.)
-                        .grow(1.)
-                        .disabled(self.busy)
-                        .show(ui);
-                    if button(ui.msg("Create folder"))
-                        .icon(icons::get("plus"))
-                        .primary()
-                        .disabled(self.busy || self.folder_name.trim().is_empty())
-                        .show(ui)
-                        .clicked()
-                    {
-                        let name = std::mem::take(&mut self.folder_name);
-                        self.request(Request::Folder {
-                            id: None,
-                            name,
-                            delete: false,
-                        });
-                    }
-                });
-                if copyable_error(ui, &self.error) {
-                    self.commands
-                        .push(HostCommand::CopyError(self.error.clone()));
-                }
-                if button(ui.msg("Done"))
-                    .icon(icons::get("check"))
-                    .ghost()
-                    .disabled(self.busy)
-                    .show(ui)
-                    .clicked()
-                {
-                    state = false;
-                }
-            })
-            .dismissed()
-        {
-            state = false;
+        let session = &mut self.session;
+        match folders::manager(ui, &mut session.folders_modal_open, &session.folders, &mut session.folder_names,
+            &mut session.folder_name, self.busy, &self.error) {
+            Some(FolderAction::Save(id, name)) => self.request(Request::Folder {
+                id,
+                name,
+                delete: false,
+            }),
+            Some(FolderAction::Delete(id)) => self.ask(&id, "deleteFolder"),
+            Some(FolderAction::CopyError) => self.commands.push(HostCommand::CopyError(self.error.clone())),
+            None => {}
         }
-        self.folders_modal_open = state;
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_confirm_modal(&mut self, ui: &mut Ui) {
-        let (id, action) = self.confirm_action.clone().unwrap_or_default();
-        let attachment = self.attachment_delete.clone();
-        let mut state = std::mem::take(&mut self.confirm_modal_open);
-        if self.confirm_action.is_none() && attachment.is_none() {
-            state = false;
-        }
-        let attachment_message = attachment
-            .as_ref()
-            .map(|(_, _, name)| format!("Remove {name} from this item? This cannot be undone."));
-        let (title, message, label) = match action.as_str() {
-            _ if attachment.is_some() => (
-                "Delete attachment?",
-                attachment_message.as_deref().unwrap_or_default(),
-                "Delete attachment permanently",
-            ),
-            "purge" => (
-                "Delete permanently?",
-                "This removes the encrypted item from your server. This cannot be undone.",
-                "Delete permanently",
-            ),
-            "deleteFolder" => (
-                "Delete folder?",
-                "Items will remain in your vault without this folder.",
-                "Delete folder",
-            ),
-            _ => (
-                "Move item to trash?",
-                "You can restore it from Trash later.",
-                "Move to trash",
-            ),
-        };
-        if modal(title, state)
-            .width(480.)
-            .show(ui, |ui| {
-                TextRole::Title2.emphasized().text(ui.msg(title)).show(ui);
-                text(message).color(MUTED).show(ui);
-                row()
-                    .width_full()
-                    .justify(Justify::End)
-                    .gap(10.)
-                    .show(ui, |ui| {
-                        if button(ui.msg("Cancel"))
-                            .icon(icons::get("close"))
-                            .ghost()
-                            .show(ui)
-                            .clicked()
-                        {
-                            state = false;
-                        }
-                        if button(ui.msg(label))
-                            .icon(icons::get("trash"))
-                            .primary()
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                        {
-                            state = false;
-                            if let Some((id, attachment, _)) = &attachment {
-                                self.request(Request::DeleteAttachment {
-                                    id: id.clone(),
-                                    attachment: attachment.clone(),
-                                });
-                            } else if action == "deleteFolder" {
-                                self.request(Request::Folder {
-                                    id: Some(id.clone()),
-                                    name: String::new(),
-                                    delete: true,
-                                });
-                            } else {
-                                self.action(&id, &action);
-                            }
-                        }
+        let session = &mut self.session;
+        let attachment = session.attachment_delete.as_ref();
+        let confirm = session.confirm_action.as_ref();
+        if confirmation(ui, &mut session.confirm_modal_open, confirm.map(|(_, a)| a.as_str()),
+            attachment.map(|(_, _, name)| name.as_str()), self.busy) {
+            if let Some((id, attachment, _)) = session.attachment_delete.take() {
+                self.request(Request::DeleteAttachment { id, attachment });
+            } else if let Some((id, action)) = session.confirm_action.clone() {
+                if action == "deleteFolder" {
+                    self.request(Request::Folder {
+                        id: Some(id),
+                        name: String::new(),
+                        delete: true,
                     });
-            })
-            .dismissed()
-        {
-            state = false;
+                } else {
+                    self.action(&id, &action);
+                }
+            }
         }
-        if !state {
-            self.attachment_delete = None;
+        if !self.session.confirm_modal_open {
+            self.session.attachment_delete = None;
         }
-        self.confirm_modal_open = state;
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_ssh_approval(&mut self, ui: &mut Ui) {
-        let approval = self.ssh_approvals.front().cloned();
-        let mut state = std::mem::take(&mut self.ssh_modal_open);
-        if approval.is_none() {
-            state = false;
-        }
-        let mut decision = None;
-        if modal(ui.msg("SSH signing request"), state)
-            .width(560.)
-            .show(ui, |ui| {
-                TextRole::Title2.emphasized().text(ui.msg("SSH signing request"))
-                    .show(ui);
-                let Some(approval) = approval.as_ref() else {
-                    return;
-                };
-                column().gap(16.).width_full().show(ui, |ui| {
-                    TextRole::Title1.emphasized().text(ui.msg("Allow one SSH signature?"))
-                        .show(ui);
-                    TextRole::Title2.emphasized().text(&approval.name).show(ui);
-                    TextRole::Body.text(&approval.fingerprint).show(ui);
-                    if let Some(pid) = approval.process_id {
-                        text(format!("{} {pid}", ui.msg("Local client PID")))
-                            .color(MUTED)
-                            .show(ui);
-                    }
-                    text(ui.msg("The destination and purpose are not verified. Only allow a request you just initiated. This request expires after 30 seconds."))
-                        .color(MUTED)
-                        .show(ui);
-                    row()
-                        .gap(12.)
-                        .justify(Justify::End)
-                        .width_full()
-                        .show(ui, |ui| {
-                            if button(ui.msg("Deny SSH signature"))
-                                .icon(icons::get("close"))
-                                .show(ui)
-                                .clicked()
-                            {
-                                decision = Some(false);
-                            }
-                            if button(ui.msg("Allow SSH signature once"))
-                                .icon(icons::get("check"))
-                                .primary()
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
-                            {
-                                decision = Some(true);
-                            }
-                        });
-                });
-            })
-            .dismissed()
+        let ssh = &mut self.session.ssh;
+        if let Some(allow) =
+            approvals::ssh(ui, &mut ssh.modal_open, ssh.approvals.front(), self.busy)
+            && let Some(approval) = ssh.approvals.front()
         {
-            state = false;
-        }
-        if !state && decision.is_none() {
-            decision = Some(false);
-        }
-        self.ssh_modal_open = state;
-        if let (Some(allow), Some(approval)) = (decision, approval) {
-            self.decide_ssh(approval.id, allow);
+            let id = approval.id;
+            self.decide_ssh(id, allow);
             ui.request_rebuild();
         }
     }
 
+    #[rustfmt::skip]
     #[component]
     pub(crate) fn show_auth_request(&mut self, ui: &mut Ui) {
-        let request = self.auth_requests.front().cloned();
-        let mut state = std::mem::take(&mut self.auth_request_modal_open);
-        if request.is_none() {
-            state = false;
-        }
-        let mut decision = None;
-        if modal(ui.msg("Sign-in request"), state)
-            .width(520.)
-            .show(ui, |ui| {
-                TextRole::Title2
-                    .emphasized()
-                    .text(ui.msg("Sign-in request"))
-                    .show(ui);
-                let Some(request) = request.as_ref() else {
-                    return;
-                };
-                column().gap(16.).width_full().show(ui, |ui| {
-                    row()
-                        .gap(12.)
-                        .align(Align::Center)
-                        .width_full()
-                        .show(ui, |ui| {
-                            column()
-                                .size(38., 38.)
-                                .shrink(0.)
-                                .radius(RADIUS)
-                                .background(Color::Control)
-                                .center()
-                                .show(ui, |ui| {
-                                    glyph(ui, "shield", 19., Color::Accent);
-                                });
-                            column()
-                                .width(0.)
-                                .grow(1.)
-                                .min_width(0.)
-                                .gap(3.)
-                                .show(ui, |ui| {
-                                    TextRole::Title1
-                                        .emphasized()
-                                        .text(ui.msg("Are you trying to sign in?"))
-                                        .show(ui);
-                                    TextRole::Callout.text(format!(
-                                        "A device wants to open {} without the master password.",
-                                        self.account_email
-                                    ))
-                                    .color(MUTED)
-                                    .show(ui);
-                                });
-                        });
-                    column()
-                        .width_full()
-                        .gap(0.)
-                        .padding(12.)
-                        .radius(RADIUS)
-                        .background(Color::Control)
-                        .show(ui, |ui| {
-                            approval_detail_row(ui, "Device", &request.device_type);
-                            approval_detail_row(ui, "IP address", &request.ip_address);
-                            if let Some(country) = &request.country {
-                                approval_detail_row(ui, "Location", country);
-                            }
-                            if let Some(created) = &request.created {
-                                approval_detail_row(ui, "Asked", created);
-                            }
-                            approval_detail_row(ui, "Server", &self.login_server_target());
-                        });
-                    column().width_full().gap(6.).show(ui, |ui| {
-                        TextRole::Subheadline
-                            .text(ui.msg("Fingerprint phrase"))
-                            .weight(650)
-                            .color(MUTED)
-                            .show(ui);
-                        column().width_full().selectable(true).show(ui, |ui| {
-                            TextRole::Body
-                                .text(&request.fingerprint)
-                                .weight(650)
-                                .show(ui);
-                        });
-                        TextRole::Subheadline
-                            .text(ui.msg(
-                                "Approve only if this phrase matches the one on the other device.",
-                            ))
-                            .color(MUTED)
-                            .show(ui);
-                    });
-                    row()
-                        .gap(10.)
-                        .justify(Justify::End)
-                        .width_full()
-                        .show(ui, |ui| {
-                            if button(ui.msg("Deny"))
-                                .icon(icons::get("close"))
-                                .disabled(self.busy)
-                                .show(ui)
-                                .clicked()
-                            {
-                                decision = Some(false);
-                            }
-                            if button(if self.busy {
-                                ui.msg("Answering…")
-                            } else {
-                                ui.msg("Approve")
-                            })
-                            .icon(icons::get("check"))
-                            .primary()
-                            .disabled(self.busy)
-                            .show(ui)
-                            .clicked()
-                            {
-                                decision = Some(true);
-                            }
-                        });
-                });
-            })
-            .dismissed()
+        let session = &mut self.session;
+        if let Some(approve) = approvals::sign_in(
+            ui,
+            &mut session.auth_request_modal_open,
+            session.auth_requests.front(),
+            &session.account_email,
+            &self.login,
+            self.busy,
+        ) && let Some(request) = session.auth_requests.front()
         {
-            state = false;
-        }
-        if !state && decision.is_none() && !self.busy {
-            decision = Some(false);
-        }
-        self.auth_request_modal_open = state;
-        if let (Some(approve), Some(request)) = (decision, request) {
-            self.auth_request_modal_open = true;
-            self.request(Request::AnswerAuthRequest {
-                id: request.id,
-                approve,
-            });
+            let id = request.id.clone();
+            session.auth_request_modal_open = true;
+            self.request(Request::AnswerAuthRequest { id, approve });
             ui.request_rebuild();
         }
     }
+}
+
+#[rustfmt::skip]
+#[component]
+fn confirmation(
+    ui: &mut Ui,
+    open: &mut bool,
+    command: Option<&str>,
+    attachment: Option<&str>,
+    busy: bool,
+) -> bool {
+    let tr = ui.translator();
+    let mut state = *open && (command.is_some() || attachment.is_some());
+    let mut confirmed = false;
+    let attachment_message =
+        attachment.map(|name| format!("Remove {name} from this item? This cannot be undone."));
+    let (title, message, label) = match command.unwrap_or_default() {
+        _ if attachment.is_some() => (
+            "Delete attachment?",
+            attachment_message.as_deref().unwrap_or_default(),
+            "Delete attachment permanently",
+        ),
+        "purge" => (
+            "Delete permanently?",
+            "This removes the encrypted item from your server. This cannot be undone.",
+            "Delete permanently",
+        ),
+        "deleteFolder" => (
+            "Delete folder?",
+            "Items will remain in your vault without this folder.",
+            "Delete folder",
+        ),
+        _ => (
+            "Move item to trash?",
+            "You can restore it from Trash later.",
+            "Move to trash",
+        ),
+    };
+    if radix::dialog(ui, tr(title), state, radix::Dialog::Prompt).show(ui, |ui| {
+        TextRole::Title2.emphasized().text(tr(title)).show(ui);
+        TextRole::Body.text(if attachment.is_some() { message } else { tr(message) }).color(MUTED).show(ui);
+        row().width_full().justify(Justify::End).wrap(true).gap(8.).show(ui, |ui| {
+            if radix::form_button(tr("Cancel")).icon(icons::get("close")).ghost().show(ui).clicked() {
+                state = false;
+            }
+            if radix::form_button(tr(label)).icon(icons::get("trash")).primary().background(Color::Danger)
+                .disabled(busy).show(ui).clicked()
+            {
+                state = false;
+                confirmed = true;
+            }
+        });
+    }).dismissed()
+    {
+        state = false;
+    }
+    *open = state;
+    confirmed
 }

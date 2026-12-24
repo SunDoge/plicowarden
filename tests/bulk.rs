@@ -26,11 +26,11 @@ fn bulk_selection_is_independent_of_details_and_destructive_actions_require_conf
     click(&mut ui, "Bulk selection");
     click(&mut ui, "Toggle bulk selection for GitHub");
     click(&mut ui, "Toggle bulk selection for Linear");
-    assert_eq!(ui.view().selected, "github");
-    assert_eq!(ui.view().bulk_selected.len(), 2);
+    assert_eq!(ui.view().session.selected, "github");
+    assert_eq!(ui.view().session.bulk.selected.len(), 2);
     click(&mut ui, "Trash selected");
     assert!(!ui.view().busy);
-    assert!(ui.view().bulk_modal_open);
+    assert!(ui.view().session.bulk.modal_open);
     click(&mut ui, "Cancel bulk action");
     ui.advance(std::time::Duration::from_millis(250)).unwrap();
     assert!(!ui.view().busy);
@@ -40,17 +40,17 @@ fn bulk_selection_is_independent_of_details_and_destructive_actions_require_conf
     assert!(ui.view().commands.iter().any(|command| matches!(command,
         HostCommand::Account { request, .. } if matches!(request.as_ref(), Request::BatchAction { ids, action } if ids == &["github", "linear"] && action == "trash"))));
     ui.update_view(|view| view.lock()).unwrap();
-    assert!(ui.view().bulk_selected.is_empty());
-    assert!(!ui.view().bulk_modal_open);
+    assert!(ui.view().session.bulk.selected.is_empty());
+    assert!(!ui.view().session.bulk.modal_open);
 }
 #[test]
 fn demo_cannot_send_bulk_mutations_and_filters_clear_selection() {
     let mut app = Warden::default();
-    app.bulk_selected.insert("github".into());
+    app.session.bulk.selected.insert("github".into());
     app.apply_bulk_action("purge");
     assert!(!app.busy);
     app.set_filter("Favorites");
-    assert!(app.bulk_selected.is_empty());
+    assert!(app.session.bulk.selected.is_empty());
 }
 
 #[test]
@@ -60,9 +60,12 @@ fn partial_bulk_results_keep_failed_ids_and_report_successes() {
         service::{BatchFailure, BatchMutation, VaultItem, VaultSnapshot},
     };
     let mut app = Warden::default();
-    app.authenticated = true;
-    app.bulk_mode = true;
-    app.bulk_selected.extend(["github".into(), "linear".into()]);
+    app.session.authenticated = true;
+    app.session.bulk.mode = true;
+    app.session
+        .bulk
+        .selected
+        .extend(["github".into(), "linear".into()]);
     app.apply_bulk_action("archive");
     let ticket = app.pending.unwrap();
     app.apply(Event {
@@ -99,10 +102,10 @@ fn partial_bulk_results_keep_failed_ids_and_report_successes() {
         })),
     });
     assert_eq!(
-        app.bulk_selected.into_iter().collect::<Vec<_>>(),
+        app.session.bulk.selected.into_iter().collect::<Vec<_>>(),
         vec!["linear"]
     );
-    assert!(app.bulk_mode);
+    assert!(app.session.bulk.mode);
     assert!(app.notice.contains("Updated 1 item"));
     assert!(app.error.contains("permission failure"));
 }

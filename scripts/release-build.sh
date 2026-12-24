@@ -23,11 +23,9 @@ for target in "$@"; do
     if [[ "$target" == x86_64-pc-windows-msvc ]]; then
         export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-Ctarget-feature=+crt-static"
     fi
-    build=("$cargo_bin" build --locked --release --package plicowarden --target "$target")
-    if [[ "$target" == x86_64-unknown-linux-gnu ]]; then
-        build+=(--features linux-bundled-freetype)
-    fi
-    "${build[@]}"
+    # Keep the requested target's binary in Cargo's target directory for lipo
+    # and staging.
+    anvix build --release --cargo-native --target "$target" :plicowarden
 done
 
 if [[ "$mode" == warm ]]; then

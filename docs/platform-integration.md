@@ -24,8 +24,8 @@ controls explicitly for deterministic captures.
 cargo run --locked --example display_probe -- --output reports/display
 ```
 
-Ordinary widgets use solid surfaces. Scene-backed material is limited to
-application chrome and dialogs; secret fields and vault cards remain opaque.
+The window, toolbar and sidebar use opaque surfaces. The sidebar gradient
+is static and never samples the desktop or other panes.
 Reduced-transparency and reduced-motion preferences are handled by Plico.
 
 ## Authentication UI

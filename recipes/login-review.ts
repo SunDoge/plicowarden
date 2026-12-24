@@ -3,9 +3,9 @@ import { demoVault, viewports } from "./fixtures/vault.ts";
 
 export default suite(matrix(viewports, viewport => recipe(`login-${viewport.name}`, {
   state: demoVault({ screen: "login", custom_titlebar: true }), viewport,
-  steps: [capture("email"), click(button("Change server")), click(button("Self-hosted")),
+  steps: [capture("email"), click(button("Change server")), expect(textbox("Email address")).absent(), click(button("Self-hosted")),
     fill("Server URL", "http://example.invalid"), click(button("Done")),
-    expectText("Use HTTPS (local HTTP is allowed only in debug builds)."), capture("invalid-server"),
+    expectText("Use HTTPS. Debug builds allow HTTP only on localhost or a loopback IP address."), capture("invalid-server"),
     fill("Server URL", "https://vault.example.invalid"), capture("self-hosted"), click(button("Done")),
     fill("Email address", "recipe@example.invalid"), click(button("Continue")),
     fill("Master password", "synthetic-preview-password"), advance(200), capture("password"),

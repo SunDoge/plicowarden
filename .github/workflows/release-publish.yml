@@ -103,12 +103,6 @@ jobs:
             runner: windows-2025
             targets: x86_64-pc-windows-msvc
             binary: plicowarden.exe
-          - platform: macos-universal
-            runner: macos-15
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            # actions/cache rejects commas in keys.
-            cache-target: universal-apple-darwin
-            binary: plicowarden
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,13 +138,17 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
           key: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-${{
             hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml') }}
           # Cargo validates the restored units after a lockfile change.
           restore-keys: >-
-            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.cache-target || matrix.targets }}-${{
+            plicowarden-release-deps-v1-${{ matrix.runner }}-${{ runner.arch }}-${{ matrix.targets }}-${{
             steps.rust.outputs.cachekey }}-${{ hashFiles('scripts/release-build.sh', '.cargo/config', '.cargo/config.toml') }}-
+      - name: Install Anvix for the UI and application build
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
       - name: Build release binaries or warm compiled dependencies
         if: needs.plan.outputs.cache-only != 'true' || steps.rust-dependencies.outputs.cache-hit != 'true'
         shell: bash
@@ -159,12 +157,11 @@ jobs:
           CACHE_ONLY: ${{ needs.plan.outputs.cache-only }}
         run: |
           set -euo pipefail
-          IFS=, read -ra targets <<< "$TARGETS"
           mode=build
           if [[ "$CACHE_ONLY" == true ]]; then
             mode=warm
           fi
-          bash scripts/release-build.sh "$mode" "${targets[@]}"
+          bash scripts/release-build.sh "$mode" "$TARGETS"
       - name: Save compiled release dependencies from main
         if: >-
           needs.plan.outputs.cache-only == 'true' &&
@@ -189,15 +186,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p compiled
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            lipo -create \
-              target/aarch64-apple-darwin/release/plicowarden \
-              target/x86_64-apple-darwin/release/plicowarden \
-              -output "compiled/$BINARY"
-            chmod 755 "compiled/$BINARY"
-          else
-            cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
-          fi
+          cp "target/$TARGETS/release/$BINARY" "compiled/$BINARY"
           tar -C compiled -czf compiled.tar.gz "$BINARY"
       - name: Upload compiled binaries
         if: needs.plan.outputs.cache-only != 'true'
@@ -220,12 +209,9 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            # Anvix 0.2.2 needs glibc 2.38. Keep the application build on 22.04.
             runner: ubuntu-24.04
           - platform: windows-x86_64
             runner: windows-2025
-          - platform: macos-universal
-            runner: macos-15
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,7 +220,7 @@ jobs:
           persist-credentials: false
       # Manual rebuilds may target a release that predates the Anvix rules.
       - name: Get packaging rules for older tags
-        if: inputs.tag != '' && hashFiles('scripts/package.py') == ''
+        if: inputs.tag != '' && hashFiles('packaging/prebuilt.ts') == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
@@ -244,16 +230,18 @@ jobs:
           sparse-checkout: |
             /mise.toml
             /mise.lock
-            /scripts/package.py
-            /packaging/BUILD.ts
+            /rules/packages.ts
+            /packaging/prebuilt.ts
+            /packaging/appimage.sh
             /packaging/installer.nsi
             /packaging/plicowarden.desktop
       - name: Stage packaging rules for older tags
-        if: inputs.tag != '' && hashFiles('scripts/package.py') == ''
+        if: inputs.tag != '' && hashFiles('packaging/prebuilt.ts') == ''
         shell: bash
         run: |
           cp package-tools/mise.{toml,lock} .
-          cp package-tools/scripts/package.py scripts/
+          mkdir -p rules
+          cp package-tools/rules/packages.ts rules/
           cp package-tools/packaging/* packaging/
       - name: Download compiled binaries
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -273,10 +261,7 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
             choco install nsis --version=3.11 --yes --no-progress
           }
-      - name: Set up Python for packaging
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: '3.13'
+          "${env:ProgramFiles(x86)}\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install Anvix with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -286,7 +271,10 @@ jobs:
         run: |
           set -euo pipefail
           tar -C compiled -xzf compiled/compiled.tar.gz
-          mise exec -- python scripts/package.py --compiled compiled
+          cp Cargo.toml LICENSE README.md compiled/
+          cp -R rules packaging compiled/
+          cp packaging/prebuilt.ts compiled/BUILD.ts
+          mise exec -- anvix package compiled :all --out-dir "$PWD/dist"
       - name: Upload release packages
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -294,7 +282,6 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
-            dist/*.dmg
             dist/*.exe
             dist/*.tar.gz
             dist/*.zip
@@ -302,9 +289,74 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  macos-zip:
+    name: Cross-compile macOS ZIPs
+    needs: plan
+    if: needs.plan.outputs.cache-only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - name: Get cross-packaging tools for older tags
+        if: inputs.tag != '' && hashFiles('scripts/macos-cross.sh') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: package-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            rules
+            packaging
+      - name: Stage cross-packaging tools for older tags
+        if: inputs.tag != '' && hashFiles('scripts/macos-cross.sh') == ''
+        run: |
+          cp package-tools/mise.{toml,lock} .
+          mkdir -p scripts rules packaging
+          cp package-tools/scripts/macos-cross*.sh scripts/
+          cp package-tools/rules/packages.ts rules/
+          cp package-tools/packaging/{prebuilt.ts,macos.sh} packaging/
+      - name: Install both macOS Rust targets
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
+          target: x86_64-apple-darwin,aarch64-apple-darwin
+          cache: false
+      - name: Install Anvix with mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+      - name: Install verified cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends file zip unzip
+          bash scripts/macos-cross-tools.sh "$RUNNER_TEMP/macos-tools"
+      - name: Build, sign and check each macOS ZIP
+        run: mise exec -- bash scripts/macos-cross.sh "$RUNNER_TEMP/macos-tools"
+      - name: Upload macOS arm64 ZIP
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-macos-arm64
+          path: dist/plicowarden-${{ needs.plan.outputs.tag }}-macos-arm64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload macOS x86_64 ZIP
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-macos-x86_64
+          path: dist/plicowarden-${{ needs.plan.outputs.tag }}-macos-x86_64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Create or validate GitHub Release
-    needs: [plan, package]
+    needs: [plan, package, macos-zip]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -358,7 +410,7 @@ jobs:
 
   publish-assets:
     name: Publish release assets
-    needs: [plan, release, package]
+    needs: [plan, release, package, macos-zip]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

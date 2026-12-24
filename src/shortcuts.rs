@@ -110,33 +110,31 @@ impl ShellExtension for Shortcuts {
 }
 impl Warden {
     pub(crate) fn global_search(&mut self) {
-        if self.browser_approval.is_some()
-            || self.lock_screen
+        if self.session.browser_approval.is_some()
+            || self.login.lock_screen
             || self.router.show(Page::Login)
             || self.busy
-            || self.editor.is_some()
-            || self.settings_open
-            || self.item_confirmation.dialog
-            || self.pin_setup.is_some()
-            || self.ssh_modal_open
-            || self.auth_request_modal_open
+            || self.session.editor.is_some()
+            || self.settings.open
+            || self.session.item_confirmation.dialog
+            || self.settings.pin_setup.is_some()
+            || self.session.ssh.modal_open
+            || self.session.auth_request_modal_open
             || self.accounts_modal_open
-            || self.biometric_modal_open
-            || self.transfer_modal_open
-            || self.transfer_dialog
-            || self.confirm_modal_open
-            || self.move_modal_open
-            || self.folders_modal_open
-            || self.bulk_modal_open
-            || self.flight_recorder_open
-            || self.sends.editing()
+            || self.settings.biometric_modal_open
+            || self.session.transfer_modal_open
+            || self.session.transfer_dialog
+            || self.session.confirm_modal_open
+            || self.session.move_modal_open
+            || self.session.folders_modal_open
+            || self.session.bulk.modal_open
+            || self.settings.flight_recorder_open
+            || self.session.sends.editing()
         {
             return;
         }
-        self.notification_open = false;
-        self.palette_query.clear();
-        self.palette_index = 0;
-        self.palette_modal_open = true;
+        self.notifications.open = false;
+        self.session.palette.open();
     }
 }
 
@@ -146,14 +144,14 @@ mod tests {
     #[test]
     fn search_never_bypasses_lock_or_an_approval() {
         let mut app = Warden::default();
-        app.ssh_modal_open = true;
+        app.session.ssh.modal_open = true;
         app.global_search();
-        assert!(!app.palette_modal_open);
-        app.ssh_modal_open = false;
+        assert!(!app.session.palette.modal_open);
+        app.session.ssh.modal_open = false;
         app.global_search();
-        assert!(app.palette_modal_open);
+        assert!(app.session.palette.modal_open);
         app.lock();
         app.global_search();
-        assert!(!app.palette_modal_open);
+        assert!(!app.session.palette.modal_open);
     }
 }

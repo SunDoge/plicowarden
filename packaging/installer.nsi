@@ -4,8 +4,8 @@ OutFile "${OUTPUT}"
 SetCompressor /SOLID lzma
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plicowarden"
 
-!define MUI_ICON "icons\plicowarden.ico"
-!define MUI_UNICON "icons\plicowarden.ico"
+!define MUI_ICON "${ICON_FILE}"
+!define MUI_UNICON "${ICON_FILE}"
 !define MULTIUSER_EXECUTIONLEVEL Highest
 !define MULTIUSER_MUI
 !define MULTIUSER_USE_PROGRAMFILES64
@@ -17,7 +17,7 @@ SetCompressor /SOLID lzma
 !define MULTIUSER_INSTALLMODE_FUNCTION RestoreInstallDirectory
 !include "MultiUser.nsh"
 
-!insertmacro MUI_PAGE_LICENSE "LICENSE"
+!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -131,9 +131,9 @@ Section
         ${EndIf}
     ${EndIf}
     SetOutPath "$INSTDIR"
-    File "plicowarden.exe"
-    File "LICENSE"
-    File "icons\plicowarden.ico"
+    File /oname=plicowarden.exe "${BINARY}"
+    File "${LICENSE_FILE}"
+    File "${ICON_FILE}"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\Plicowarden.lnk" "$INSTDIR\plicowarden.exe" "" "$INSTDIR\plicowarden.ico"
     WriteRegStr SHCTX "${UNINSTALL}" "DisplayName" "Plicowarden"

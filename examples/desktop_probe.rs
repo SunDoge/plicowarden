@@ -4,16 +4,14 @@ use plicowarden::{Warden, host::Host};
 fn main() -> Result<(), plico_desktop::DesktopError> {
     let (desktop, tray) = plicowarden::desktop::integration(Default::default());
     desktop.notify_ssh();
-    let mut host = Host::new(Warden::default(), false).with_desktop(desktop);
+    let host = Host::new(Warden::default(), false).with_desktop(desktop);
     // Xvfb may expose only opaque Vulkan surfaces.
-    host.app.opaque_window = true;
     plico_desktop::DesktopServices::interactive()
         .notifications()
         .run_windows(
             vec![(
                 Box::new(plicowarden::desktop_source::DesktopSource::new(host)),
                 plicowarden::display::window_options(false)
-                    .background(plico_desktop::WindowBackground::Opaque)
                     .linux_csd(false)
                     .corner_radius(0),
             )],

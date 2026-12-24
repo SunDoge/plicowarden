@@ -36,12 +36,12 @@ export default suite([
     steps: [
       expect(button("所有条目")).exists(), capture("vault"),
       click(button("生成器")), advance(250), expect(button("生成密码")).exists(), capture("generator"),
-      click(button("设置")), expect(button("关闭设置")).exists(), capture("settings"),
+      click(button("设置")), expect(button("关闭设置")).exists(), advance(200), capture("settings"),
     ],
   }),
   recipe("dark-vault", {
     state: demoVault({ screen: "dark" }), viewport: viewports[0],
-    steps: [expect(button("Select GitHub")).exists(), capture("vault"), click(button("Settings")), capture("appearance")],
+    steps: [expect(button("Select GitHub")).exists(), capture("vault"), click(button("Settings")), advance(200), capture("appearance")],
   }),
   recipe("favorites-motion", {
     state: demoVault(), viewport: viewports[0],
@@ -54,13 +54,17 @@ export default suite([
     state: demoVault(), viewport: viewports[0],
     steps: [
       ...flow("open-settings", [click(button("Settings")), expect(button("Close settings")).exists()]),
-      capture("appearance"), click(button("Account")), expect(button("Manage accounts")).exists(), capture("account"),
+      advance(35), capture("entering"), advance(165), capture("appearance"),
+      click(button("Account")), expect(button("Manage accounts")).exists(), capture("account"),
+      click(button("Close settings")), advance(35), capture("exiting"),
+      advance(165), expect(button("Close settings")).absent(), capture("closed"),
     ],
   }),
   recipe("command-palette", {
     state: demoVault(), viewport: viewports[0],
     steps: [
-      click(button("Search or run a command")), capture("open"),
+      click(button("Search or run a command")), advance(35), capture("entering"),
+      advance(165), capture("open"),
       fill("Search vault or commands", "github"), expect(button("Open GitHub")).exists(), capture("filtered"),
     ],
   }),

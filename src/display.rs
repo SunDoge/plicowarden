@@ -2,16 +2,17 @@
 use plico_desktop::{WindowOptions, WindowStatePersistence, initial_window_resource_key};
 use std::path::Path;
 
-pub(crate) const CORNER_RADIUS: u16 = 8;
+// Keep the radius ready for live header changes. Native decorations own their contour.
+const WINDOW_RADIUS: u32 = if cfg!(target_os = "linux") { 14 } else { 8 };
 
 pub fn window_options(custom_titlebar: bool) -> WindowOptions {
     // Start above the compact toolbar (1120) and short list (780) breakpoints.
     WindowOptions::new()
         .title("Plicowarden")
-        .background(plico_desktop::WindowBackground::Blurred)
+        .background(plico_desktop::WindowBackground::Opaque)
         .custom_header_bar(custom_titlebar)
         .linux_csd(cfg!(target_os = "linux"))
-        .corner_radius(CORNER_RADIUS.into())
+        .corner_radius(WINDOW_RADIUS)
         .initial_inner_size(1200, 800)
         .centered(true)
         .min_inner_size(600, 500)

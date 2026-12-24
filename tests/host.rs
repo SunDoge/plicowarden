@@ -41,13 +41,13 @@ fn rejected_login_preserves_password_for_retry_and_can_return_to_demo() {
     // Bypass UI validation with a deterministic configuration error. URL
     // policy has focused unit coverage; this test exercises the host worker
     // reply without depending on an OS network timeout.
-    ui.update_view(|view| view.app.region = "unsupported-test-region".into())
+    ui.update_view(|view| view.app.login.region = "unsupported-test-region".into())
         .unwrap();
     type_text(&mut ui, "Master password", "synthetic-test-password");
     let tree = ui.text_evidence();
     assert!(!tree.contains("synthetic-test-password"));
     click(&mut ui, "Sign in");
-    assert!(!ui.view().app.password.is_empty());
+    assert!(!ui.view().app.login.password.is_empty());
     // Completion notification, not sleeping/polling for an arbitrary amount of time.
     while ui.view().app.busy {
         rx.recv_timeout(Duration::from_secs(60))
@@ -56,11 +56,11 @@ fn rejected_login_preserves_password_for_retry_and_can_return_to_demo() {
         ui.execute(Command::Snapshot).unwrap();
     }
     assert!(ui.view().app.error.contains("Unknown Bitwarden region"));
-    assert!(!ui.view().app.password.is_empty());
-    assert!(!ui.view().app.authenticated);
+    assert!(!ui.view().app.login.password.is_empty());
+    assert!(!ui.view().app.session.authenticated);
     click(&mut ui, "Browse demo vault");
     assert_eq!(ui.view().app.visible().len(), 12);
-    assert_eq!(ui.view().app.selected, "github");
+    assert_eq!(ui.view().app.session.selected, "github");
 }
 #[test]
 fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
@@ -75,7 +75,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     click(&mut ui, "Settings");
     if cfg!(target_os = "linux") {
         ui.execute(Command::Click {
-            role: "checkbox".into(),
+            role: "switch".into(),
             label: "Use custom title bar".into(),
             occurrence: None,
         })
@@ -94,7 +94,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     })
     .unwrap();
     click(&mut ui, "Save appearance");
-    while ui.view().app.settings_saving {
+    while ui.view().app.settings.saving {
         rx.recv_timeout(Duration::from_secs(60))
             .expect("appearance worker did not finish");
         ui.poll_async().unwrap();
@@ -113,7 +113,7 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
     app.custom_titlebar = true;
     let mut ui = Tester::new(Host::new(app, false), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
-    assert!(ui.view().app.settings_open);
+    assert!(ui.view().app.settings.open);
     assert!(ui.take_effect().map(|effect| effect.payload).is_none());
     // Settings is a modal sheet: close it before exercising the window drag.
     click(&mut ui, "Close settings");
@@ -219,12 +219,12 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         })
         .unwrap();
         ui.update_view(|view| {
-            view.app.security.auto_lock_minutes = 1;
-            view.app.security.clipboard_seconds = 10;
+            view.app.settings.security.auto_lock_minutes = 1;
+            view.app.settings.security.clipboard_seconds = 10;
         })
         .unwrap();
         click(&mut ui, "Save changes");
-        while ui.view().app.security_saving {
+        while ui.view().app.settings.security_saving {
             rx.recv_timeout(Duration::from_secs(10))
                 .expect("security worker did not finish");
             ui.poll_async().unwrap();
@@ -232,7 +232,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         }
         if fail {
             assert!(!ui.view().app.error.is_empty());
-            assert_eq!(ui.view().app.active_security.auto_lock_minutes, 5);
+            assert_eq!(ui.view().app.settings.active_security.auto_lock_minutes, 5);
         } else {
             assert_eq!(
                 plicowarden::security::load(&path)
@@ -240,7 +240,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
                     .auto_lock_minutes,
                 1
             );
-            assert_eq!(ui.view().app.active_security.clipboard_seconds, 10);
+            assert_eq!(ui.view().app.settings.active_security.clipboard_seconds, 10);
         }
     }
 }
@@ -268,7 +268,7 @@ Additional diagnostic detail.";
     assert_eq!(ui.view().app.error, message);
     assert!(!ui.view().app.busy);
     assert!(ui.view().app.pending.is_none());
-    assert!(!ui.view().app.authenticated);
+    assert!(!ui.view().app.session.authenticated);
     click(&mut ui, "Copy error");
     assert_eq!(
         ui.take_effect().map(|effect| effect.payload),
