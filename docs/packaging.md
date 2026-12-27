@@ -35,6 +35,23 @@ Make a downloaded AppImage executable with `chmod +x plicowarden-*.AppImage`.
 
 ## Release workflow
 
+Merging a release PR creates the tag and public GitHub Release before
+compilation. Downloads appear as each platform finishes. A failed platform
+leaves the other downloads and their `SHA256SUMS-<platform>` files intact.
+Use **Re-run failed jobs** to retry a failure while the artifacts are available.
+To rebuild a single platform from an existing release, run
+
+```sh
+gh workflow run release-publish.yml --ref main -f tag=v0.1.6 -f platform=windows-x86_64
+```
+
+The platform choices are `all`, `linux-x86_64`, `windows-x86_64` and `macos`.
+For a failed manual release from main without a tag input, use
+`-f reuse_run=RUN_ID` instead of `-f tag=...` to reuse completed packages
+or compiled binaries. Recovery verifies the original checkout in the job log
+and allows only release workflow, installer and documentation changes.
+Missing packages are rebuilt. Scheduled runs only warm dependency caches.
+
 CI publishes Linux x86_64 and Windows x64 packages plus separate macOS ZIPs
 for Apple Silicon and Intel. One Ubuntu 24.04 job builds both ZIPs on
 release runs and manual rebuilds.
