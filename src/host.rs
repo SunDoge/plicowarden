@@ -111,6 +111,12 @@ impl Host {
         host.app.zoom.set(host.app.appearance.ui_scale);
         host
     }
+    fn cache_site_icon(&mut self, url: String, bytes: Option<&[u8]>) {
+        self.icon_pending.remove(&url);
+        self.icon_cache
+            .insert(url, bytes.map(plico::ImageAsset::from_bytes));
+    }
+
     fn poll_site_icons(&mut self) -> bool {
         if !self.app.session.authenticated || !self.app.appearance.site_icons {
             if self.icon_loader.is_none() && self.icon_cache.is_empty() {
@@ -130,16 +136,7 @@ impl Host {
             .as_ref()
             .and_then(|loader| loader.try_recv())
         {
-            self.icon_pending.remove(&url);
-            self.icon_cache.insert(
-                url,
-                bytes.map(|bytes| {
-                    let icon = plico::ImageAsset::from_bytes(&bytes);
-                    // Visible list/detail snapshots clone assets; share the first encoding.
-                    let _ = icon.encoded_str();
-                    icon
-                }),
-            );
+            self.cache_site_icon(url, bytes.as_deref());
             changed = true;
         }
         for item in &mut self.app.session.items {
@@ -550,6 +547,38 @@ impl Drop for Host {
 #[cfg(test)]
 mod transfer_tests {
     use super::*;
+
+    #[test]
+    fn completed_site_icons_share_bytes_and_cache_missing_results() {
+        let mut app = Warden::default();
+        app.session.authenticated = true;
+        app.appearance.site_icons = true;
+        let url = "https://icons.example.invalid/shared";
+        for item in &mut app.session.items {
+            item.icon_url = Some(url.to_owned());
+            item.icon = None;
+        }
+        let mut host = Host::new(app, false);
+        let missing = "https://icons.example.invalid/missing";
+        host.icon_pending
+            .extend([url.to_owned(), missing.to_owned()]);
+        host.cache_site_icon(url.to_owned(), Some(&[0, 127, 128, 255]));
+        host.cache_site_icon(missing.to_owned(), None);
+        host.poll_site_icons();
+        let icon = host.icon_cache[url].as_ref().unwrap();
+        assert_eq!(icon.data(), &[0, 127, 128, 255]);
+        assert!(host.icon_cache[missing].is_none());
+        assert!(!host.app.session.items.is_empty());
+        for item in &host.app.session.items {
+            assert!(std::ptr::eq(
+                item.icon.as_ref().unwrap().data(),
+                icon.data()
+            ));
+        }
+        assert!(host.icon_loader.is_none());
+        assert!(host.icon_pending.is_empty());
+    }
+
     #[test]
     fn disabling_icons_clears_cached_images_without_starting_a_worker() {
         let mut app = Warden::default();
