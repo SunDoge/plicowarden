@@ -215,7 +215,7 @@ from clipboard history and cloud synchronization. Plaintext vault export require
 the master password and a successful online sync.
 
 **Release provenance.** The release workflow attests the published packages and
-`SHA256SUMS` through GitHub Actions. Verify a downloaded asset with
+per-platform `SHA256SUMS-<platform>` files through GitHub Actions. Verify a downloaded asset with
 `gh attestation verify PATH_TO_ASSET --repo SunDoge/plicowarden`.
 [GitHub artifact attestation documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
 

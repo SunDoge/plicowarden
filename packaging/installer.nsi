@@ -4,8 +4,10 @@ OutFile "${OUTPUT}"
 SetCompressor /SOLID lzma
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plicowarden"
 
-!define MUI_ICON "${ICON_FILE}"
-!define MUI_UNICON "${ICON_FILE}"
+; Anvix supplies portable paths. NSIS File on Windows needs backslashes.
+!searchreplace ICON_PATH "${ICON_FILE}" "/" "\"
+!define MUI_ICON "${ICON_PATH}"
+!define MUI_UNICON "${ICON_PATH}"
 !define MULTIUSER_EXECUTIONLEVEL Highest
 !define MULTIUSER_MUI
 !define MULTIUSER_USE_PROGRAMFILES64
@@ -133,7 +135,7 @@ Section
     SetOutPath "$INSTDIR"
     File /oname=plicowarden.exe "${BINARY}"
     File "${LICENSE_FILE}"
-    File "${ICON_FILE}"
+    File /oname=plicowarden.ico "${ICON_PATH}"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\Plicowarden.lnk" "$INSTDIR\plicowarden.exe" "" "$INSTDIR\plicowarden.ico"
     WriteRegStr SHCTX "${UNINSTALL}" "DisplayName" "Plicowarden"
