@@ -16,10 +16,9 @@ use crate::vault_schema::RowStyle;
 #[component]
 fn list_tool(ui: &mut Ui, name: &str, label: &str, active: bool, disabled: bool) -> bool {
     let tr = ui.translator();
-    plico_ui::icon_button(tr(label), ControlSize::Regular).background(ui.theme().with_alpha(
-        if active { Color::ControlPressed } else { Color::Panel },
-        if active { 1. } else { 0. },
-    )).hover_background(if active { Color::ControlPressed } else { Color::ControlHover }).disabled(disabled)
+    plico_ui::icon_button(tr(label), ControlSize::Regular).radius(16.).background(
+        if active { Color::Selection } else { vault_style::sheet(ui) }
+    ).hover_background(if active { Color::ControlPressed } else { Color::ControlHover }).disabled(disabled)
         .tooltip(tr(label)).show_children(ui, |ui| {
             glyph(ui, name, 15., if active { INK } else { ICON });
         }).response.clicked()
@@ -72,6 +71,13 @@ fn item_context_menu(ui: &Ui, item: &Item, can_act: bool) -> Vec<MenuItem<'stati
         if item.has_totp {
             items.push(MenuItem::new("copy-totp", tr("Copy verification code")).disabled(!can_act));
         }
+    }
+    if item.organization.is_some() {
+        if can_act && !item.deleted && item.organization.as_ref().is_some_and(|org| org.editable) {
+            items.push(MenuItem::separator());
+            items.push(MenuItem::new("edit", tr("Edit")));
+        }
+        return items;
     }
     if can_act {
         items.push(MenuItem::separator());
@@ -248,11 +254,14 @@ impl Warden {
         width: f32,
         hide_detail: bool,
     ) {
-        column().background(Color::Panel).width(width).shrink(0.).height_full().clip(true).show(ui, |ui| {
+        column().padding_left(12.).padding_bottom(10.).width(width).shrink(0.).height_full().clip(true).show(ui, |ui| {
+            let scope = self.session.scopes.iter()
+                .find(|(id, _, _)| id == &self.session.filter && id != "Personal vault")
+                .map(|(_, label, _)| format!("path:{label}"));
             let controls = header::Controls {
-                width,
+                width: width - 12.,
                 count: visible.len(),
-                filter: &self.session.filter,
+                filter: scope.as_deref().unwrap_or(&self.session.filter),
                 ascending: self.ascending,
                 by_type: self.sort_by_type,
                 bulk: self.session.bulk.mode,
@@ -262,7 +271,6 @@ impl Warden {
             if let Some(action) = controls.show(ui, &mut self.session.search.query) {
                 self.apply_list_action(ui, action);
             }
-            hairline_divider(ui);
             let has_filter = self.session.filter != "All Items";
             let has_query = !self.session.search.query.trim().is_empty();
             if visible.is_empty()
@@ -282,7 +290,7 @@ impl Warden {
                         });
                 }
             } else {
-                column().width_full().height(0.).min_height(0.).grow(1.).clip(true)
+                column().width_full().height(0.).min_height(0.).grow(1.).radius(16.).background(vault_style::sheet(ui)).clip(true)
                     .show(ui, |ui| self.show_item_rows(ui, visible));
             }
         });

@@ -8,7 +8,7 @@ use plico_renderer::{
 use plico_tree::TreeSource;
 use std::{ops::Range, sync::Arc, time::Instant};
 
-pub struct DesktopSource(TreeSource<Host>);
+pub struct DesktopSource<V: plico_tree::TreeView = Host>(pub(crate) TreeSource<V>);
 
 impl DesktopSource {
     pub fn new(host: Host) -> Self {
@@ -26,26 +26,40 @@ macro_rules! forward_to_tree {
     };
 }
 
-impl FrameSource for DesktopSource {
-    fn handle_event(&mut self, event: UiEvent) -> EventResponse {
-        if is_activity(&event) {
-            self.0.view.note_activity();
-        }
+pub(crate) trait NativeView: plico_tree::TreeView {
+    fn activity(&self) {}
+    fn observe(&mut self, event: &mut UiEvent) -> bool;
+}
+impl NativeView for Host {
+    fn activity(&self) {
+        self.note_activity();
+    }
+    fn observe(&mut self, event: &mut UiEvent) -> bool {
         let mut changed = false;
-        if let UiEvent::WindowMetrics(metrics) = &event
+        if let UiEvent::WindowMetrics(metrics) = event
             && let Some(scheme) = metrics.color_scheme
         {
-            let app = &mut self.0.view.app;
+            let app = &mut self.app;
             let dark = scheme == plico_renderer::ColorScheme::Dark;
             changed = app.system_dark != dark
                 && app.appearance.theme == crate::appearance::ThemeMode::System;
             app.system_dark = dark;
         }
-        if let UiEvent::Focus(active) = &event {
-            let app = &mut self.0.view.app;
+        if let UiEvent::Focus(active) = event {
+            let app = &mut self.app;
             changed = app.custom_titlebar && app.window_active != *active;
             app.window_active = *active;
         }
+        changed
+    }
+}
+
+impl<V: NativeView> FrameSource for DesktopSource<V> {
+    fn handle_event(&mut self, mut event: UiEvent) -> EventResponse {
+        if is_activity(&event) {
+            self.0.view.activity();
+        }
+        let changed = self.0.view.observe(&mut event);
         let mut response = self.0.handle_event(event);
         if changed {
             self.0.request_rebuild();
@@ -57,7 +71,7 @@ impl FrameSource for DesktopSource {
     fn handle_semantic_action(&mut self, action: SemanticAction) -> bool {
         let handled = self.0.handle_semantic_action(action);
         if handled {
-            self.0.view.note_activity();
+            self.0.view.activity();
         }
         handled
     }

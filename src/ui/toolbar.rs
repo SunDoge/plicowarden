@@ -1,5 +1,6 @@
 //! Unified titlebar, window controls and vault actions.
 use super::*;
+use crate::lucide_icons as lucide;
 
 impl Warden {
     #[rustfmt::skip]
@@ -8,78 +9,123 @@ impl Warden {
         &mut self,
         ui: &mut Ui,
         header_height: f32,
-        viewport_width: f32,
+        has_items: bool,
         view: &crate::vault_schema::Workspace,
     ) {
         let [left, right] = if self.custom_titlebar { self.header_bar(ui).control_insets(ui) } else { [0., 0.] };
         let style = vault_layout::style(ui);
-        let available = viewport_width - left - right;
+        let available = ui.viewport_width() - left - right;
+        let inset = VAULT_EDGE_INSET + 4.;
+        let gap = style.toolbar_gap as f32;
+        let expanded = view.sidebar && !view.narrow && available >= 900.;
+        let rail = vault_layout::layout().navigation.width(ui.viewport_width());
+        let title_width = (rail - left - VAULT_EDGE_INSET).max(80.);
+        // Reserve room for the item actions, settings and notification bell.
+        let command_width = (available - 2. * (inset + gap + 352.)).clamp(200., 300.);
+        let action_space = (available - command_width) / 2. - inset - gap - title_width;
+        let blocked = self.busy || self.session.editor.is_some();
         row().position(plico::Position::Relative).width_full().height(header_height).shrink(0.)
-            .padding_x(VAULT_EDGE_INSET + 4.).align(Align::Center).gap(style.toolbar_gap as f32).show(ui, |ui| {
+            .padding_x(inset).align(Align::Center).gap(gap).show(ui, |ui| {
                 use crate::vault_schema::{HeaderAction, NavEvent, Tool};
                 let (icon, label) = match view.header {
-                    HeaderAction::Back => ("back", "Back"),
-                    HeaderAction::Collapse => ("sidebar-close", "Toggle sidebar"),
-                    HeaderAction::Expand | HeaderAction::Open => ("sidebar-open", "Toggle sidebar"),
+                    HeaderAction::Back => (&lucide::ARROW_LEFT, "Back"),
+                    HeaderAction::Collapse => (&lucide::PANEL_LEFT_CLOSE, "Toggle sidebar"),
+                    HeaderAction::Expand | HeaderAction::Open => {
+                        (&lucide::PANEL_LEFT_OPEN, "Toggle sidebar")
+                    }
                 };
-                if toolbar_tool(ui, icon, label, false) {
-                    self.navigate(ui, NavEvent::Header);
-                }
-                self.show_window_drag_region(ui, true);
-
-                if search_trigger(ui, viewport_width, available, header_height, left) {
+                let wing = || row().height_full().gap(gap).align(Align::Center);
+                wing().width(0.).grow(1.).show(ui, |ui| {
+                    let title = if expanded {
+                        wing().width(title_width).shrink(0.).padding_right(12.)
+                    } else {
+                        wing().width(0.).grow(1.)
+                    };
+                    title.show(ui, |ui| {
+                        self.show_window_drag_region(ui, true);
+                        if toolbar_icon(ui, label).radius(16.).background(ui.theme().with_alpha(INK, 0.06))
+                            .tooltip(ui.translator()(label)).show_children(ui, |ui| {
+                                line_icon(ui, icon, 18., INK);
+                            }).response.clicked()
+                        {
+                            self.navigate(ui, NavEvent::Header);
+                        }
+                    });
+                    if let Some(item) = view.actions.iter().flatten().find(|item| item.tool == Tool::NewItem)
+                        && header_action(ui, *item, blocked)
+                    {
+                        self.session.editor = Some(crate::model::Editor::new());
+                        self.settings.open = false;
+                    }
+                    if expanded && action_space >= 2. * (shadcn::CONTROL + gap) {
+                        self.show_window_drag_region(ui, false);
+                    }
+                });
+                if command_trigger(ui, (available >= 900.).then_some(command_width)) {
                     self.session.palette.open();
                     ui.request_rebuild();
                 }
-                if self.session.authenticated
-                    && notification_trigger(ui, self.notifications.unread())
-                {
-                    self.session.sync_progress_open = false;
-                    self.notifications.toggle();
-                }
-
-                if let Some(tool) =
-                    header_actions(ui, view, self.busy || self.session.editor.is_some())
-                {
-                    match tool {
-                        Tool::Settings => self.settings.open = true,
-                        Tool::NewItem if self.session.authenticated => {
-                            self.session.editor = Some(crate::model::Editor::new());
-                            self.settings.open = false;
-                        }
-                        Tool::Connect if !self.session.authenticated => {
-                            self.open_login();
-                            self.notice.clear();
-                        }
-                        _ => {}
+                let trailing = if available >= 900. { wing().width(0.).grow(1.) } else { wing().shrink(0.) };
+                trailing.show(ui, |ui| {
+                    if self.session.authenticated
+                        && notification_trigger(ui, self.notifications.unread())
+                    {
+                        self.session.sync_progress_open = false;
+                        self.notifications.toggle();
                     }
-                }
-                // The settings modal owns input while open. Keep the controls
-                // mounted so the toolbar does not reflow behind the sheet.
-                if self.session.editor.is_none() {
-                    vertical_divider(ui, 16.);
-                    let syncing = self.login.progress.steps.iter().any(|step| {
-                        matches!(
-                        step.state,
-                        crate::login_progress::StepState::Loading
-                            | crate::login_progress::StepState::Waiting
-                    )
-                    });
 
-                    match vault_actions(ui, syncing, self.session.authenticated, self.busy) {
-                        Some(VaultAction::Sync) => {
-                            self.notifications.open = false;
-                            self.session.sync_progress_open = !self.session.sync_progress_open;
-                            if !syncing {
-                                self.request(Request::Sync);
+                    if available >= 900. {
+                        self.show_window_drag_region(ui, false);
+                    }
+                    if !view.compact && has_items && self.session.authenticated
+                        && self.session.editor.is_none() && self.router.show(Page::Vault)
+                    {
+                        let id = self.session.details.as_ref().map_or(self.session.selected.as_str(), |d| d.id.as_str());
+                        let editable = self.session.details.as_ref().is_some_and(|d| d.editable);
+                        if let Some(item) = self.session.items.iter().find(|item| item.id == id)
+                            && let Some(action) = detail::item_actions(ui, item, editable, self.busy)
+                        {
+                            self.apply_item_action(ui, item.id.clone(), action);
+                        }
+                    }
+                    if view.narrow && self.session.editor.is_none() {
+                        vertical_divider(ui, 16.);
+                        self.show_vault_actions(ui);
+                    }
+                    for item in view.actions.iter().flatten().rev().filter(|item| item.tool != Tool::NewItem) {
+                        if ui.keyed(item.tool, |ui| header_action(ui, *item, blocked)) {
+                            if item.tool == Tool::Settings {
+                                self.settings.open = true;
+                            } else {
+                                self.open_login();
+                                self.notice.clear();
                             }
                         }
-
-                        Some(VaultAction::Lock) => self.lock(),
-                        None => {}
                     }
-                }
+                });
             });
+    }
+
+    #[component]
+    pub(super) fn show_vault_actions(&mut self, ui: &mut Ui) {
+        let syncing = self.login.progress.steps.iter().any(|step| {
+            matches!(
+                step.state,
+                crate::login_progress::StepState::Loading
+                    | crate::login_progress::StepState::Waiting
+            )
+        });
+        match vault_actions(ui, syncing, self.session.authenticated, self.busy) {
+            Some(VaultAction::Sync) => {
+                self.notifications.open = false;
+                self.session.sync_progress_open = !self.session.sync_progress_open;
+                if !syncing {
+                    self.request(Request::Sync);
+                }
+            }
+            Some(VaultAction::Lock) => self.lock(),
+            None => {}
+        }
     }
 
     pub(super) fn header_bar(&self, ui: &Ui) -> plico_ui::HeaderBar<'static> {
@@ -99,7 +145,7 @@ impl Warden {
     pub(super) fn show_window_drag_region(&mut self, ui: &mut Ui, title: bool) {
         let tr = ui.translator();
         if !self.custom_titlebar {
-            text("Plicowarden").weight(600).color(INK).show(ui);
+            if title { text("Plicowarden").weight(600).color(INK).show(ui); }
             column().grow(1.).show(ui, |_| {});
             return;
         }
@@ -115,7 +161,7 @@ impl Warden {
     }
 
     // Keep controls outside the scrolling document so they never cover a field.
-    /// The sync popover follows the top toolbar across content zoom levels.
+    /// The sync popover follows its trigger between footer and narrow toolbar.
     #[rustfmt::skip]
     #[component]
     pub(super) fn show_sync_progress_float(&mut self, ui: &mut Ui, header_height: f32) {
@@ -123,7 +169,12 @@ impl Warden {
         let mut close = false;
         let trailing = if self.custom_titlebar { self.header_bar(ui).control_insets(ui)[1] } else { 0. };
         let inset = (VAULT_EDGE_INSET + trailing).min((ui.viewport_width() - 330.).max(0.));
-        scroll().absolute_right(inset, header_height + 4.).width(330.).max_width(Length::Percent(95.)).max_height(260.)
+        let popover = if self.workspace(ui).narrow {
+            scroll().absolute_right(inset, header_height + 4.)
+        } else {
+            scroll().absolute_bottom_right(16., 46.)
+        };
+        popover.width(330.).max_width(Length::Percent(95.)).max_height(260.)
             .fit_content().padding(14.).gap(8.).radius(RADIUS).corner_smoothing(1.).background(Color::Panel)
             .elevation(Elevation::OVERLAY).show(ui, |ui| {
                 row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
@@ -133,7 +184,7 @@ impl Warden {
                     if button_base(tr("Close sync progress")).size(24., 24.).min_width(24.).min_height(24.)
                         .max_width(24.).max_height(24.).shrink(0.).padding(5.).radius(RADIUS)
                         .border(0., EDGE).show_children(ui, |ui| {
-                            glyph(ui, "close", 12., MUTED);
+                            line_icon(ui, &lucide::X, shadcn::ICON_SIZE, MUTED);
                         }).response.clicked()
                     {
                         close = true;
@@ -149,44 +200,31 @@ impl Warden {
 
 #[rustfmt::skip]
 #[component]
-fn search_trigger(
-    ui: &mut Ui,
-    viewport_width: f32,
-    available: f32,
-    header_height: f32,
-    left: f32,
-) -> bool {
+fn command_trigger(ui: &mut Ui, width: Option<f32>) -> bool {
     let tr = ui.translator();
-    if viewport_width >= 1120. && available >= 960. {
-        let pill = vault_layout::style(ui).search_width as f32;
-        // Keep the search pill centered until the trailing tools need the space.
-        let x = (viewport_width * 0.5 - pill * 0.5 - left).clamp(120., available - pill - 340.);
-        let y = (header_height - shadcn::CONTROL) * 0.5;
-        toolbar_button(ui, "Search or run a command").absolute(x, y).width(pill).padding_left(10.).padding_right(6.)
-            .gap(8.).radius(6.).border(1., EDGE).background(Color::Panel).hover_background(Color::Control)
-            .justify(Justify::Start).align(Align::Center).show_children(ui, |ui| {
-                glyph(ui, "search", 15., MUTED);
-                column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
-                    TextRole::Body.text(tr("Search or run a command")).color(MUTED).ellipsis(true).show(ui);
-                });
-                row().height(20.).padding_x(5.).radius(4.).background(Color::Control).border(1., EDGE)
-                    .center().show(ui, |ui| {
-                        TextRole::Caption.text(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }).weight(600)
-                            .color(MUTED).show(ui);
-                    });
-            }).response.clicked()
-    } else {
-        toolbar_tool(ui, "search", "Search or run a command", false)
-    }
+    let label = "Search or run a command";
+    let Some(width) = width else {
+        return toolbar_tool(ui, &lucide::COMMAND, label, false);
+    };
+    toolbar_button(ui, label).width(width).radius(16.).padding_x(12.)
+        .background(ui.theme().with_alpha(INK, 0.08)).tooltip(tr(label)).gap(8.).show_children(ui, |ui| {
+        line_icon(ui, &lucide::SEARCH, shadcn::ICON_SIZE, MUTED);
+        TextRole::Body.text(tr(if width < 290. { "Commands" } else { label })).grow(1.).ellipsis(true).color(MUTED).show(ui);
+        row().shrink(0.).height(20.).padding_x(5.).radius(4.).background(Color::Panel).border(1., EDGE)
+            .center().show(ui, |ui| {
+                TextRole::Caption.text(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }).weight(600)
+                    .color(MUTED).show(ui);
+            });
+    }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
 fn notification_trigger(ui: &mut Ui, unread: usize) -> bool {
     let description = if unread > 0 { format!("Notifications, {unread} unread") } else { "Notifications".to_owned() };
-    toolbar_button(ui, "Notifications").padding_x(0.).width(32.).border(0., EDGE).center().gap(3.)
+    toolbar_button(ui, "Notifications").padding_x(0.).width(32.).radius(16.).background(ui.theme().with_alpha(INK, 0.07)).border(0., EDGE).center().gap(3.)
         .tooltip(description).show_children(ui, |ui| {
-            glyph(ui, "bell", 15., if unread > 0 { INK } else { MUTED });
+            line_icon(ui, &lucide::BELL, shadcn::ICON_SIZE, if unread > 0 { INK } else { MUTED });
             if unread > 0 {
                 TextRole::Caption.text(format!("{unread}")).weight(700).color(Color::Danger).show(ui);
             }
@@ -195,32 +233,21 @@ fn notification_trigger(ui: &mut Ui, unread: usize) -> bool {
 
 #[rustfmt::skip]
 #[component]
-fn header_actions(
-    ui: &mut Ui,
-    view: &crate::vault_schema::Workspace,
-    blocked: bool,
-) -> Option<crate::vault_schema::Tool> {
+fn header_action(ui: &mut Ui, item: crate::vault_schema::ToolbarItem, blocked: bool) -> bool {
     use crate::vault_schema::Tool;
-    let mut action = None;
-    for item in view.actions.iter().flatten() {
-        ui.keyed(item.tool, |ui| {
-            let (icon, title, label) = match item.tool {
-                Tool::Settings => ("settings", "Settings", "Settings"),
-                Tool::NewItem => ("plus", "New item", "New item"),
-                Tool::Connect => ("login", "Sign in", "Connect account"),
-            };
-            let disabled = item.tool != Tool::Connect && blocked;
-            let clicked = if item.labelled {
-                toolbar_action(ui, icon, title, label, item.tool != Tool::Settings, disabled)
-            } else {
-                toolbar_tool(ui, icon, label, disabled)
-            };
-            if clicked {
-                action = Some(item.tool);
-            }
-        });
+    match item.tool {
+        Tool::Settings => toolbar_tool(ui, &lucide::SETTINGS, "Settings", blocked),
+        Tool::Connect if item.labelled => toolbar_action(ui, &lucide::LOG_IN, "Sign in", "Connect account", true, false),
+        Tool::Connect => toolbar_tool(ui, &lucide::LOG_IN, "Connect account", false),
+        Tool::NewItem if item.labelled => {
+            let tr = ui.translator();
+            toolbar_icon(ui, "New item").radius(16.).background(ui.theme().with_alpha(INK, 0.09))
+                .tooltip(tr("New item")).disabled(blocked).show_children(ui, |ui| {
+                    line_icon(ui, &lucide::PLUS, 18., INK);
+                }).response.clicked()
+        }
+        Tool::NewItem => toolbar_tool(ui, &lucide::PLUS, "New item", blocked),
     }
-    action
 }
 
 enum VaultAction {
@@ -238,19 +265,19 @@ fn vault_actions(
 ) -> Option<VaultAction> {
     let tr = ui.translator();
     let mut action = None;
-    row().gap(4.).shrink(0.).align(Align::Center).show(ui, |ui| {
+    row().gap(2.).padding_x(4.).radius(16.).background(vault_style::sheet(ui)).border(1., EDGE).shrink(0.).align(Align::Center).show(ui, |ui| {
         let sync_clicked = toolbar_icon(ui, "Sync").tooltip(tr("Sync"))
             .disabled(!authenticated || (busy && !syncing)).show_children(ui, |ui| {
                 if syncing {
                     spinner(16.).show(ui);
                 } else {
-                    glyph(ui, "sync", 14., ICON);
+                    line_icon(ui, &lucide::REFRESH_CW, shadcn::ICON_SIZE, ICON);
                 }
             }).response.clicked();
         if sync_clicked {
             action = Some(VaultAction::Sync);
         }
-        if vault_tool(ui, "lock", "Lock vault", false) {
+        if toolbar_tool(ui, &lucide::LOCK, "Lock vault", false) {
             action = Some(VaultAction::Lock);
         }
     });

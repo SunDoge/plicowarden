@@ -120,7 +120,13 @@ impl Warden {
         let Some(draft) = self.session.editor.as_mut() else {
             return;
         };
-        match form(ui, draft, &self.session.folders, self.busy, self.session.authenticated) {
+        let action = form(ui, draft, &self.session.folders, self.busy, self.session.authenticated);
+        if let Some(clipboard) = draft.scan_clipboard.take() {
+            let (send, recv) = std::sync::mpsc::channel();
+            draft.qr = Some(recv);
+            self.commands.push(crate::model::HostCommand::ScanQr { clipboard, send });
+        }
+        match action {
             Some(Edit::Save) => self.save_editor(),
             Some(Edit::Cancel) => self.session.editor = None,
             Some(Edit::Error(message)) => self.error = message,
@@ -182,7 +188,7 @@ fn form(
                 let empty = draft.fields.get("name").is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
                 TextRole::Callout.text(if busy { tr("Saving…") } else { "" }).color(MUTED).show(ui);
                 if shadcn::button(tr("Save item")).icon(icons::get("save")).primary()
-                    .disabled(busy || empty || !authenticated).show(ui).clicked()
+                    .disabled(busy || draft.qr.is_some() || empty || !authenticated).show(ui).clicked()
                 {
                     save = true;
                 }
@@ -219,6 +225,7 @@ fn properties(ui: &mut Ui, draft: &mut Editor, available: &[VaultFolder], busy: 
             if before != draft.kind {
                 draft.fields.retain(|k, _| k == "name" || k == "notes");
                 draft.password_visible = false;
+                draft.qr = None;
             }
         }
         ui.keyed("name", |ui| {
@@ -252,6 +259,25 @@ fn credentials(ui: &mut Ui, draft: &mut Editor, busy: bool) -> Option<String> {
             let generate = ui.keyed(key, |ui| {
                 edit_field_with_action(ui, draft, key, label, show_generate)
             });
+            if key == "totp" {
+                let filled = draft.fields.get(key).is_some_and(|b| b.with_value(|v| !v.is_empty()));
+                row().wrap(true).gap(6.).show(ui, |ui| {
+                    for (label, clipboard) in [("Scan QR image", false), ("Paste QR image", true)] {
+                        ui.keyed(label, |ui| {
+                            if shadcn::button(tr(label)).disabled(filled || busy || draft.qr.is_some()).show(ui)
+                                .clicked()
+                            {
+                                draft.scan_clipboard = Some(clipboard);
+                            }
+                        });
+                    }
+                    if draft.qr.is_some() {
+                        text(tr("Scanning…")).color(MUTED).show(ui);
+                    } else if filled {
+                        text(tr("Clear the key to scan a replacement.")).color(MUTED).show(ui);
+                    }
+                });
+            }
             if generate {
                 match crate::generator::generate(24, true) {
                     Ok(value) => {

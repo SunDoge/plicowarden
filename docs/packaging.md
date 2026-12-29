@@ -70,6 +70,36 @@ cp packaging/prebuilt.ts "$stage/BUILD.ts"
 mise exec -- anvix package "$stage" :all --out-dir "$PWD/dist"
 ```
 
+### Portable delta releases
+
+Once the platform jobs finish, a separate Ubuntu job uses the pinned
+`anvix-delta` Rust SDK to compare the previous stable release (v0.1.6 or
+later) with the selected portable archives. It verifies GitHub attestations
+before unpacking, then generates Zstd patches for Linux and Windows executables
+and each macOS app bundle. Each patch must round-trip and be smaller than the
+full download. Full packages stay available if patch generation fails.
+
+For example, once v0.1.7 and its patch are published, an authenticated
+GitHub CLI and this checkout can stage the Linux executable in a fresh
+directory under the current working directory.
+
+```sh
+cargo run --locked -p plicowarden-update -- --from v0.1.6 --to v0.1.7 \
+  --platform linux-x86_64 --base /path/to/portable/plicowarden
+```
+
+For `windows-x86_64`, supply the portable `plicowarden.exe`. On macOS pass
+the original extracted `Plicowarden.app` directory and select `macos-arm64`
+or `macos-x86_64`. Re-signing or modifying the bundle can change its
+fingerprint. Run on the target OS to preserve file permissions.
+
+This developer tool verifies the signed patch name and SHA-256 digest before
+applying it. It leaves the installed app untouched. Check the staged copy
+before switching manually and retain the old copy for rollback. Use the full
+release for missing patches, verification errors, modified installations,
+AppImage, DEB and NSIS. The desktop app does not check for updates or require
+GitHub CLI.
+
 ### macOS ZIPs from Linux
 
 To reproduce the release on Ubuntu 24.04 x86_64 with Rust and mise installed,

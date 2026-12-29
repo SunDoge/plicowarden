@@ -396,11 +396,11 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
     let nav = bounds(&source, "All Items");
-    assert!((nav[3] - nav[1] - 32.).abs() < 1.);
+    assert!((nav[3] - nav[1] - 36.).abs() < 1.);
     let check_pair = |source: &ZoomSource, a, b, gap: f32| {
         let first = bounds(source, a);
         let next = bounds(source, b);
-        assert!((first[3] - first[1] - 54.).abs() < 1.);
+        assert!((first[3] - first[1] - 60.).abs() < 1.);
         assert!((next[1] - first[3] - gap).abs() < 1.);
     };
     check_pair(&source, "Select Airbnb", "Select Alarm system code", 2.);
@@ -416,7 +416,7 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
 fn vault_rows_adapt_on_resize_and_keep_the_group_header_gap() {
     let mut source = source(1.);
     let mut text = TextContext::new();
-    for (w, h, expected) in [(950, 720, 50.), (1440, 1000, 54.), (820, 640, 50.)] {
+    for (w, h, expected) in [(950, 720, 54.), (1440, 1000, 60.), (820, 640, 54.)] {
         source.prepare_layout(&mut text, w, h).unwrap();
         let previous = bounds(&source, "Select Figma");
         let selected = bounds(&source, "Select GitHub");

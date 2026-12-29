@@ -1,3 +1,4 @@
+use crate::lucide_icons as lucide;
 use crate::{
     icons,
     model::{HostCommand, Page, Warden, factor_id},
@@ -33,7 +34,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
                 }),
                 ambient: None,
             }).center().show(ui, |ui| {
-                glyph(ui, "shield", 24., Color::Literal(0x93c5fd));
+                line_icon(ui, &lucide::SHIELD_CHECK, 32., Color::Literal(0x93c5fd));
             });
             column().gap(4.).padding_top(24.).show(ui, |ui| {
                 TextRole::Headline.text("Plicowarden").color(Color::Literal(0x60a5fa)).show(ui);
@@ -41,16 +42,19 @@ fn login_brand(ui: &mut Ui, width: f32) {
                 TextRole::LargeTitle.emphasized().text(tr("behind one door.")).color(Color::Literal(0xf8fafc)).show(ui);
             });
             column().gap(14.).padding_top(28.).show(ui, |ui| {
-                for (icon_name, label) in [
-                    ("lock", "Passwords and passkeys, filled in anywhere"),
-                    ("clock", "One-time codes, one click away"),
-                    ("terminal", "SSH keys that sign without leaving the vault"),
+                for (artwork, label) in [
+                    (&lucide::LOCK, "Passwords and passkeys, filled in anywhere"),
+                    (&lucide::CLOCK, "One-time codes, one click away"),
+                    (
+                        &lucide::TERMINAL,
+                        "SSH keys that sign without leaving the vault",
+                    ),
                 ] {
                     ui.keyed(label, |ui| {
                         row().gap(12.).align(Align::Center).show(ui, |ui| {
                             column().size(30., 30.).shrink(0.).radius(8.).background(Color::Literal(0x131d36))
                                 .border(1., Color::Literal(0x273b66)).center().show(ui, |ui| {
-                                    glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
+                                    line_icon(ui, artwork, 16., Color::Literal(0x60a5fa));
                                 });
                             TextRole::Body.text(tr(label)).color(Color::Literal(0xcbd5e1)).show(ui);
                         });

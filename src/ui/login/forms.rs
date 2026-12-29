@@ -32,18 +32,19 @@ impl LoginState {
         let tr = ui.translator();
         let verifying = !self.factors.is_empty();
         let (icon, title) = if verifying {
-            ("shield", "Verify your identity")
+            (&lucide::SHIELD_CHECK, "Verify your identity")
         } else if locked {
-            ("lock", "Vault locked")
+            (&lucide::LOCK, "Vault locked")
         } else {
             (
-                if self.password_step { "key" } else { "shield" },
+                if self.password_step { &lucide::KEY_ROUND } else { &lucide::SHIELD },
                 "Welcome back",
             )
         };
         row().width_full().align(Align::Center).gap(14.).show(ui, |ui| {
-            column().size(44., 44.).shrink(0.).radius(12.).background(accent_soft(ui)).center()
-                .show(ui, |ui| glyph(ui, icon, 22., Color::Accent));
+            column().size(44., 44.).shrink(0.).radius(12.).background(accent_soft(ui)).center().show(ui, |ui| {
+                line_icon(ui, icon, 26., Color::Accent);
+            });
             column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
                 TextRole::LargeTitle.emphasized().text(tr(title)).color(INK).show(ui);
                 if self.password_step {

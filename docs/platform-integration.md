@@ -3,15 +3,22 @@
 ## Global shortcuts
 
 Enable global shortcuts under Settings → Appearance. Plico registers them on
-the desktop event loop and releases them on disable or quit. Search brings
-the window forward and respects locks and pending dialogs. Lock runs the
+the desktop event loop and releases them on disable or quit. Ctrl+Shift+K
+(Command+Shift+K on macOS) opens a separate Quick Access window for active
+logins in the unlocked account. A locked vault or blocking dialog brings
+the main window forward instead. Escape or loss of focus dismisses Quick Access.
+Enter requests a password copy, Shift+Enter a username and Ctrl+Enter
+(Command+Enter on macOS) a TOTP code. The main window handles any required
+master password confirmation. The desktop controls where focus returns.
+
+Ctrl+Shift+L (Command+Shift+L on macOS) runs the
 same action as the tray menu. Registration failures disable both bindings
 and appear under Appearance. Wayland may ask for permission and assign
 different keys. Settings displays the registered triggers when available.
 
 ## Window and interface scale
 
-Windows start at 950×720 logical units and 100% interface scale on all platforms. Settings → Appearance changes
+Windows start at 1200×800 logical units and 100% interface scale on all platforms. Settings → Appearance changes
 the whole interface, including pointer, accessibility and IME geometry. Use
 Cmd +/−/0 on macOS and Ctrl +/−/0 elsewhere.
 

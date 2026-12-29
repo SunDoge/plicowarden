@@ -39,8 +39,15 @@ commit `43f390e7a800845c66872df377767ab57f7c67b6`. No original checkout dependen
 `tools/recipes/` is copied from Apache-2.0 Plico development sources on
 2026-11-08; its Apache license is retained in `tools/recipes/LICENSE`.
 
-## Kubai Icons
+## Material Symbols
 
-The sidebar uses Duotone icons from [Kubai Icons](https://github.com/kubai087/kubai-icons)
-0.36.0 via Plico's `plico-kubai`. See the [MIT license](licenses/Kubai-MIT.txt)
-and [Lucide and Feather notices](licenses/Kubai-THIRD-PARTY-NOTICES.txt).
+The SVGs in `assets/icons/material/` are Google's [Material Symbols Rounded](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web)
+under [Apache-2.0](licenses/Material-Symbols-Apache-2.0.txt).
+Each file is copied from `<name>/materialsymbolsrounded/<name>_fill1_20px.svg`
+and tinted at render time.
+
+## Lucide
+
+The toolbar, authentication and detail views use [Lucide](https://github.com/lucide-icons/lucide/tree/02eb9161b57917ccaa262f1bf070507cddde3b08).
+The generated [icon manifest](src/lucide_icons.rs.json) and [license](src/lucide_icons.rs.LICENSE)
+accompany the embedded SVGs.

@@ -238,6 +238,23 @@ pub(super) fn tool_response(
     }).response
 }
 
+#[component]
+pub(super) fn menu_icon(ui: &mut Ui, symbol: crate::vault_schema::MenuIcon, size: f32) {
+    let ink = if ui.display_preferences().high_contrast {
+        INK
+    } else if ui.theme().is_dark() {
+        symbol.dark
+    } else {
+        symbol.light
+    };
+    icon(&symbol.artwork).square(size).color(ink).show(ui);
+}
+
+#[component]
+pub(super) fn line_icon(ui: &mut Ui, artwork: &'static plico::SvgAsset, size: f32, ink: Color) {
+    icon(artwork).square(size).color(ink).show(ui);
+}
+
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
     shadcn::toolbar_button(ui, tr(label))
@@ -253,7 +270,7 @@ pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
 #[component]
 pub fn toolbar_action(
     ui: &mut Ui,
-    icon_name: &str,
+    artwork: &'static plico::SvgAsset,
     text_label: &str,
     aria: &str,
     primary: bool,
@@ -262,33 +279,29 @@ pub fn toolbar_action(
     let tr = ui.translator();
     let fg = if primary { Color::OnAccent } else { INK };
     let icon_color = if primary { Color::OnAccent } else { MUTED };
-    let action = toolbar_button(ui, aria);
+    let action = toolbar_button(ui, aria).radius(16.);
     let action = if primary {
         action.background(Color::Accent).hover_background(Color::AccentHover).pressed_background(Color::AccentPressed)
     } else {
         action
     };
     action.disabled(disabled).show_children(ui, |ui| {
-        glyph(ui, icon_name, shadcn::ICON_SIZE, icon_color);
+        line_icon(ui, artwork, shadcn::ICON_SIZE, icon_color);
         TextRole::Label.text(tr(text_label)).color(fg).show(ui);
     }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
-pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
+pub fn toolbar_tool(
+    ui: &mut Ui,
+    artwork: &'static plico::SvgAsset,
+    label: &str,
+    disabled: bool,
+) -> bool {
     let tr = ui.translator();
     toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph_transition(ui, name, shadcn::ICON_SIZE, ICON);
-    }).response.clicked()
-}
-
-#[rustfmt::skip]
-#[component]
-pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    let tr = ui.translator();
-    toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph(ui, name, shadcn::ICON_SIZE, ICON);
+        line_icon(ui, artwork, shadcn::ICON_SIZE, ICON);
     }).response.clicked()
 }
 
@@ -322,7 +335,7 @@ pub(crate) fn reveal_password_input(
         toggled = button_base(action).absolute_right(inset, inset).size(eye, eye).padding(4.)
             .radius(plico_ui::CONTROL_RADIUS).background(Color::Rgba(0)).hover_background(Color::ControlHover)
             .disabled(disabled).show_children(ui, |ui| {
-                glyph_transition(ui, if is_visible { "eye-off" } else { "eye" }, 16., MUTED);
+                glyph(ui, if is_visible { "eye-off" } else { "eye" }, 16., MUTED);
             }).response.clicked();
     });
     if toggled {

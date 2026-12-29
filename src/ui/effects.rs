@@ -576,10 +576,15 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
         .center()
         .disabled(disabled)
         .show_children(ui, |ui| {
-            glyph_transition(
+            use crate::lucide_icons as lucide;
+            line_icon(
                 ui,
-                if copied { "check" } else { "copy" },
-                15. * scale,
+                if copied {
+                    &lucide::CHECK
+                } else {
+                    &lucide::COPY
+                },
+                16. * scale,
                 if copied { Color::Success } else { MUTED },
             );
         })

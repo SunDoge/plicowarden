@@ -87,15 +87,70 @@ impl GeneratorSettings {
                 TextRole::Callout.text(tr("Independently selected EFF diceware words")).color(MUTED).show(ui);
             }
             crate::generator::Mode::Username => {
-                row().height(26.).shrink(0.).show(ui, |ui| {
-                    checkbox(tr("Capitalize words"), &mut options.username_capitalize).show(ui);
+                use crate::generator::UsernameKind;
+                row().gap(4.).wrap(true).show(ui, |ui| {
+                    for (label, kind) in [
+                        ("Words", UsernameKind::Words),
+                        ("Plus address", UsernameKind::Plus),
+                        ("Catch-all", UsernameKind::CatchAll),
+                        ("Forwarded", UsernameKind::Forwarded),
+                    ] {
+                        ui.keyed(label, |ui| {
+                            if choice(tr(label), &mut options.username_kind, kind).show(ui) {
+                                options.address.clear();
+                                if let Some(buffer) = output.forward_key.take() {
+                                    buffer.clear();
+                                }
+                            }
+                        });
+                    }
                 });
-                row().height(26.).shrink(0.).show(ui, |ui| {
-                    checkbox(tr("Include a number"), &mut options.username_number).show(ui);
-                });
-                TextRole::Callout.text(tr(
-                    "Random username · availability is not checked · not a password",
-                )).color(MUTED).show(ui);
+                if options.username_kind == UsernameKind::Words {
+                    row().height(26.).shrink(0.).show(ui, |ui| {
+                        checkbox(tr("Capitalize words"), &mut options.username_capitalize).show(ui);
+                    });
+                    row().height(26.).shrink(0.).show(ui, |ui| {
+                        checkbox(tr("Include a number"), &mut options.username_number).show(ui);
+                    });
+                    TextRole::Callout.text(tr(
+                        "Random username · availability is not checked · not a password",
+                    )).color(MUTED).show(ui);
+                } else if options.username_kind == UsernameKind::Forwarded {
+                    use crate::generator::Provider;
+                    let token = output.forward_key.get_or_insert_with(plico::TextBuffer::secret);
+                    row().gap(4.).wrap(true).show(ui, |ui| {
+                        for (label, provider) in [
+                            ("SimpleLogin", Provider::SimpleLogin),
+                            ("Firefox Relay", Provider::Firefox),
+                            ("DuckDuckGo", Provider::DuckDuckGo),
+                        ] {
+                            ui.keyed(label, |ui| {
+                                if choice(label, &mut options.provider, provider).show(ui) {
+                                    token.clear();
+                                }
+                            });
+                        }
+                    });
+                    if buffer_input(ui, "Forwarding API key", token, |input| {
+                        shadcn::field(input).placeholder(tr("Forwarding API key")).width_full()
+                    }).changed()
+                    {
+                        ui.request_rebuild();
+                    }
+                    TextRole::Callout
+                        .text(tr("Creating an alias sends the API key to the selected provider. The key is not saved."))
+                        .color(MUTED).show(ui);
+                } else {
+                    let plus = options.username_kind == UsernameKind::Plus;
+                    let label = tr(if plus { "Email address" } else { "Catch-all domain" });
+                    text(label).color(MUTED).show(ui);
+                    shadcn::field(text_input(label, &mut options.address))
+                        .placeholder(if plus { "me@example.com" } else { "example.com" }).width_full().show(ui);
+                    shadcn::field(text_input(tr("Alias tag"), &mut options.tag))
+                        .placeholder(tr("Optional tag · random if empty")).width_full().show(ui);
+                    TextRole::Callout.text(tr("Your email provider must support this address format.")).color(MUTED)
+                        .show(ui);
+                }
             }
         }
         if before.0 != *options

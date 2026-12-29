@@ -12,8 +12,7 @@ pub(super) fn custom(
     let tr = ui.translator();
     let mut action = None;
 
-    hairline_divider(ui);
-    column().width_full().gap(10.).show(ui, |ui| {
+    detail_card(ui).show(ui, |ui| {
         TextRole::Section.text(tr("Custom fields")).color(MUTED).show(ui);
         for (index, field) in detail.fields.iter().enumerate() {
             ui.keyed(index as u64, |ui| {
@@ -81,8 +80,7 @@ pub(super) fn attachments(
     let tr = ui.translator();
     let mut action = None;
 
-    hairline_divider(ui);
-    column().width_full().gap(8.).show(ui, |ui| {
+    detail_card(ui).gap(8.).show(ui, |ui| {
         row().width_full().align(Align::Center).gap(8.).show(ui, |ui| {
             column().grow(1.).show(ui, |ui| {
                 TextRole::Section.text(tr("Attachments")).color(MUTED).show(ui);
@@ -96,7 +94,7 @@ pub(super) fn attachments(
         for attachment in &detail.attachments {
             ui.keyed(crate::model::business_key(&attachment.id), |ui| {
                 attachment_row().show(ui, |ui| {
-                    glyph(ui, "file", 16., MUTED);
+                    line_icon(ui, &lucide::FILE, shadcn::ICON_SIZE, MUTED);
                     column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
                         text(&attachment.name).ellipsis(true).show(ui);
                         if let Some(size) = &attachment.size {

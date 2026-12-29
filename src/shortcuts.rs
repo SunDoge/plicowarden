@@ -65,7 +65,7 @@ impl ShellExtension for Shortcuts {
         self.wake = Some(wake);
         Ok(())
     }
-    fn poll(&mut self, context: &mut ExtensionContext<'_>) {
+    fn poll(&mut self, _context: &mut ExtensionContext<'_>) {
         if !self.enabled.load(Ordering::Relaxed) {
             self.keys = None;
             self.attempted = false;
@@ -84,7 +84,6 @@ impl ShellExtension for Shortcuts {
         while let Some(event) = self.keys.as_mut().and_then(GlobalShortcuts::try_next) {
             match event {
                 HotkeyEvent::Pressed { id, .. } if id == SEARCH => {
-                    context.show_window(plico_desktop::initial_window_resource_key(0));
                     self.emit(AppEvent::Search);
                 }
                 HotkeyEvent::Pressed { id, .. } if id == LOCK => self.emit(AppEvent::Lock),
@@ -109,8 +108,8 @@ impl ShellExtension for Shortcuts {
     }
 }
 impl Warden {
-    pub(crate) fn global_search(&mut self) {
-        if self.session.browser_approval.is_some()
+    pub(crate) fn search_blocked(&self) -> bool {
+        self.session.browser_approval.is_some()
             || self.login.lock_screen
             || self.router.show(Page::Login)
             || self.busy
@@ -130,7 +129,9 @@ impl Warden {
             || self.session.bulk.modal_open
             || self.settings.flight_recorder_open
             || self.session.sends.editing()
-        {
+    }
+    pub(crate) fn global_search(&mut self) {
+        if self.search_blocked() {
             return;
         }
         self.notifications.open = false;

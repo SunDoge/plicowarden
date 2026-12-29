@@ -62,3 +62,16 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 Security reports should avoid including real vault data, screenshots or logs.
+
+## Authenticator images and email aliases
+
+The login editor reads an image only when requested. It decodes TOTP QR
+codes locally and never follows a decoded URL. Cancelling the draft or
+locking the vault discards pending results. Source screenshots and clipboard
+images may still contain the authenticator secret. Remove them after import.
+
+Plus and catch-all generation work locally. Forwarded alias creation contacts
+the selected provider through the Bitwarden SDK only on explicit submission.
+The API key field is cleared on submission, changing providers or modes,
+leaving the generator or locking. It is excluded from saved settings and
+generator history. The provider can retain the created alias.

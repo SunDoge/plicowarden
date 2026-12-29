@@ -8,6 +8,7 @@ mod notifications;
 mod pin;
 pub use pin::{PinMode, PinPermit, PinSessions};
 pub mod protected;
+pub mod qr;
 mod search;
 pub mod security;
 pub mod server;
@@ -75,6 +76,7 @@ pub enum Request {
         password: Zeroizing<String>,
     },
     Details(String),
+    ForwardAlias(generator::Provider, Zeroizing<String>),
     Search(String),
     Reveal(String),
     RevealCardNumber(String),
@@ -141,6 +143,7 @@ pub enum Request {
     },
 }
 pub enum Reply {
+    Forwarded(generator::Provider, Zeroizing<String>),
     BrowserStatus(Option<service::browser::Browser>),
     BrowserApproval(service::browser::Approval),
     BrowserClosed(uuid::Uuid),
@@ -804,6 +807,9 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             } else {
                 return Err("Account data directory is unavailable".into());
             }
+        }
+        Request::ForwardAlias(provider, token) => {
+            Reply::Forwarded(provider, generator::forward(provider, token).await?)
         }
         Request::Search(query) => Reply::SearchResults {
             ids: service.search(&query).await?,

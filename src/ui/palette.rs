@@ -1,4 +1,5 @@
 use super::*;
+pub(crate) mod quick;
 use crate::model::{Item, PaletteState};
 use crate::vault_schema::{DialogStyle, PaletteCommand};
 
@@ -9,6 +10,7 @@ pub(super) enum Selection {
 
 pub(super) struct Props<'a> {
     pub items: &'a [Item],
+    pub folders: &'a [plicowarden_sdk::service::VaultFolder],
     pub commands: &'a [PaletteCommand],
     pub show_item_id: bool,
 }
@@ -52,7 +54,7 @@ impl PaletteState {
             self.index = self.index.min(results.entries.len().saturating_sub(1));
             let mut input = SearchInput::default();
             column().width_full().gap(10.).show(ui, |ui| {
-                input = self.search(ui, &results);
+                input = self.search(ui, &results, false);
                 if let Some(index) = results.show(ui, self.index, input.scroll_to) {
                     self.index = index;
                     input.activate = true;
@@ -80,11 +82,13 @@ impl PaletteState {
 
     #[rustfmt::skip]
     #[component]
-    fn search(&mut self, ui: &mut Ui, results: &Results<'_>) -> SearchInput {
+    fn search(&mut self, ui: &mut Ui, results: &Results<'_>, quick: bool) -> SearchInput {
         let tr = ui.translator();
         let mut input = SearchInput::default();
-        let response = shadcn::field(text_input(tr("Search vault or commands"), &mut self.query)).navigation(true)
-            .autofocus(true).width_full().placeholder(tr("Search items or commands")).show(ui);
+        let label = tr(if quick { "Quick Access" } else { "Search vault or commands" });
+        let placeholder = tr(if quick { "Search logins…" } else { "Search items or commands" });
+        let response = shadcn::field(text_input(label, &mut self.query)).navigation(true).autofocus(true).width_full()
+            .placeholder(placeholder).show(ui);
         if response.changed() {
             self.index = 0;
             input.scroll_to = Some(0.);
@@ -106,7 +110,7 @@ impl PaletteState {
                 input.scroll_to = Some(results.offset(self.index));
             }
         }
-        input.activate = response.submitted();
+        input.activate = response.submitted() && !response.changed();
         input
     }
 }
@@ -130,6 +134,7 @@ impl<'a> Results<'a> {
     fn filter(ui: &Ui, query: &str, props: Props<'a>, style: DialogStyle) -> Self {
         let tr = ui.translator();
         let Props {
+            folders,
             items,
             commands,
             show_item_id,
@@ -147,12 +152,15 @@ impl<'a> Results<'a> {
             .map(PaletteEntry::Command)
             .collect();
         let command_count = entries.len();
+        let parsed = crate::model::VaultQuery::parse(&query);
         entries.extend(
             items
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| !item.deleted && !item.archived)
-                .filter(|(_, item)| item.matches_summary(&query))
+                .filter(|(_, item)| {
+                    parsed.matches_filters(item, folders) && parsed.matches_summary(item)
+                })
                 .take(style.result_limit as usize)
                 .map(|(index, _)| PaletteEntry::Item(index)),
         );
@@ -283,6 +291,7 @@ mod tests {
                     if let Some(selection) = self.palette.show(
                         ui,
                         Props {
+                            folders: &[],
                             items: &self.items,
                             commands: &[],
                             show_item_id: false,

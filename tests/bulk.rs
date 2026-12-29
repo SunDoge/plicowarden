@@ -89,6 +89,7 @@ fn partial_bulk_results_keep_failed_ids_and_report_successes() {
                     has_password: true,
                     has_totp: false,
                     has_passkey: false,
+                    organization: None,
                     icon_url: None,
                     folder_id: None,
                     deleted: false,

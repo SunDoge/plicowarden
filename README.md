@@ -46,6 +46,30 @@ To build [native packages](docs/packaging.md), run `mise trust`, `mise install`
 and `anvix package :all`. On Linux, `anvix package :deb` builds only the Debian
 package. Anvix writes packages and SHA-256 files to `dist/`.
 
+## Find and copy a login
+
+Enable **Global shortcuts** in Settings → Appearance. Press Ctrl+Shift+K
+(Command+Shift+K on macOS) to open Quick Access for the unlocked account.
+Use the arrow keys to select a login. Enter copies its password, Shift+Enter
+copies its username and Ctrl+Enter (Command+Enter on macOS) copies its current
+TOTP code. Protected items still require confirmation in the main window.
+
+Combine search terms and filters, for example `github has:totp is:favorite`,
+`type:login folder:work`, `is:personal has:passkey` or
+`is:shared org:studio collection:engineering`. The sidebar lists organizations
+and collections represented in your vault. You can edit existing shared items
+when both editing and password access are granted.
+
+## Set up a login
+
+- Under **Generator → Username**, choose Words, Plus address or Catch-all
+  for local generation. Forwarded supports SimpleLogin, Firefox Relay and
+  DuckDuckGo. **Create online alias** sends your API key to the selected
+  provider. Plicowarden does not save the key.
+- In the login editor, clear any existing authenticator key before choosing
+  **Scan QR image** (PNG or JPEG) or **Paste QR image** (clipboard image).
+  Plicowarden reads a single TOTP QR code locally. Save the login to keep it.
+
 ## Review your vault
 
 Open **Vault health** from the sidebar or command palette. The SDK worker checks
@@ -82,7 +106,7 @@ in-memory icon cache. Save the preference to keep it after restarting.
 The same panel lets you follow the system language or choose English or
 Simplified Chinese. Some diagnostics still appear in English. Native tray
 labels use the language saved at startup. Enable **Global shortcuts** to
-open search with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
+open Quick Access with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
 Use Command in place of Ctrl on macOS. Save your settings to keep them.
 
 ## Unlock the official Bitwarden extension (experimental)

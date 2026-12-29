@@ -191,6 +191,7 @@ pub struct VaultSession {
     pub ssh: SshState,
     pub search: SearchState,
     pub items: Vec<Item>,
+    pub scopes: Vec<(String, String, usize)>,
     pub filter: String,
     pub selected: String,
     pub transfer: crate::transfer::TransferForm,
@@ -259,6 +260,7 @@ impl Default for VaultSession {
             ssh: Default::default(),
             search: Default::default(),
             items: Vec::new(),
+            scopes: Vec::new(),
             filter: "All Items".into(),
             selected: String::new(),
             transfer: Default::default(),
@@ -310,6 +312,9 @@ impl VaultSession {
     pub(super) fn reset(&mut self) {
         // Mounted inputs may still hold these shared buffers for one frame.
         self.transfer.clear_secrets();
+        if let Some(buffer) = &self.generator.forward_key {
+            buffer.clear();
+        }
         self.browser_password.clear();
         *self = Self::default();
     }
@@ -366,6 +371,7 @@ impl Default for GeneratorSettings {
 }
 #[derive(Default)]
 pub struct GeneratorOutput {
+    pub(crate) forward_key: Option<TextBuffer>,
     pub generated: Zeroizing<String>,
     pub history: VecDeque<Zeroizing<String>>,
     pub(crate) error: Option<generator::Error>,
@@ -373,6 +379,11 @@ pub struct GeneratorOutput {
 impl GeneratorSettings {
     pub fn generate(&self, output: &mut GeneratorOutput) {
         output.error = None;
+        if self.mode == generator::Mode::Username
+            && self.options.username_kind == generator::UsernameKind::Forwarded
+        {
+            return;
+        }
         let result = match self.mode {
             generator::Mode::Password => self
                 .options

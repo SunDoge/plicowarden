@@ -1,5 +1,5 @@
 //! Vault layout and brand colors built on the shadcn Nova preset.
-use plico_tree::prelude::{Align, Ui, column, row};
+use plico_tree::prelude::{Align, Color, Ui, column, row};
 
 pub(crate) fn theme(dark: bool) -> plico::Theme {
     plico::Theme {
@@ -81,4 +81,24 @@ pub(super) fn card(ui: &Ui) -> plico_tree::widgets::Flex {
 #[track_caller]
 pub(super) fn actions() -> plico_tree::widgets::Flex {
     row().width_full().align(Align::Center).gap(8.).wrap(true)
+}
+
+pub(super) fn canvas(ui: &Ui) -> Color {
+    if ui.theme().is_dark() {
+        Color::Literal(0x1e202b)
+    } else {
+        Color::Literal(0xf6f7fb)
+    }
+}
+
+pub(super) fn sheet(ui: &Ui) -> Color {
+    if ui.theme().is_dark() {
+        if ui.display_preferences().reduce_transparency || ui.display_preferences().high_contrast {
+            Color::Literal(0x32343e)
+        } else {
+            ui.theme().with_alpha(Color::Literal(0xf3f4ff), 0.095)
+        }
+    } else {
+        Color::Panel
+    }
 }

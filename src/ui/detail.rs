@@ -1,14 +1,12 @@
 use super::*;
-use crate::{
-    icons,
-    model::{Item, Warden},
-};
+use crate::lucide_icons as lucide;
+use crate::model::{Item, Warden};
 use plico_tree::prelude::*;
 use plicowarden_sdk::{Request, service::ItemDetails};
 
 use super::item_action::ItemAction;
 use crate::model::{RevealedFields, TotpState};
-use actions::item_actions;
+pub(super) use actions::item_actions;
 use plicowarden_sdk::service::VaultFolder;
 use std::time::Duration;
 
@@ -18,51 +16,117 @@ mod fields;
 mod history;
 mod metadata;
 mod preview;
+#[component]
+fn detail_button(
+    ui: &mut Ui,
+    label: &str,
+    artwork: &'static plico::SvgAsset,
+    primary: bool,
+    disabled: bool,
+) -> bool {
+    let button = shadcn::button(label);
+    let (button, ink) = if primary {
+        (button.primary(), Color::OnAccent)
+    } else {
+        (button.ghost(), INK)
+    };
+    button
+        .disabled(disabled)
+        .show_children(ui, |ui| {
+            line_icon(ui, artwork, shadcn::ICON_SIZE, ink);
+            TextRole::Label.text(label).color(ink).show(ui);
+        })
+        .response
+        .clicked()
+}
+
 fn attachment_row() -> plico_tree::widgets::Flex {
     row()
         .width_full()
         .align(Align::Center)
         .gap(10.)
-        .padding_x(12.)
-        .padding_y(8.)
-        .radius(plico_ui::GROUP_RADIUS)
-        .background(Color::Panel)
-        .border(1., EDGE)
+        .padding_y(6.)
 }
 
 fn detail_heading(ui: &Ui, compact: bool) -> plico_tree::widgets::Flex {
+    let inset = if compact { 12. } else { 20. };
     row()
         .width_full()
-        .min_height(
-            vault_layout::style(ui).pane_header as f32
-                - vault_style::PAGE_TOP
-                - vault_style::page_gap(ui, compact),
-        )
+        .min_height(if compact { 76. } else { 96. })
+        .padding(inset)
+        .radius(if compact { 16. } else { 22. })
+        .background(vault_style::sheet(ui))
+        .border(1., EDGE)
         .align(Align::Center)
-        .gap(16.)
+        .gap(14.)
 }
 
 #[track_caller]
-fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
-    let d = vault_layout::style(ui).detail;
-    let card = plico_ui::group()
-        .padding_x(d.card_inset as f32)
+fn detail_card(ui: &Ui) -> plico_tree::widgets::Flex {
+    column()
+        .width_full()
+        .shrink(0.)
+        .padding_x(16.)
         .padding_y(12.)
-        .gap(d.card_gap as f32);
-    if ui.theme().is_dark() || ui.display_preferences().high_contrast {
-        return card;
-    }
-    card.elevation(Elevation {
-        contact: Some(plico::BoxShadow {
-            offset_x: 0.,
-            offset_y: 1.,
-            blur: 3.,
-            spread: -1.,
-            color: Color::Literal(0x172039),
-            opacity: 0.05,
-        }),
-        ambient: None,
-    })
+        .gap(10.)
+        .radius(16.)
+        .background(vault_style::sheet(ui))
+        .border(1., EDGE)
+}
+
+#[track_caller]
+fn username_card(ui: &Ui) -> plico_tree::widgets::Flex {
+    row()
+        .width_full()
+        .align(Align::Center)
+        .gap(10.)
+        .padding_x(16.)
+        .padding_y(10.)
+        .radius(16.)
+        .background(vault_style::sheet(ui))
+        .border(1., EDGE)
+}
+
+// Flex wraps the pair using the actual pane width, including sidebar animation and zoom.
+#[track_caller]
+fn credential_pair() -> plico_tree::widgets::Flex {
+    row().width_full().wrap(true).gap(12.).align(Align::Stretch)
+}
+
+#[track_caller]
+fn password_card(ui: &Ui) -> plico_tree::widgets::Flex {
+    detail_card(ui)
+        .width(264.)
+        .grow(1.85)
+        .shrink(1.)
+        .min_width(0.)
+        .gap(6.)
+}
+
+#[track_caller]
+fn code_card(ui: &Ui) -> plico_tree::widgets::Flex {
+    detail_card(ui)
+        .width(210.)
+        .grow(1.)
+        .shrink(1.)
+        .min_width(0.)
+        .gap(6.)
+}
+
+#[track_caller]
+fn credential_heading() -> plico_tree::widgets::Flex {
+    row()
+        .width_full()
+        .min_height(shadcn::CONTROL)
+        .align(Align::Center)
+        .gap(4.)
+}
+
+#[rustfmt::skip]
+#[component]
+fn credential_label(ui: &mut Ui, label: &str) {
+    let tr = ui.translator();
+    TextRole::Subheadline.text(tr(label)).weight(550).color(MUTED).grow(1.).ellipsis(true).show(ui);
 }
 
 #[rustfmt::skip]
@@ -70,8 +134,8 @@ fn credentials_card(ui: &Ui) -> plico_tree::widgets::Flex {
 fn username_field(ui: &mut Ui, username: &str) {
     let tr = ui.translator();
     column().width(0.).grow(1.).min_width(0.).gap(4.).show(ui, |ui| {
-        TextRole::Section.text(tr("Username")).color(MUTED).show(ui);
-        TextRole::Body.text(username).weight(500).show(ui);
+        TextRole::Subheadline.text(tr("Username")).weight(550).color(MUTED).show(ui);
+        TextRole::Body.text(username).font_size(15.).wrap(true).break_all(true).weight(500).show(ui);
     });
 }
 
@@ -152,10 +216,10 @@ fn copyable_field(
 
 #[rustfmt::skip]
 #[component]
-fn meta(ui: &mut Ui, icon_name: &str, label: &str, value: &str) {
+fn meta(ui: &mut Ui, artwork: &'static plico::SvgAsset, label: &str, value: &str) {
     let tr = ui.translator();
     row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
-        glyph(ui, icon_name, 16., MUTED);
+        line_icon(ui, artwork, shadcn::ICON_SIZE, MUTED);
         column().grow(1.).show(ui, |ui| {
             TextRole::Body.text(tr(label)).color(INK).show(ui);
         });
@@ -237,7 +301,7 @@ fn detail_identity(ui: &mut Ui, item: &Item, subtitle: &str, ellipsis: bool) {
     brand(ui, item, style.icon as f32);
     column().width(0.).grow(1.).min_width(0.).gap(3.).show(ui, |ui| {
         TextRole::Title1.emphasized().text(&item.name).font_size(style.title as f32)
-            .line_height(style.title as f32 + 8.).show(ui);
+            .line_height(style.title as f32 + 8.).wrap(true).break_all(true).show(ui);
 
         TextRole::Body.text(subtitle).ellipsis(ellipsis).color(MUTED).show(ui);
     });
@@ -474,7 +538,11 @@ impl DetailPane<'_> {
         data: &LiveDetail<'_>,
     ) -> Option<Action> {
         let mut action = None;
-        hairline_divider(ui);
+        if let Some(org) = &item.organization {
+            let tr = ui.translator();
+            let status = if org.editable && !detail.deleted { "Shared · editable" } else { "Shared · read-only" };
+            TextRole::Callout.text(format!("{} · {}", tr(status), org.name)).color(MUTED).ellipsis(true).show(ui);
+        }
         if detail.kind == "card" {
             action = credentials::card(ui, detail, self.revealed, self.feedback, self.busy);
         }
@@ -500,7 +568,7 @@ impl DetailPane<'_> {
         if !detail.fields.is_empty() {
             action = fields::custom(ui, detail, data.selected, self.revealed, self.busy).or(action.take());
         }
-        let can_change = detail.editable && !detail.deleted;
+        let can_change = item.organization.is_none() && detail.editable && !detail.deleted;
         if !detail.attachments.is_empty() || can_change {
             action = fields::attachments(ui, detail, can_change, self.busy, data.transfer_dialog).or(action.take());
         }
@@ -545,7 +613,7 @@ fn live_heading(
                 progress_ring(progress.max(0.08), 20.).stroke(2.).colors(Color::Accent, EDGE).show(ui);
                 TextRole::Callout.text(tr("Opening…")).color(MUTED).show(ui);
             });
-        } else {
+        } else if compact {
             row().shrink(0.).align(Align::Center).gap(4.).show(ui, |ui| {
                 action = item_actions(ui, item, editable, busy).map(Action::Item);
             });

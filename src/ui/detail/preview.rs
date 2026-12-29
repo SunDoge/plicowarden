@@ -15,7 +15,6 @@ impl DetailPane<'_> {
                     favorite_badge(ui);
                 }
             });
-            hairline_divider(ui);
             if item.kind == "card" {
                 effects::payment_card_visual(ui, &item.name, "•••• •••••• •1004", "DEMO USER", "08/29");
             }
@@ -23,13 +22,15 @@ impl DetailPane<'_> {
             if preview_credentials(ui, item, &mut self.revealed.reveal, self.feedback) {
                 action = Some(Action::PreviewUsername);
             }
-            website(ui, item);
-            preview_metadata(ui, item, self.health);
-            column().width_full().gap(6.).show(ui, |ui| {
-                TextRole::Section.text(tr("Notes")).color(MUTED).show(ui);
-                TextRole::Body.text(tr("Recovery codes are in the “Account recovery” note.")).show(ui);
+            detail_card(ui).gap(12.).show(ui, |ui| {
+                website(ui, item);
+                preview_metadata(ui, item, self.health);
+                hairline_divider(ui);
+                column().width_full().gap(6.).show(ui, |ui| {
+                    TextRole::Section.text(tr("Notes")).color(MUTED).show(ui);
+                    TextRole::Body.text(tr("Recovery codes are in the “Account recovery” note.")).show(ui);
+                });
             });
-            hairline_divider(ui);
             if preview_attachments(ui) {
                 action = Some(Action::PreviewAttachment);
             }
@@ -47,18 +48,13 @@ impl DetailPane<'_> {
 fn preview_credentials(ui: &mut Ui, item: &Item, reveal: &mut bool, feedback: Feedback) -> bool {
     let mut copy = false;
 
-    credentials_card(ui).show(ui, |ui| {
-        row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
-            username_field(ui, &item.user);
-            let copied_user = effects::is_copied(ui, feedback, "demo-username");
-            if effects::copy_tool(ui, "Copy username", copied_user, false) {
-                copy = true;
-            }
-        });
-        hairline_divider(ui);
-
+    username_card(ui).show(ui, |ui| {
+        username_field(ui, &item.user);
+        let copied_user = effects::is_copied(ui, feedback, "demo-username");
+        copy = effects::copy_tool(ui, "Copy username", copied_user, false);
+    });
+    credential_pair().show(ui, |ui| {
         preview_password(ui, reveal);
-        hairline_divider(ui);
         preview_code(ui);
     });
     copy
@@ -68,10 +64,10 @@ fn preview_credentials(ui: &mut Ui, item: &Item, reveal: &mut bool, feedback: Fe
 #[component]
 fn preview_metadata(ui: &mut Ui, item: &Item, health: &health::HealthPage) {
     let tr = ui.translator();
-    plico_ui::group().padding_x(14.).padding_y(8.).gap(2.).show(ui, |ui| {
-        meta(ui, "person", "Vault", tr("My vault"));
+    column().width_full().gap(8.).show(ui, |ui| {
+        meta(ui, &lucide::USER, "Vault", tr("My vault"));
         row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
-            glyph(ui, "key", 16., Color::Literal(0x6366f1));
+            line_icon(ui, &lucide::KEY_ROUND, shadcn::ICON_SIZE, MUTED);
             column().grow(1.).show(ui, |ui| {
                 TextRole::Body.text(tr("Passkey")).color(INK).show(ui);
             });
@@ -94,7 +90,7 @@ fn preview_attachments(ui: &mut Ui) -> bool {
     let tr = ui.translator();
     let mut preview = false;
 
-    column().width_full().gap(8.).show(ui, |ui| {
+    detail_card(ui).show(ui, |ui| {
         row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
             TextRole::Section.text(tr("Attachments")).color(MUTED).show(ui);
             TextRole::Callout.text(tr("2 files")).color(MUTED).show(ui);
@@ -105,7 +101,7 @@ fn preview_attachments(ui: &mut Ui) -> bool {
         ] {
             ui.keyed(name, |ui| {
                 attachment_row().show(ui, |ui| {
-                    glyph(ui, "note", 18., MUTED);
+                    line_icon(ui, &lucide::FILE_TEXT, shadcn::ICON_SIZE, MUTED);
                     column().grow(1.).gap(2.).show(ui, |ui| {
                         TextRole::Body.text(name).weight(500).show(ui);
                         TextRole::Callout.text(size).color(MUTED).show(ui);
@@ -127,7 +123,7 @@ fn favorite_badge(ui: &mut Ui) {
     let amber = if ui.theme().is_dark() { Color::Literal(0xffcb74) } else { Color::Literal(0xb45309) };
     row().padding_x(8.).padding_y(4.).radius(RADIUS).background(ui.theme().subtle(amber))
         .border(1., ui.theme().subtle_border(amber)).align(Align::Center).gap(5.).show(ui, |ui| {
-            glyph(ui, "star", 13., amber);
+            line_icon(ui, &lucide::STAR, shadcn::ICON_SIZE, amber);
             TextRole::Section.text(tr("Favorite")).color(amber).show(ui);
         });
 }
@@ -139,7 +135,7 @@ fn website(ui: &mut Ui, item: &Item) {
     column().width_full().gap(8.).show(ui, |ui| {
         TextRole::Section.text(tr("Website")).color(MUTED).show(ui);
         row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
-            glyph(ui, "external", 16., Color::Accent);
+            line_icon(ui, &lucide::EXTERNAL_LINK, shadcn::ICON_SIZE, Color::Accent);
             let site = if item.site.is_empty() {
                 tr("No website").into()
             } else {
@@ -155,10 +151,9 @@ fn website(ui: &mut Ui, item: &Item) {
 #[rustfmt::skip]
 #[component]
 fn preview_password(ui: &mut Ui, reveal: &mut bool) {
-    let tr = ui.translator();
-    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-        row().width_full().align(Align::Center).justify(Justify::SpaceBetween).show(ui, |ui| {
-            TextRole::Section.text(tr("Password")).color(MUTED).show(ui);
+    password_card(ui).show(ui, |ui| {
+        credential_heading().show(ui, |ui| {
+            credential_label(ui, "Password");
             if tool(ui, if *reveal { "eye-off" } else { "eye" },
                 if *reveal { "Hide password" } else { "Show password" }, false) {
                 *reveal = !*reveal;
@@ -170,7 +165,7 @@ fn preview_password(ui: &mut Ui, reveal: &mut bool) {
             effects::cipher_scramble(ui, "", false);
             "••••••••••••••••".to_owned()
         };
-        TextRole::Title2.emphasized().text(&displayed_password).font_family("monospace").show(ui);
+        TextRole::Title2.emphasized().text(&displayed_password).wrap(true).break_all(true).font_family("monospace").show(ui);
         effects::strength_meter(ui, 98., "Strong · unique");
     });
 }
@@ -179,11 +174,11 @@ fn preview_password(ui: &mut Ui, reveal: &mut bool) {
 #[component]
 fn preview_code(ui: &mut Ui) {
     let tr = ui.translator();
-    column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-        TextRole::Section.text(tr("One-time code")).color(MUTED).show(ui);
+    code_card(ui).show(ui, |ui| {
+        credential_heading().show(ui, |ui| credential_label(ui, "One-time code"));
         row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
             column().grow(1.).show(ui, |ui| {
-                TextRole::Title1.text("522 · 719").color(Color::Accent).weight(700).font_family("monospace")
+                TextRole::Title1.text("522 · 719").font_size(22.).color(INK).weight(700).font_family("monospace")
                     .show(ui);
             });
             let countdown = demo_totp_remaining(ui, 30);

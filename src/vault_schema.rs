@@ -22,7 +22,6 @@ pub struct VaultLayout {
 }
 #[derive(Clone, Copy)]
 pub struct VaultStyle {
-    pub search_width: u32,
     pub toolbar_gap: u32,
     pub pane_header: u32,
     pub rows: RowStyle,
@@ -120,6 +119,9 @@ impl ColumnSize {
     }
 }
 pub enum NavGroup {
+    Pinned(Vec<MenuItem>),
+    Vaults,
+    Archive(Vec<MenuItem>),
     Items(Vec<MenuItem>),
     Folders,
     Tools(Vec<MenuItem>),
@@ -127,8 +129,6 @@ pub enum NavGroup {
 pub struct MenuItem {
     pub target: Destination,
     pub icon: MenuIcon,
-    pub light: u32,
-    pub dark: u32,
 }
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub enum Destination {
@@ -152,10 +152,16 @@ pub enum Destination {
     Generator,
 }
 
-pub type MenuIcon = fn() -> &'static plico_kubai::duotone::Icon;
+#[derive(Clone, Copy)]
+pub struct MenuIcon {
+    pub artwork: plico::SvgAsset,
+    pub light: plico::Color,
+    pub dark: plico::Color,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sections {
+    pub vaults: bool,
     pub items: bool,
     pub folders: bool,
     pub tools: bool,
@@ -165,6 +171,7 @@ pub struct Sections {
 pub enum NavEvent {
     Render,
     Header,
+    Vaults,
     Items,
     Folders,
     Tools,

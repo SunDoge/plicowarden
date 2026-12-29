@@ -83,7 +83,7 @@ fn totp_progress_ring_is_a_valid_single_shader_surface() {
 }
 
 #[test]
-fn short_sync_progress_float_stays_attached_to_the_toolbar() {
+fn short_sync_progress_float_stays_above_the_footer() {
     let mut app = PreviewConfig {
         screen: "syncing".into(),
         ..Default::default()
@@ -105,24 +105,9 @@ fn short_sync_progress_float_stays_attached_to_the_toolbar() {
         .iter()
         .find(|node| node.label.as_deref() == Some("Lock vault"))
         .expect("toolbar lock button");
-    // Measure against the toolbar slot, excluding trailing system controls.
-    let end = nodes
-        .iter()
-        .filter(|n| {
-            matches!(
-                n.label.as_deref(),
-                Some("Close window" | "Minimize window" | "Maximize or restore window")
-            ) && n.bounds[0] > 475.
-        })
-        .map(|n| n.bounds[0])
-        .fold(950., f32::min);
-    let right_gap = end - lock.bounds[2];
-    assert!(
-        (8. ..=15.).contains(&right_gap),
-        "toolbar is misaligned with the vault edge: {right_gap}px"
-    );
-    assert!(sync.bounds[3] < 48.);
-    let gap = close.bounds[1] - sync.bounds[3];
+    assert!((950. - lock.bounds[2] - 21.).abs() < 2.);
+    assert!(sync.bounds[3] > 710.);
+    let gap = sync.bounds[1] - close.bounds[3];
     assert!(
         (0. ..100.).contains(&gap),
         "short progress card drifted away from toolbar: close={:?}, sync={:?}",
@@ -562,9 +547,9 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         .into_iter()
         .find(|n| n.label.as_deref() == Some("Select GitHub"))
         .unwrap();
-    // 264 px sidebar + 6 px list padding.
+    // 280 px sidebar + 12 px gutter + 6 px list padding.
     assert!(
-        (selected.bounds[0] - 270.).abs() <= 1.,
+        (selected.bounds[0] - 298.).abs() <= 1.,
         "selection bounds {:?}",
         selected.bounds
     );
@@ -805,38 +790,24 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
     ));
 }
 
-// Kubai keeps its widget type private. Check the rendered SVG in the button instead.
-fn painted_icon(ui: &Tester<Warden>, bounds: [f32; 4]) -> ([f32; 4], plico_renderer::SvgDocument) {
-    ui.scene()
-        .flattened()
-        .commands
+fn static_icons(ui: &Tester<Warden>, bounds: [f32; 4]) -> Vec<([f32; 4], plico::Color)> {
+    ui.nodes()
         .iter()
-        .find_map(|command| {
-            let plico_renderer::PaintCommand::Svg {
-                document,
-                transform,
-            } = command
-            else {
-                return None;
-            };
-            let size = document.0.size();
-            let rect = transform.transform_rect_bbox(peniko::kurbo::Rect::new(
-                0.,
-                0.,
-                f64::from(size.width()),
-                f64::from(size.height()),
-            ));
-            let [x0, y0, x1, y1] = [rect.x0, rect.y0, rect.x1, rect.y1].map(|v| v as f32);
+        .filter_map(|node| {
+            let svg = node
+                .widget
+                .as_any()
+                .downcast_ref::<plico_tree::widgets::SvgWidget>()?;
+            let [x0, y0, x1, y1] = node.rect;
             (x0 >= bounds[0] && y0 >= bounds[1] && x1 <= bounds[2] && y1 <= bounds[3])
-                .then(|| ([x0, y0, x1, y1], document.clone()))
+                .then_some((node.rect, svg.foreground()))
         })
-        .unwrap_or_else(|| panic!("no painted icon in {bounds:?}"))
+        .collect()
 }
 
 #[test]
 fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
     use plico_renderer::{PaintCommand, Point, PointerPhase, UiEvent};
-    use plico_tree::widgets::SvgWidget;
 
     let mut app = PreviewConfig {
         screen: "notifications".into(),
@@ -869,18 +840,7 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
         .find(|node| node.label.as_deref() == Some("Notifications"))
         .unwrap()
         .bounds;
-    let bell = ui
-        .nodes()
-        .into_iter()
-        .find(|node| {
-            node.widget.as_any().is::<SvgWidget>()
-                && node.rect[0] >= trigger[0]
-                && node.rect[2] <= trigger[2]
-                && node.rect[1] >= trigger[1]
-                && node.rect[3] <= trigger[3]
-        })
-        .unwrap()
-        .rect;
+    let (bell, _) = static_icons(&ui, trigger)[0];
     assert!(((bell[1] + bell[3]) - (trigger[1] + trigger[3])).abs() <= 1.);
 
     click(&mut ui, "Notifications");
@@ -937,22 +897,10 @@ fn sidebar_icons_and_labels_share_the_button_center() {
             })
             .unwrap()
             .rect;
-        let icon = if label == "Appearance" {
-            // Settings still uses the static Lucide widget in its animated sheet.
-            nodes
-                .iter()
-                .find(|node| {
-                    node.widget.as_any().is::<plico_tree::widgets::SvgWidget>()
-                        && node.rect[0] >= bounds[0]
-                        && node.rect[2] < title[0]
-                        && node.rect[1] >= bounds[1]
-                        && node.rect[3] <= bounds[3]
-                })
-                .unwrap()
-                .rect
-        } else {
-            painted_icon(ui, [bounds[0], bounds[1], title[0], bounds[3]]).0
-        };
+        let icon = static_icons(ui, [bounds[0], bounds[1], title[0], bounds[3]])[0].0;
+        if label != "Appearance" {
+            assert!((icon[2] - icon[0] - 20.).abs() < 0.1);
+        }
         let center = |rect: [f32; 4]| (rect[1] + rect[3]) * 0.5;
         assert!((center(icon) - center(bounds)).abs() <= 0.5);
         assert!((center(title) - center(bounds)).abs() <= 0.5);
@@ -1195,10 +1143,11 @@ fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
 
 #[test]
 fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
-    for (width, height, sidebar, list) in [
-        (1440, 1000, 264., 360.),
-        (1200, 800, 240., 300.),
-        (1000, 720, 220., 280.),
+    for (width, height, sidebar, list, row_height) in [
+        (1440, 1000, 280., 360., 36.),
+        (1200, 800, 264., 336., 36.),
+        (1000, 720, 240., 280., 36.),
+        (950, 720, 240., 280., 36.),
     ] {
         let ui = Tester::new(Warden::default(), width, height).unwrap();
         let snapshot = ui.snapshot();
@@ -1216,10 +1165,11 @@ fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
             .unwrap();
         // The full-height navigation rail has 8 px of menu padding.
         // Measure its slot from the list edge independently of the row.
-        let sidebar_width = item.bounds[0] - 6.;
+        let sidebar_width = item.bounds[0] - 18.;
+        assert!((nav.bounds[3] - nav.bounds[1] - row_height).abs() <= 1.);
         assert!((nav.bounds[0] - 8.).abs() <= 1.);
         assert!((sidebar_width - nav.bounds[2] - 8.).abs() <= 1.);
-        let list_width = item.bounds[2] - item.bounds[0] + 12.;
+        let list_width = item.bounds[2] - item.bounds[0] + 24.;
         assert!(
             (sidebar_width - sidebar).abs() <= 2.,
             "{width}: sidebar={sidebar_width}, expected {sidebar}"
@@ -1638,6 +1588,45 @@ fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
     click(&mut ui, "Passkeys");
     assert_eq!(ui.view().visible().len(), 1);
     assert_eq!(ui.view().visible()[0].id, "github");
+}
+
+#[test]
+fn login_credentials_keep_copy_controls_aligned_and_copy_the_current_code() {
+    use plicowarden::model::HostCommand;
+    use plicowarden_sdk::{Request, service::TotpCode};
+
+    let mut app = Warden::default();
+    app.session.authenticated = true;
+    let mut details = cached_detail("github", "GitHub");
+    details.has_password = true;
+    details.has_totp = true;
+    app.session.details = Some(details);
+    app.session.totp.code = Some(TotpCode {
+        code: "12345678".into(),
+        period: 30,
+        valid_for: 25,
+        expires_at: i64::MAX,
+    });
+    app.session.totp.code_received_at = Some(std::time::Duration::ZERO);
+    let mut ui = Tester::new(app, 1200, 800).unwrap();
+    let snapshot = ui.snapshot();
+    let bounds = |label: &str| {
+        snapshot
+            .exposed_nodes()
+            .into_iter()
+            .find(|node| node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds
+    };
+    let password = bounds("Copy password");
+    let generate = bounds("Generate current code");
+    let code = bounds("Copy code");
+    assert_eq!(password[1], code[1]);
+    assert!(password[2] < generate[0] && generate[2] <= code[0]);
+    click(&mut ui, "Copy code");
+    assert!(ui.view().commands.iter().any(|command| matches!(command,
+        HostCommand::Account {request, ..} if matches!(request.as_ref(),Request::CopyText(value) if value.as_str()=="12345678")
+    )));
 }
 
 #[test]
@@ -2300,8 +2289,8 @@ fn send_editor_routes_secrets_to_worker_and_discards_on_lock() {
 fn send_page_keeps_outer_gutters_and_aligns_editor_actions() {
     for (width, height, sidebar, gutter) in [
         (820, 640, 0., 16.),
-        (960, 720, 220., 16.),
-        (1440, 1000, 264., 28.),
+        (960, 720, 240., 16.),
+        (1440, 1000, 280., 20.),
     ] {
         let app = PreviewConfig {
             screen: "send".into(),
@@ -2709,13 +2698,12 @@ fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
     use plico_tree::{TreeView, prelude::Color};
 
     let mut ui = Tester::new(Warden::default(), 1200, 800).unwrap();
-    let title_color = |ui: &Tester<Warden>, label: &str| {
+    let title_color = |ui: &Tester<Warden>, label: &str, font_size: f32| {
         ui.nodes()
             .iter()
             .find_map(|node| {
                 let text = node.text_style()?;
-                let body_size = 14.;
-                if text.content != label || text.font_size != body_size {
+                if text.content != label || text.font_size != font_size {
                     return None;
                 }
                 assert_eq!(text.font_family_name(), None, "inherit the system UI font");
@@ -2742,8 +2730,8 @@ fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
                 (button.label == "All Items").then_some(button.style)
             })
             .unwrap();
-        let ink = title_color(ui, "All Items");
-        assert_eq!(ink, Color::AccentHover);
+        let ink = title_color(ui, "All Items", 15.);
+        assert_eq!(ink, Color::Foreground);
         for color in [
             style.background,
             style.hover_background,
@@ -2751,7 +2739,7 @@ fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
         ] {
             assert!(ui.view().theme().contrast_ratio(ink, color.unwrap()) >= 4.5);
         }
-        (style.background, painted_icon(ui, row.bounds).1)
+        (style.background, static_icons(ui, row.bounds)[0].1)
     };
     let initial = all_items(&ui);
     for (focus, list) in [
@@ -2768,13 +2756,13 @@ fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
             Color::Foreground
         };
         assert_eq!(all_items(&ui), initial, "{focus}");
-        assert_eq!(title_color(&ui, "GitHub"), ink, "{focus}");
+        assert_eq!(title_color(&ui, "GitHub", 15.), ink, "{focus}");
         assert_eq!(ui.view().session.selected, "github");
     }
 }
 
 #[test]
-fn sidebar_hover_uses_the_whole_row_and_only_keyboard_focus_draws_a_ring() {
+fn sidebar_hover_preserves_icon_colors_and_only_keyboard_focus_draws_a_ring() {
     use peniko::kurbo::Shape;
     use plico_renderer::{PaintCommand, Point};
     use plico_tree::TreeView;
@@ -2814,17 +2802,18 @@ fn sidebar_hover_uses_the_whole_row_and_only_keyboard_focus_draws_a_ring() {
                     .contains_rect(transform.transform_rect_bbox(shape.bounding_box()))
         })
     };
-    let artwork = |ui: &Tester<Warden>| {
-        let (_, icon) = painted_icon(ui, row.bounds);
-        icon.0.to_string(&Default::default())
-    };
+    let artwork = |ui: &Tester<Warden>| static_icons(ui, row.bounds)[0].1;
     let resting = artwork(&ui);
     ui.execute(Command::PointerMove(Point::center_of(row.bounds)))
         .unwrap();
     let highlighted = artwork(&ui);
-    assert_ne!(highlighted, resting, "the whole row should tint the icon");
+    assert_eq!(highlighted, resting, "hover preserves the icon artwork");
     ui.advance(Duration::from_millis(120)).unwrap();
-    assert_ne!(artwork(&ui), highlighted, "the icon should animate");
+    assert_eq!(
+        artwork(&ui),
+        highlighted,
+        "hover should not animate the artwork"
+    );
     ui.execute(Command::PointerLeave).unwrap();
     ui.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(artwork(&ui), resting);
@@ -2950,6 +2939,36 @@ fn hidden_custom_field_editor_toggles_without_changing_value() {
             .as_deref(),
         Some("synthetic-token")
     );
+}
+
+#[test]
+fn account_tools_follow_search_and_item_status_icons_keep_their_columns() {
+    let ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let snapshot = ui.snapshot();
+    let bounds = |label: &str| {
+        snapshot
+            .exposed_nodes()
+            .into_iter()
+            .find(|node| node.label.as_deref() == Some(label))
+            .unwrap()
+            .bounds
+    };
+    assert!(bounds("Search or run a command")[2] < bounds("Connect account")[0]);
+    assert!(bounds("Connect account")[2] < bounds("Settings")[0]);
+
+    let icons = |label| {
+        let [_, top, right, bottom] = bounds(label);
+        let mut positions = static_icons(&ui, [right - 80., top, right, bottom])
+            .into_iter()
+            .map(|(rect, _)| rect[0])
+            .collect::<Vec<_>>();
+        positions.sort_by(f32::total_cmp);
+        positions
+    };
+    let all = icons("Select GitHub");
+    assert_eq!(all.len(), 3);
+    assert_eq!(icons("Select Airbnb"), all[..2]);
+    assert_eq!(icons("Select Figma"), all[1..2]);
 }
 
 #[test]
@@ -3230,12 +3249,12 @@ fn theme_previews_keep_their_bounds_when_selection_moves() {
 }
 
 #[test]
-fn vault_panes_share_vertical_bounds_below_the_toolbar() {
+fn vault_panes_align_below_toolbar_and_keep_footer_clear() {
     use plico_tree::widgets::ShaderWidget;
     for (width, height, nav, list) in [
-        (1440, 1000, 264., 360.),
-        (1200, 800, 240., 300.),
-        (1000, 720, 220., 280.),
+        (1440, 1000, 280., 360.),
+        (1200, 800, 264., 336.),
+        (1000, 720, 240., 280.),
     ] {
         for custom_titlebar in [true, false] {
             let app = PreviewConfig {
@@ -3255,32 +3274,39 @@ fn vault_panes_share_vertical_bounds_below_the_toolbar() {
                 .rect;
             let detail = nodes
                 .iter()
-                .find(|n| n.scroll().is_some() && n.rect[0] == nav + list + 1.)
+                .find(|n| n.scroll().is_some() && n.rect[0] == nav + list)
                 .expect("detail viewport")
                 .rect;
             assert!(detail[1] >= 44.);
-            assert_eq!(detail[3], height as f32);
-            assert_eq!(rail, [0., detail[1], nav, detail[3]]);
+            assert_eq!(rail, [0., detail[1], nav, height as f32]);
             assert!(
                 nodes
                     .iter()
-                    .any(|n| n.rect == [nav, detail[1], nav + list, detail[3]]),
+                    .any(|n| n.rect == [nav, detail[1], nav + list, height as f32]),
                 "list viewport"
             );
-            let divider_y = |x: f32| {
-                nodes
-                    .iter()
-                    .filter(|n| {
-                        n.rect[0] == x && n.rect[3] - n.rect[1] == 1. && n.rect[2] - x > 200.
-                    })
-                    .map(|n| n.rect[1])
-                    .min_by(f32::total_cmp)
-                    .expect("header divider")
-            };
-            assert_eq!(
-                divider_y(nav),
-                divider_y(detail[0] + if width < 1120 { 16. } else { 28. })
-            );
+            let snapshot = ui.snapshot();
+            let lock = snapshot
+                .nodes
+                .iter()
+                .find(|n| n.label.as_deref() == Some("Lock vault"))
+                .unwrap();
+            assert!(detail[3] <= lock.bounds[1] && lock.bounds[3] <= height as f32);
+            let password = nodes
+                .iter()
+                .find(|n| n.text() == Some("Password"))
+                .unwrap()
+                .rect;
+            let code = nodes
+                .iter()
+                .find(|n| n.text() == Some("One-time code"))
+                .unwrap()
+                .rect;
+            if width >= 1200 {
+                assert!(code[0] > password[2] && (code[1] - password[1]).abs() <= 10.);
+            } else {
+                assert!(code[1] > password[3] && code[0] == password[0]);
+            }
         }
     }
 }
@@ -3294,9 +3320,25 @@ fn sidebar_toggles_preserve_selection_and_other_sections() {
             .iter()
             .any(|n| n.label.as_deref() == Some(label))
     };
+    let snapshot = ui.snapshot();
+    let top = |label: &str| {
+        snapshot
+            .nodes
+            .iter()
+            .find(|node| {
+                node.label.as_deref() == Some(label)
+                    && node.role == plico_renderer::SemanticRole::Button
+            })
+            .unwrap()
+            .bounds[1]
+    };
+    assert!(top("Switch account") > top("Utilities"));
+    assert!(top("One-time Codes") < top("Categories"));
+    assert!(top("Categories") < top("Logins"));
+    assert!(top("Folders") < top("Utilities"));
     click(&mut ui, "Select Linear");
     for (group, row, other) in [
-        ("Items", "All Items", "Generator"),
+        ("Categories", "Logins", "All Items"),
         ("Utilities", "Generator", "All Items"),
     ] {
         for _ in 0..2 {
@@ -3518,4 +3560,22 @@ fn settings_and_palette_zoom_only_when_motion_is_enabled() {
             assert!(!zoomed(&ui));
         }
     }
+}
+
+#[test]
+fn username_plus_alias_uses_the_entered_tag() {
+    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    click(&mut ui, "Generator");
+    click(&mut ui, "Username");
+    click(&mut ui, "Plus address");
+    text(&mut ui, "Email address", "me@example.org");
+    text(&mut ui, "Alias tag", "git");
+    click(&mut ui, "Generate username");
+    assert_eq!(
+        ui.view().session.generator.generated.as_str(),
+        "me+git@example.org"
+    );
+    click(&mut ui, "Forwarded");
+    assert!(ui.view().session.generator.generated.is_empty());
+    assert!(!ui.view().busy);
 }

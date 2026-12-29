@@ -4,7 +4,7 @@ use super::*;
 /// taking a row above the detail cards.
 #[rustfmt::skip]
 #[component]
-pub(super) fn item_actions(
+pub(in crate::ui) fn item_actions(
     ui: &mut Ui,
     item: &Item,
     editable: bool,
@@ -13,14 +13,18 @@ pub(super) fn item_actions(
     let tr = ui.translator();
     let mut selected = None;
 
+    if item.organization.is_some() && item.deleted {
+        text(tr("In Trash")).color(MUTED).show(ui);
+        return None;
+    }
     if item.deleted {
         column().max_width(90.).show(ui, |ui| {
             text(tr("In Trash")).color(MUTED).ellipsis(true).show(ui);
         });
-        if shadcn::button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui).clicked() {
+        if detail_button(ui, tr("Restore item"), &lucide::UNDO, true, busy) {
             selected = Some(ItemAction::Restore);
         }
-        if toolbar_tool(ui, "trash", "Delete permanently", busy) {
+        if toolbar_tool(ui, &lucide::TRASH, "Delete permanently", busy) {
             selected = Some(ItemAction::Purge);
         }
         return selected;
@@ -28,36 +32,40 @@ pub(super) fn item_actions(
     if button_base(tr("Edit item")).height(shadcn::CONTROL).padding_x(12.).gap(6.).radius(RADIUS).border(1., EDGE)
         .background(Color::Panel).hover_background(Color::ControlHover).center().shrink(0.)
         .disabled(busy || !editable).show_children(ui, |ui| {
-            glyph(ui, "edit", shadcn::ICON_SIZE, INK);
+            line_icon(ui, &lucide::PENCIL, shadcn::ICON_SIZE, INK);
             TextRole::Label.text(tr("Edit")).color(INK).show(ui);
         }).response.clicked()
     {
         selected = Some(ItemAction::Edit);
     }
+    if item.organization.is_some() {
+        return selected;
+    }
     row().height(shadcn::CONTROL).align(Align::Center).gap(1.).padding_x(2.).radius(RADIUS).background(Color::Control)
         .border(1., EDGE).show(ui, |ui| {
-            for (icon_name, label, active, action) in [
+            for (artwork, label, active, action) in [
                 (
-                    "star",
+                    &lucide::STAR,
                     if item.favorite { "Unfavorite" } else { "Favorite" },
                     item.favorite,
                     ItemAction::Favorite(!item.favorite),
                 ),
-                ("copy", "Duplicate item", false, ItemAction::Duplicate),
+                (&lucide::COPY, "Duplicate item", false, ItemAction::Duplicate),
                 (
-                    "archive",
+                    &lucide::ARCHIVE,
                     if item.archived { "Unarchive" } else { "Archive item" },
                     item.archived,
                     ItemAction::Archive(!item.archived),
                 ),
-                ("folder", "Move to folder", false, ItemAction::Move),
-                ("trash", "Move to trash", false, ItemAction::Trash),
+                (&lucide::FOLDER, "Move to folder", false, ItemAction::Move),
+                (&lucide::TRASH, "Move to trash", false, ItemAction::Trash),
             ] {
-                if ui.keyed(icon_name, |ui| {
+                if ui.keyed(std::mem::discriminant(&action), |ui| {
                     button_base(tr(label)).size(26., 26.).padding(0.).radius(5.).border(0., EDGE).center()
                         .background(Color::Rgba(0)).hover_background(Color::ControlHover).disabled(busy || !editable)
                         .tooltip(tr(label)).show_children(ui, |ui| {
-                            glyph(ui, icon_name, 14., if active { Color::Literal(0xc39831) } else { MUTED });
+                            line_icon(ui, artwork, shadcn::ICON_SIZE,
+                                if active { Color::Literal(0xc39831) } else { MUTED });
                         }).response.clicked()
                 }) {
                     selected = Some(action);

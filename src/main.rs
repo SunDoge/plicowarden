@@ -80,6 +80,7 @@ fn main() -> Result<(), Error> {
         window_options = window_options.linux_csd(false).corner_radius(0);
     }
     let zoom = host.app.zoom.clone();
+    let factory = host.window_factory();
     let mut extensions: Vec<Box<dyn plico_desktop::ShellExtension>> =
         vec![Box::new(tray), shortcuts];
     if let Some(dirs) = data_dir {
@@ -107,7 +108,7 @@ fn main() -> Result<(), Error> {
             )],
             plico_desktop::EventLoopOptions {
                 extensions,
-                ..Default::default()
+                factory: Some(factory),
             },
         )
         .map(|_| ())

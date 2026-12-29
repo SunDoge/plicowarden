@@ -128,19 +128,29 @@ impl Warden {
         let list_width = if single {
             viewport_width.max(1.)
         } else if narrow { 300. } else { list_width };
-        let list_extent = list_width + if hide_detail { 0. } else { 1. };
+
 
         let opacities = page_opacities(ui, active_pane);
-        column().key("vault-content-slot").background(Color::Surface).width(0.).grow(1.).min_width(0.).height_full()
+        column().key("vault-content-slot").background(vault_style::canvas(ui)).width(0.).grow(1.).min_width(0.).height_full()
             .gap(0.).show(ui, |ui| {
                 if self.session.bulk.mode {
                     self.show_bulk_toolbar(ui, visible);
                 }
                 row().position(plico::Position::Relative).width_full().height(0.).grow(1.).gap(0.).show(ui, |ui| {
-                    self.show_sliding_list(ui, visible, layout, list_width, list_extent);
+                    let prefs = ui.display_preferences();
+                    if !prefs.high_contrast && !prefs.reduce_transparency {
+                        effects::sidebar_wash(ui, if ui.theme().is_dark() { 8 } else { 4 });
+                    }
+                    self.show_sliding_list(ui, visible, layout, list_width);
                     if !hide_detail {
-                        let inset = if single { 0. } else { list_extent };
-                        self.show_pane_stack(ui, visible, active_pane, opacities, inset, compact);
+                        let inset = if single { 0. } else { list_width };
+                        column().size_full().show(ui, |ui| {
+                            self.show_pane_stack(ui, visible, active_pane, opacities, inset, compact);
+                            if !narrow && self.session.editor.is_none() {
+                                row().width_full().shrink(0.).justify(Justify::End).padding_right(16.).padding_y(4.)
+                                    .show(ui, |ui| self.show_vault_actions(ui));
+                            }
+                        });
                     }
                 });
             });
@@ -154,7 +164,6 @@ impl Warden {
         visible: &VisibleItems,
         layout: VaultContentLayout,
         list_width: f32,
-        list_extent: f32,
     ) {
         let VaultContentLayout {
             single,
@@ -170,12 +179,11 @@ impl Warden {
                 plico::Animation::tween(std::time::Duration::from_millis(220), Easing::EaseOut))
         };
         if list_visibility > f32::EPSILON {
-            let gap = list_extent - list_width;
-            let extent = list_extent * list_visibility;
+            let extent = list_width * list_visibility;
             column().key("vault-list-slot").absolute(0., 0.).width(extent).height_full().shrink(0.).clip(true)
                 .disabled(hide_list).show(ui, |ui| {
-                    row().position(plico::Position::Relative).width(list_extent).height_full().shrink(0.)
-                        .padding_right(gap).background(EDGE).translate(extent - list_extent, 0.).show(ui, |ui| {
+                    row().position(plico::Position::Relative).width(list_width).height_full().shrink(0.)
+                        .translate(extent - list_width, 0.).show(ui, |ui| {
                             self.show_item_list(ui, visible, list_width, hide_detail);
                         });
                 });
@@ -193,7 +201,7 @@ impl Warden {
         list_extent: f32,
         compact: bool,
     ) {
-        column().key("vault-pane-stage").position(plico::Position::Relative).size_full().clip(true).show(ui, |ui| {
+        column().key("vault-pane-stage").position(plico::Position::Relative).width_full().height(0.).grow(1.).clip(true).show(ui, |ui| {
             // A list click can synchronously swap cached details. Resolve the
             // heading, scroll identity and motion together after that click.
             let presented_id = self.session.details.as_ref().map(|details| details.id.as_str())

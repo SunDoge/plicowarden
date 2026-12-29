@@ -2,7 +2,6 @@ use crate::{
     model::{Page, Warden},
     vault_schema::*,
 };
-use plico_kubai::duotone;
 use plico_tree::prelude::Ui;
 pub(super) fn layout() -> &'static VaultLayout {
     &LAYOUT
@@ -10,19 +9,51 @@ pub(super) fn layout() -> &'static VaultLayout {
 pub(super) fn style(ui: &Ui) -> VaultStyle {
     *ui.env().expect("show_ui provides vault metrics")
 }
-// Sidebar / SidebarGroup / SidebarMenuItem, adapted from shadcn sidebar-07.
-// Paired foreground colors for light and dark surfaces.
-fn rgb(r: u32, g: u32, b: u32) -> u32 {
-    r << 16 | g << 8 | b
+
+// Material Symbols Rounded, filled at optical size 20. Keep the same tones in both panes.
+macro_rules! symbol {
+    ($name:literal, $light:literal, $dark:literal) => {
+        MenuIcon {
+            artwork: plico::SvgAsset::new(include_str!(concat!(
+                "../../assets/icons/material/",
+                $name,
+                ".svg"
+            ))),
+            light: plico::Color::Literal($light),
+            dark: plico::Color::Literal($dark),
+        }
+    };
 }
 
-fn item(target: Destination, icon: MenuIcon, light: u32, dark: u32) -> MenuItem {
-    MenuItem {
-        target,
-        icon,
-        light,
-        dark,
-    }
+pub(super) const FAVORITE: MenuIcon = symbol!("star", 0xb87106, 0xffca62);
+pub(super) const CODE: MenuIcon = symbol!("schedule", 0x007d8b, 0x64d4de);
+pub(super) const PASSKEY: MenuIcon = symbol!("passkey", 0x794db6, 0xc5a2ff);
+pub(super) const FOLDER: MenuIcon = symbol!("folder", 0x4477bc, 0x87b8fc);
+pub(super) const VAULT: MenuIcon = symbol!("lock", 0x545fbd, 0xa8b1ff);
+
+fn item(target: Destination) -> MenuItem {
+    use Destination::*;
+    let icon = match target {
+        All => symbol!("grid_view", 0x4567c4, 0x95b4ff),
+        Favorites => FAVORITE,
+        Health => symbol!("health_and_safety", 0x188354, 0x6ed6a0),
+        Codes => CODE,
+        Logins => symbol!("key", 0xbf5927, 0xffab7b),
+        Cards => symbol!("credit_card", 0x5d55b8, 0xaca6ff),
+        Identities => symbol!("person", 0xb04771, 0xf69fc1),
+        Notes => symbol!("sticky_note_2", 0xa2710f, 0xeaca70),
+        Ssh => symbol!("terminal", 0x47617a, 0xa1bed8),
+        Passkeys => PASSKEY,
+        Banks => symbol!("account_balance", 0x197863, 0x76d7b6),
+        Passports => symbol!("passport", 0x355ca5, 0x89b1f5),
+        Licenses => symbol!("badge", 0x16758b, 0x76d3e8),
+        Generator => symbol!("auto_fix_high", 0x8d449e, 0xdb9cea),
+        Send => symbol!("send", 0x1769b2, 0x86bcff),
+        Transfer => symbol!("swap_horiz", 0x16796b, 0x69d3bf),
+        Archive => symbol!("archive", 0x8c6044, 0xd7af8c),
+        Trash => symbol!("delete", 0xb93844, 0xff9696),
+    };
+    MenuItem { target, icon }
 }
 
 // Vault dialog sizes. The host clamps the scrolling region to the window.
@@ -59,12 +90,11 @@ fn dialogs(compact: bool) -> DialogStyle {
     }
 }
 
-// Logical pixels. The two pane headers share one divider position.
+// Logical pixels. The list header grows to include active filters.
 fn vault_style() -> VaultStyle {
     VaultStyle {
-        search_width: 300,
         toolbar_gap: 8,
-        pane_header: 80,
+        pane_header: 52,
         auth: AuthStyle {
             card_width: 440,
             inset: 24,
@@ -75,22 +105,22 @@ fn vault_style() -> VaultStyle {
         dialogs: dialogs(false),
         compact_dialogs: dialogs(true),
         rows: RowStyle {
-            height: 54,
-            compact_height: 50,
+            height: 60,
+            compact_height: 54,
             gap: 2,
             inset: 6,
             heading: 26,
-            title: 14,
-            subtitle: 12,
-            icon_gap: 10,
+            title: 15,
+            subtitle: 13,
+            icon_gap: 12,
         },
         detail: DetailStyle {
-            inset: 28,
+            inset: 20,
             compact_inset: 16,
             gap: 16,
             compact_gap: 12,
-            icon: 48,
-            title: 20,
+            icon: 52,
+            title: 28,
             card_inset: 16,
             card_gap: 16,
         },
@@ -109,133 +139,45 @@ static LAYOUT: std::sync::LazyLock<VaultLayout> = std::sync::LazyLock::new(|| {
     VaultLayout {
         style: vault_style(),
         navigation: ColumnSize {
-            min: 220,
-            max: 264,
-            percent: 20,
+            min: 240,
+            max: 280,
+            percent: 22,
         },
         list: ColumnSize {
             min: 280,
             max: 360,
-            percent: 25,
+            percent: 28,
         },
         padding: 8,
-        group_gap: 12,
-        radius: 6,
-        wash: 12,
+        group_gap: 10,
+        radius: 8,
+        wash: 5,
         groups: vec![
+            NavGroup::Pinned(vec![
+                item(Destination::All),
+                item(Destination::Favorites),
+                item(Destination::Health),
+                item(Destination::Codes),
+            ]),
+            NavGroup::Vaults,
             NavGroup::Items(vec![
-                item(
-                    Destination::All,
-                    duotone::layout_grid,
-                    rgb(62, 99, 221),
-                    rgb(158, 177, 255),
-                ),
-                item(
-                    Destination::Favorites,
-                    duotone::star,
-                    rgb(194, 106, 0),
-                    rgb(255, 202, 88),
-                ),
-                item(
-                    Destination::Logins,
-                    duotone::key_round,
-                    rgb(13, 116, 206),
-                    rgb(112, 184, 255),
-                ),
-                item(
-                    Destination::Cards,
-                    duotone::credit_card,
-                    rgb(0, 133, 115),
-                    rgb(11, 216, 182),
-                ),
-                item(
-                    Destination::Identities,
-                    duotone::user,
-                    rgb(110, 86, 207),
-                    rgb(186, 167, 255),
-                ),
-                item(
-                    Destination::Notes,
-                    duotone::sticky_note,
-                    rgb(229, 77, 46),
-                    rgb(255, 151, 125),
-                ),
-                item(
-                    Destination::Ssh,
-                    duotone::terminal,
-                    rgb(89, 99, 110),
-                    rgb(176, 180, 186),
-                ),
-                item(
-                    Destination::Banks,
-                    duotone::landmark,
-                    rgb(0, 133, 115),
-                    rgb(11, 216, 182),
-                ),
-                item(
-                    Destination::Passports,
-                    duotone::passport,
-                    rgb(110, 86, 207),
-                    rgb(186, 167, 255),
-                ),
-                item(
-                    Destination::Licenses,
-                    duotone::id_card,
-                    rgb(13, 116, 206),
-                    rgb(112, 184, 255),
-                ),
-                item(
-                    Destination::Archive,
-                    duotone::archive,
-                    rgb(89, 99, 110),
-                    rgb(176, 180, 186),
-                ),
-                item(
-                    Destination::Trash,
-                    duotone::trash,
-                    rgb(206, 44, 49),
-                    rgb(255, 149, 146),
-                ),
+                item(Destination::Logins),
+                item(Destination::Cards),
+                item(Destination::Identities),
+                item(Destination::Notes),
+                item(Destination::Ssh),
+                item(Destination::Passkeys),
+                item(Destination::Banks),
+                item(Destination::Passports),
+                item(Destination::Licenses),
             ]),
             NavGroup::Folders,
             NavGroup::Tools(vec![
-                item(
-                    Destination::Transfer,
-                    duotone::arrow_left_right,
-                    rgb(0, 144, 164),
-                    rgb(76, 204, 230),
-                ),
-                item(
-                    Destination::Send,
-                    duotone::send,
-                    rgb(62, 99, 221),
-                    rgb(158, 177, 255),
-                ),
-                item(
-                    Destination::Health,
-                    duotone::shield,
-                    rgb(33, 131, 88),
-                    rgb(61, 214, 140),
-                ),
-                item(
-                    Destination::Codes,
-                    duotone::clock,
-                    rgb(110, 86, 207),
-                    rgb(186, 167, 255),
-                ),
-                item(
-                    Destination::Passkeys,
-                    duotone::fingerprint,
-                    rgb(194, 106, 0),
-                    rgb(255, 202, 88),
-                ),
-                item(
-                    Destination::Generator,
-                    duotone::wand,
-                    rgb(194, 41, 138),
-                    rgb(248, 146, 206),
-                ),
+                item(Destination::Generator),
+                item(Destination::Send),
+                item(Destination::Transfer),
             ]),
+            NavGroup::Archive(vec![item(Destination::Archive), item(Destination::Trash)]),
         ],
         commands: vec![
             NewItem, Codes, Generator, Health, Send, Settings, Statistics, About, ToggleIds, Sync,
@@ -281,6 +223,7 @@ fn project(input: WorkspaceInput) -> Workspace {
         NavEvent::Header if overlay => overlay = false,
         NavEvent::Header if single && detail => detail = false,
         NavEvent::Header => overlay = true,
+        NavEvent::Vaults => sections.vaults = !sections.vaults,
         NavEvent::Items => sections.items = !sections.items,
         NavEvent::Folders => sections.folders = !sections.folders,
         NavEvent::Tools => sections.tools = !sections.tools,
