@@ -2,6 +2,7 @@ use crate::{
     model::{Page, Warden},
     vault_schema::*,
 };
+use plico_kubai::duotone;
 use plico_tree::prelude::Ui;
 pub(super) fn layout() -> &'static VaultLayout {
     &LAYOUT
@@ -125,73 +126,73 @@ static LAYOUT: std::sync::LazyLock<VaultLayout> = std::sync::LazyLock::new(|| {
             NavGroup::Items(vec![
                 item(
                     Destination::All,
-                    MenuIcon::Grid,
+                    duotone::layout_grid,
                     rgb(62, 99, 221),
                     rgb(158, 177, 255),
                 ),
                 item(
                     Destination::Favorites,
-                    MenuIcon::Star,
+                    duotone::star,
                     rgb(194, 106, 0),
                     rgb(255, 202, 88),
                 ),
                 item(
                     Destination::Logins,
-                    MenuIcon::Key,
+                    duotone::key_round,
                     rgb(13, 116, 206),
                     rgb(112, 184, 255),
                 ),
                 item(
                     Destination::Cards,
-                    MenuIcon::Card,
+                    duotone::credit_card,
                     rgb(0, 133, 115),
                     rgb(11, 216, 182),
                 ),
                 item(
                     Destination::Identities,
-                    MenuIcon::Person,
+                    duotone::user,
                     rgb(110, 86, 207),
                     rgb(186, 167, 255),
                 ),
                 item(
                     Destination::Notes,
-                    MenuIcon::Note,
+                    duotone::sticky_note,
                     rgb(229, 77, 46),
                     rgb(255, 151, 125),
                 ),
                 item(
                     Destination::Ssh,
-                    MenuIcon::Terminal,
+                    duotone::terminal,
                     rgb(89, 99, 110),
                     rgb(176, 180, 186),
                 ),
                 item(
                     Destination::Banks,
-                    MenuIcon::Card,
+                    duotone::landmark,
                     rgb(0, 133, 115),
                     rgb(11, 216, 182),
                 ),
                 item(
                     Destination::Passports,
-                    MenuIcon::Note,
+                    duotone::passport,
                     rgb(110, 86, 207),
                     rgb(186, 167, 255),
                 ),
                 item(
                     Destination::Licenses,
-                    MenuIcon::Person,
+                    duotone::id_card,
                     rgb(13, 116, 206),
                     rgb(112, 184, 255),
                 ),
                 item(
                     Destination::Archive,
-                    MenuIcon::Archive,
+                    duotone::archive,
                     rgb(89, 99, 110),
                     rgb(176, 180, 186),
                 ),
                 item(
                     Destination::Trash,
-                    MenuIcon::Trash,
+                    duotone::trash,
                     rgb(206, 44, 49),
                     rgb(255, 149, 146),
                 ),
@@ -200,37 +201,37 @@ static LAYOUT: std::sync::LazyLock<VaultLayout> = std::sync::LazyLock::new(|| {
             NavGroup::Tools(vec![
                 item(
                     Destination::Transfer,
-                    MenuIcon::Sync,
+                    duotone::arrow_left_right,
                     rgb(0, 144, 164),
                     rgb(76, 204, 230),
                 ),
                 item(
                     Destination::Send,
-                    MenuIcon::Mail,
+                    duotone::send,
                     rgb(62, 99, 221),
                     rgb(158, 177, 255),
                 ),
                 item(
                     Destination::Health,
-                    MenuIcon::Shield,
+                    duotone::shield,
                     rgb(33, 131, 88),
                     rgb(61, 214, 140),
                 ),
                 item(
                     Destination::Codes,
-                    MenuIcon::Clock,
+                    duotone::clock,
                     rgb(110, 86, 207),
                     rgb(186, 167, 255),
                 ),
                 item(
                     Destination::Passkeys,
-                    MenuIcon::Key,
+                    duotone::fingerprint,
                     rgb(194, 106, 0),
                     rgb(255, 202, 88),
                 ),
                 item(
                     Destination::Generator,
-                    MenuIcon::Sliders,
+                    duotone::wand,
                     rgb(194, 41, 138),
                     rgb(248, 146, 206),
                 ),

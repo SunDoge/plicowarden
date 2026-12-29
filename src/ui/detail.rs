@@ -542,7 +542,7 @@ fn live_heading(
             let progress = loop_progress(ui, "detail-switch-progress", std::time::Duration::from_millis(900),
                 plico::Easing::Linear);
             row().shrink(0.).align(Align::Center).gap(8.).show(ui, |ui| {
-                progress_ring_sized(ui, progress.max(0.08), 20., 2., Color::Accent, EDGE);
+                progress_ring(progress.max(0.08), 20.).stroke(2.).colors(Color::Accent, EDGE).show(ui);
                 TextRole::Callout.text(tr("Opening…")).color(MUTED).show(ui);
             });
         } else {

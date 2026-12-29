@@ -38,3 +38,9 @@ VaultService SSH methods were copied/adapted from GPL-3.0-only Warden Desktop
 commit `43f390e7a800845c66872df377767ab57f7c67b6`. No original checkout dependency.
 `tools/recipes/` is copied from Apache-2.0 Plico development sources on
 2026-11-08; its Apache license is retained in `tools/recipes/LICENSE`.
+
+## Kubai Icons
+
+The sidebar uses Duotone icons from [Kubai Icons](https://github.com/kubai087/kubai-icons)
+0.36.0 via Plico's `plico-kubai`. See the [MIT license](licenses/Kubai-MIT.txt)
+and [Lucide and Feather notices](licenses/Kubai-THIRD-PARTY-NOTICES.txt).

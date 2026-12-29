@@ -78,8 +78,6 @@ impl FrameSource for DesktopSource {
         fn pointer_cursor(self: &Self) -> plico::CursorStyle;
         fn has_primary_pointer_capture(self: &Self) -> bool;
         fn ime_state(self: &Self) -> Option<ImeState>;
-        fn ime_text_for_range(self: &Self, range: Range<usize>) -> Option<String>;
-        fn ime_bounds_for_range(self: &Self, range: Range<usize>) -> Option<[f64; 4]>;
         fn ime_query_text(self: &Self, range: Range<usize>) -> Option<plico::ImeRangeResult<String>>;
         fn ime_query_bounds(self: &Self, range: Range<usize>) -> Option<plico::ImeRangeResult<[f64; 4]>>;
         fn ime_character_index_for_point(self: &Self, point: Point) -> Option<usize>;

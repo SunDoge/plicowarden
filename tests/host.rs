@@ -1,4 +1,4 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plico_tree::TreeView;
 use plicowarden::{Warden, host::Host};
 use plicowarden_test_support::Tester;
@@ -7,20 +7,12 @@ use std::{
     time::Duration,
 };
 fn click(ui: &mut Tester<Host>, label: &str) {
-    ui.execute(Command::Click {
-        role: "button".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("button", label)))
+        .unwrap();
 }
 fn type_text(ui: &mut Tester<Host>, label: &str, value: &str) {
-    ui.execute(Command::Focus {
-        role: "textbox".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Focus(Target::new("textbox", label)))
+        .unwrap();
     ui.execute(Command::Text { text: value.into() }).unwrap();
 }
 #[test]
@@ -74,11 +66,10 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     let mut ui = Tester::new(host, 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     if cfg!(target_os = "linux") {
-        ui.execute(Command::Click {
-            role: "switch".into(),
-            label: "Use custom title bar".into(),
-            occurrence: None,
-        })
+        ui.execute(Command::Click(Target::new(
+            "switch",
+            "Use custom title bar",
+        )))
         .unwrap();
         assert!(ui.view().app.custom_titlebar);
         assert!(matches!(
@@ -212,12 +203,8 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         }));
         let mut ui = Tester::new(host, 820, 640).unwrap();
         click(&mut ui, "Settings");
-        ui.execute(Command::Click {
-            role: "button".into(),
-            label: "Security".into(),
-            occurrence: None,
-        })
-        .unwrap();
+        ui.execute(Command::Click(Target::new("button", "Security")))
+            .unwrap();
         ui.update_view(|view| {
             view.app.settings.security.auto_lock_minutes = 1;
             view.app.settings.security.clipboard_seconds = 10;

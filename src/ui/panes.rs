@@ -71,7 +71,7 @@ fn page_opacities(ui: &mut Ui, active_pane: ActivePane) -> [f32; ActivePane::PAI
             (
                 viewport,
                 active_pane,
-                target_opacities.map(|opacity| plico::ValueChannel::new(opacity, now)),
+                target_opacities.map(plico::ValueChannel::new),
             )
         },
         |(previous_viewport, previous_pane, channels), ui| {

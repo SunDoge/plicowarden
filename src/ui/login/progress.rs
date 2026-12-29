@@ -43,7 +43,7 @@ impl LoginState {
                 };
                 row().width_full().gap(10.).align(Align::Center).show(ui, |ui| {
                     if step.state == StepState::Loading {
-                        spinner(ui, 16.);
+                        spinner(16.).show(ui);
                     } else {
                         glyph(
                             ui,

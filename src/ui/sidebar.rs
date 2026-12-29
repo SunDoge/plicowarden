@@ -1,53 +1,70 @@
 use super::*;
 use crate::model::{Item, Page, Warden};
 use crate::vault_schema::{Destination, MenuItem, NavEvent, NavGroup};
+use plico_kubai::{duotone, icon as kubai};
 use plico_tree::prelude::*;
+
+enum NavIcon {
+    Duotone(&'static duotone::Icon, Color),
+    Disclosure(bool),
+}
 
 struct NavItem<'a> {
     label: &'a str,
     accessible_name: &'a str,
+    icon: NavIcon,
     count: Option<usize>,
     depth: usize,
 }
 
 #[rustfmt::skip]
 #[component]
-fn nav_item(
-    ui: &mut Ui,
-    item: NavItem<'_>,
-    selected: bool,
-    disabled: bool,
-    icon: impl FnOnce(&mut Ui, bool),
-) -> bool {
-    ui.local(
-        || false,
-        |focused, ui| {
-            let active = selected && *focused;
-            let state = SelectionState::new(selected, *focused);
-            let button = plico_ui::nova::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
-                .opacity(if disabled { 0.45 } else { 1. });
-            let response = effects::lit_button(ui, button, disabled, |ui| {
-                icon(ui, active);
-                TextRole::Body.text(item.label).grow(1.).ellipsis(true).color(state.foreground(INK))
-                    .weight(if selected { 500 } else { 400 }).show(ui);
-                if let Some(count) = item.count {
-                    TextRole::Subheadline.text(count.to_string()).color(state.foreground(MUTED)).show(ui);
-                }
-            });
-            if *focused != response.focused() {
-                *focused = response.focused();
-                ui.request_rebuild();
+fn nav_item(ui: &mut Ui, item: NavItem<'_>, selected: bool, disabled: bool) -> bool {
+    // Navigation keeps its current destination when focus moves to the vault.
+    // Nova draws an independent inset ring for keyboard focus.
+    let state = SelectionState::new(selected, false);
+    let theme = *ui.theme();
+    let high_contrast = ui.display_preferences().high_contrast;
+    let accent = if high_contrast { INK } else { Color::AccentHover };
+    let emphasis = selected || high_contrast;
+    let secondary = if emphasis { accent } else { MUTED };
+    let button = plico_ui::nova::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
+        .opacity(if disabled { 0.45 } else { 1. });
+    let button = if selected {
+        button.background(theme.blend(Color::Panel, Color::Accent, 0.16))
+            .hover_background(theme.blend(Color::Panel, Color::Accent, 0.20))
+            .pressed_background(theme.blend(Color::Panel, Color::Accent, 0.22))
+    } else {
+        button.hover_background(Color::Panel).pressed_background(Color::ControlPressed)
+    };
+    button.show_children(ui, |ui| {
+        let hovered = !disabled && ui.hover_within();
+        match item.icon {
+            NavIcon::Duotone(artwork, tint) => {
+                let base = if emphasis { accent } else { tint };
+                let ink = if hovered { theme.blend(base, INK, 0.16) } else { base };
+                kubai(artwork).square(radix::ICON_SIZE).color(ink).hovered(hovered).show(ui);
             }
-            response.clicked()
-        },
-    )
+            NavIcon::Disclosure(open) => {
+                column().square(radix::ICON_SIZE).shrink(0.).center().show(ui, |ui| {
+                    glyph_transition(ui, if open { "chevron-down" } else { "chevron" }, 10.,
+                        if hovered && !selected { INK } else { secondary });
+                });
+            }
+        }
+        TextRole::Body.text(item.label).grow(1.).ellipsis(true).color(if selected { accent } else { INK })
+            .weight(if selected { 500 } else { 400 }).show(ui);
+        if let Some(count) = item.count {
+            TextRole::Subheadline.text(count.to_string()).color(secondary).show(ui);
+        }
+    }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
 fn nav(
     ui: &mut Ui,
-    name: &str,
+    artwork: crate::vault_schema::MenuIcon,
     tint: Color,
     label: &str,
     count: Option<usize>,
@@ -56,19 +73,20 @@ fn nav(
 ) -> bool {
     let tr = ui.translator();
     let label = tr(label);
-    let item = NavItem {
-        label,
-        accessible_name: label,
-        count,
-        depth: 0,
-    };
-    nav_item(ui, item, selected, disabled, |ui, active| {
-        let ink = if active {
-            Color::OnAccent
-        } else if ui.display_preferences().high_contrast { INK } else { tint };
-        glyph(ui, name, radix::ICON_SIZE, ink);
-    })
+    nav_item(
+        ui,
+        NavItem {
+            label,
+            accessible_name: label,
+            icon: NavIcon::Duotone(artwork(), tint),
+            count,
+            depth: 0,
+        },
+        selected,
+        disabled,
+    )
 }
+
 /// A collapsible sidebar section heading: a chevron and the quiet title.
 #[rustfmt::skip]
 #[component]
@@ -190,24 +208,23 @@ fn flatten_folders(
 #[rustfmt::skip]
 #[component]
 fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> bool {
-    let item = NavItem {
-        label: &row.name,
-        accessible_name: &row.path,
-        count: (row.count > 0).then_some(row.count),
-        depth: row.depth,
+    let icon = if row.has_children {
+        NavIcon::Disclosure(row.open)
+    } else {
+        NavIcon::Duotone(duotone::folder(), Color::Accent)
     };
-    nav_item(ui, item, selected, disabled, |ui, active| {
-        // Branches replace the folder with a disclosure in the same lane.
-        column().size(radix::ICON_SIZE, radix::ICON_SIZE).shrink(0.).center().show(ui, |ui| {
-            let ink = if active { Color::OnAccent } else { Color::Accent };
-            if row.has_children {
-                glyph_transition(ui, if row.open { "chevron-down" } else { "chevron" }, 10.,
-                    if selected { ink } else { MUTED });
-            } else {
-                glyph(ui, "folder", radix::ICON_SIZE, ink);
-            }
-        });
-    })
+    nav_item(
+        ui,
+        NavItem {
+            label: &row.name,
+            accessible_name: &row.path,
+            icon,
+            count: (row.count > 0).then_some(row.count),
+            depth: row.depth,
+        },
+        selected,
+        disabled,
+    )
 }
 
 impl Warden {
@@ -412,7 +429,7 @@ impl Menu<'_> {
             || (target == Passkeys && !self.authenticated)
             || (target == Send && self.transfer_busy);
         let tint = Color::Literal(if ui.theme().is_dark() { entry.dark } else { entry.light });
-        nav(ui, entry.icon.name(), tint, label, count, selected, disabled).then_some(label)
+        nav(ui, entry.icon, tint, label, count, selected, disabled).then_some(label)
     }
 }
 
@@ -435,7 +452,6 @@ impl FolderGroup<'_> {
     #[rustfmt::skip]
     #[component]
     fn show(self, ui: &mut Ui) -> Option<FolderAction> {
-        let tr = ui.translator();
         let mut action = None;
         let tree = folder_nodes(self.folders);
         let mut folder_rows = Vec::new();
@@ -445,8 +461,8 @@ impl FolderGroup<'_> {
             .disabled(!self.open).show(ui, |ui| {
                 let unfiled = self.items.iter().filter(|item| item.folder.is_none() && !item.deleted && !item.archived)
                     .count();
-                if nav(ui, "folder", Color::Accent, "No folder", Some(unfiled), self.active == Some("No folder"),
-                    self.blocked) {
+                if nav(ui, duotone::folder, Color::Accent, "No folder", Some(unfiled),
+                    self.active == Some("No folder"), self.blocked) {
                     action = Some(FolderAction::Filter("No folder".into()));
                 }
                 let mut toggle = None;
@@ -471,15 +487,8 @@ impl FolderGroup<'_> {
                 if let Some(path) = choose {
                     action = Some(FolderAction::Filter(format!("path:{path}")));
                 }
-                if plico_ui::nova::sidebar_item(tr("Manage folders"), SelectionState::Idle, 0)
-                    .disabled(!self.authenticated || self.blocked).show_children(ui, |ui| {
-                        let size = radix::ICON_SIZE;
-                        glyph(ui, "folder", size, MUTED);
-                        column().grow(1.).show(ui, |ui| {
-                            TextRole::Body.text(tr("Manage folders")).color(MUTED).show(ui);
-                        });
-                    }).response.clicked()
-                {
+                if nav(ui, duotone::folder_open, MUTED, "Manage folders", None, false,
+                    !self.authenticated || self.blocked) {
                     action = Some(FolderAction::Manage);
                 }
             });

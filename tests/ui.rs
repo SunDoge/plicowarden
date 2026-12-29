@@ -1,4 +1,4 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plicowarden::{PreviewConfig, Warden};
 use plicowarden_test_support::Tester;
 
@@ -335,11 +335,10 @@ fn pin_setup_masks_secrets_and_requires_matching_digits() {
     authorize(&mut ui);
     text(&mut ui, "New PIN", "012345");
     text(&mut ui, "Confirm PIN", "012345");
-    ui.execute(Command::Click {
-        role: "checkbox".into(),
-        label: "Require master password on restart".into(),
-        occurrence: None,
-    })
+    ui.execute(Command::Click(Target::new(
+        "checkbox",
+        "Require master password on restart",
+    )))
     .unwrap();
     assert!(ui.text_evidence().contains("offline"));
     click(&mut ui, "Save PIN");
@@ -782,12 +781,8 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
     }
     assert_eq!(ui.view().session.ssh.history.len(), 3);
     click(&mut ui, "SSH agent");
-    ui.execute(Command::Click {
-        role: "radio".into(),
-        label: "History".into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("radio", "History")))
+        .unwrap();
     assert_eq!(ui.view().session.ssh.view, plicowarden::model::SSH_HISTORY);
     let shown =
         |ui: &Tester<Warden>, value: &str| ui.nodes().iter().any(|node| node.text() == Some(value));
@@ -808,6 +803,34 @@ fn ssh_access_history_records_outcomes_filters_and_clears() {
         Some(plicowarden::model::HostCommand::Account { request, .. })
             if matches!(request.as_ref(), plicowarden_sdk::Request::ClearSshHistory)
     ));
+}
+
+// Kubai keeps its widget type private. Check the rendered SVG in the button instead.
+fn painted_icon(ui: &Tester<Warden>, bounds: [f32; 4]) -> ([f32; 4], plico_renderer::SvgDocument) {
+    ui.scene()
+        .flattened()
+        .commands
+        .iter()
+        .find_map(|command| {
+            let plico_renderer::PaintCommand::Svg {
+                document,
+                transform,
+            } = command
+            else {
+                return None;
+            };
+            let size = document.0.size();
+            let rect = transform.transform_rect_bbox(peniko::kurbo::Rect::new(
+                0.,
+                0.,
+                f64::from(size.width()),
+                f64::from(size.height()),
+            ));
+            let [x0, y0, x1, y1] = [rect.x0, rect.y0, rect.x1, rect.y1].map(|v| v as f32);
+            (x0 >= bounds[0] && y0 >= bounds[1] && x1 <= bounds[2] && y1 <= bounds[3])
+                .then(|| ([x0, y0, x1, y1], document.clone()))
+        })
+        .unwrap_or_else(|| panic!("no painted icon in {bounds:?}"))
 }
 
 #[test]
@@ -894,8 +917,6 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
 
 #[test]
 fn sidebar_icons_and_labels_share_the_button_center() {
-    use plico_tree::widgets::SvgWidget;
-
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     let check = |ui: &Tester<Warden>, label| {
         let snapshot = ui.snapshot();
@@ -916,17 +937,22 @@ fn sidebar_icons_and_labels_share_the_button_center() {
             })
             .unwrap()
             .rect;
-        let icon = nodes
-            .iter()
-            .find(|node| {
-                node.widget.as_any().is::<SvgWidget>()
-                    && node.rect[0] >= bounds[0]
-                    && node.rect[2] < title[0]
-                    && node.rect[1] >= bounds[1]
-                    && node.rect[3] <= bounds[3]
-            })
-            .unwrap()
-            .rect;
+        let icon = if label == "Appearance" {
+            // Settings still uses the static Lucide widget in its animated sheet.
+            nodes
+                .iter()
+                .find(|node| {
+                    node.widget.as_any().is::<plico_tree::widgets::SvgWidget>()
+                        && node.rect[0] >= bounds[0]
+                        && node.rect[2] < title[0]
+                        && node.rect[1] >= bounds[1]
+                        && node.rect[3] <= bounds[3]
+                })
+                .unwrap()
+                .rect
+        } else {
+            painted_icon(ui, [bounds[0], bounds[1], title[0], bounds[3]]).0
+        };
         let center = |rect: [f32; 4]| (rect[1] + rect[3]) * 0.5;
         assert!((center(icon) - center(bounds)).abs() <= 0.5);
         assert!((center(title) - center(bounds)).abs() <= 0.5);
@@ -1031,13 +1057,16 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
     assert!(has_text(&ui, "bitwarden.com"));
     text(&mut ui, "Master password", "synthetic-secret");
     let ime = ui.ime_state().expect("password field accepts composition");
-    assert_eq!(ime.purpose, plico_renderer::WidgetImePurpose::Password);
-    assert!(ime.surrounding_text.is_empty());
+    assert_eq!(
+        ime.input.purpose,
+        plico_renderer::WidgetImePurpose::Password
+    );
+    assert!(ime.input.surrounding_text.is_empty());
     ui.dispatch_event(plico_renderer::UiEvent::ime_preedit("zhong", None))
         .unwrap();
     ui.dispatch_event(plico_renderer::UiEvent::ime_commit("中文ＡA"))
         .unwrap();
-    assert!(ui.ime_state().unwrap().surrounding_text.is_empty());
+    assert!(ui.ime_state().unwrap().input.surrounding_text.is_empty());
     assert!(!ui.text_evidence().contains("中文ＡA"));
     use plico_renderer::SemanticRole::{Button, TextInput};
     let reveal_bounds = |ui: &Tester<Warden>, role, label: &str| {
@@ -1893,12 +1922,8 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
         );
 
         // Clicking Clear search recovers back to Favorites.
-        ui.execute(Command::Click {
-            role: "button".into(),
-            label: "Clear search".into(),
-            occurrence: Some(1),
-        })
-        .unwrap();
+        ui.execute(Command::Click(Target::new("button", "Clear search").nth(1)))
+            .unwrap();
         assert!(ui.view().session.search.query.is_empty());
         assert_eq!(ui.view().visible().len(), 4);
     }
@@ -2403,12 +2428,8 @@ fn send_copy_replays_motion_and_accepts_pointer_dismissal() {
             .bounds
     };
     let pointer = |ui: &mut Tester<Warden>, label: &str| {
-        ui.execute(Command::PointerClick {
-            role: "button".into(),
-            label: label.into(),
-            occurrence: None,
-        })
-        .unwrap()
+        ui.execute(Command::PointerClick(Target::new("button", label)))
+            .unwrap()
     };
     for _ in 0..2 {
         pointer(&mut ui, "Copy link");
@@ -2446,10 +2467,10 @@ fn send_copy_replays_motion_and_accepts_pointer_dismissal() {
         );
     }
     let settled = close(&ui);
-    ui.execute(Command::PointerMove {
+    ui.execute(Command::PointerMove(plico_renderer::Point {
         x: f64::from(settled[0] + settled[2]) * 0.5,
         y: f64::from(settled[1] + settled[3]) * 0.5,
-    })
+    }))
     .unwrap();
     ui.advance(Duration::from_secs(6)).unwrap();
     assert_eq!(settled, close(&ui));
@@ -2563,12 +2584,8 @@ fn appearance_overrides_the_system_and_can_disable_icons() {
     assert!(!ui.view().appearance.theme.is_dark(true));
     click(&mut ui, "System");
     assert_eq!(ui.view().appearance.theme, ThemeMode::System);
-    ui.execute(Command::Click {
-        role: "switch".into(),
-        label: "Show website icons".into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("switch", "Show website icons")))
+        .unwrap();
     assert!(!ui.view().appearance.site_icons);
 }
 
@@ -2688,8 +2705,8 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
 }
 
 #[test]
-fn only_the_focused_vault_pane_uses_active_selection_ink() {
-    use plico_tree::prelude::Color;
+fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
+    use plico_tree::{TreeView, prelude::Color};
 
     let mut ui = Tester::new(Warden::default(), 1200, 800).unwrap();
     let title_color = |ui: &Tester<Warden>, label: &str| {
@@ -2706,29 +2723,121 @@ fn only_the_focused_vault_pane_uses_active_selection_ink() {
             })
             .unwrap()
     };
-    for (focus, sidebar, list) in [
-        ("All Items", true, false),
-        ("Select GitHub", false, true),
-        ("Reverse sort", false, false),
+    let all_items = |ui: &Tester<Warden>| {
+        let snapshot = ui.snapshot();
+        let row = snapshot
+            .nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some("All Items"))
+            .unwrap();
+        assert_eq!(row.states.selected, Some(true));
+        let style = ui
+            .nodes()
+            .into_iter()
+            .find_map(|node| {
+                let button = node
+                    .widget
+                    .as_any()
+                    .downcast_ref::<plico_tree::widgets::ButtonWidget>()?;
+                (button.label == "All Items").then_some(button.style)
+            })
+            .unwrap();
+        let ink = title_color(ui, "All Items");
+        assert_eq!(ink, Color::AccentHover);
+        for color in [
+            style.background,
+            style.hover_background,
+            style.pressed_background,
+        ] {
+            assert!(ui.view().theme().contrast_ratio(ink, color.unwrap()) >= 4.5);
+        }
+        (style.background, painted_icon(ui, row.bounds).1)
+    };
+    let initial = all_items(&ui);
+    for (focus, list) in [
+        ("All Items", false),
+        ("Select GitHub", true),
+        ("Reverse sort", false),
     ] {
-        ui.execute(Command::Focus {
-            role: "button".into(),
-            label: focus.into(),
-            occurrence: None,
-        })
-        .unwrap();
+        ui.execute(Command::Focus(Target::new("button", focus)))
+            .unwrap();
         ui.advance(std::time::Duration::from_millis(300)).unwrap();
-        let ink = |active| {
-            if active {
-                Color::OnAccent
-            } else {
-                Color::Foreground
-            }
+        let ink = if list {
+            Color::OnAccent
+        } else {
+            Color::Foreground
         };
-        assert_eq!(title_color(&ui, "All Items"), ink(sidebar), "{focus}");
-        assert_eq!(title_color(&ui, "GitHub"), ink(list), "{focus}");
+        assert_eq!(all_items(&ui), initial, "{focus}");
+        assert_eq!(title_color(&ui, "GitHub"), ink, "{focus}");
         assert_eq!(ui.view().session.selected, "github");
     }
+}
+
+#[test]
+fn sidebar_hover_uses_the_whole_row_and_only_keyboard_focus_draws_a_ring() {
+    use peniko::kurbo::Shape;
+    use plico_renderer::{PaintCommand, Point};
+    use plico_tree::TreeView;
+    use std::time::Duration;
+
+    let mut ui = Tester::new(
+        PreviewConfig {
+            screen: "dark".into(),
+            ..Default::default()
+        }
+        .app(),
+        1200,
+        800,
+    )
+    .unwrap();
+    let snapshot = ui.snapshot();
+    let row = snapshot
+        .nodes
+        .iter()
+        .find(|n| n.label.as_deref() == Some("Favorites"))
+        .unwrap();
+    let focus = plico_tree::style::resolve_color(&ui.view().theme(), plico::Color::Focus);
+    let ring = |ui: &Tester<Warden>| {
+        ui.scene().flattened().commands.iter().any(|command| {
+            let PaintCommand::Stroke {
+                transform,
+                shape,
+                brush: peniko::Brush::Solid(color),
+                ..
+            } = command
+            else {
+                return false;
+            };
+            *color == focus
+                && row
+                    .rect()
+                    .contains_rect(transform.transform_rect_bbox(shape.bounding_box()))
+        })
+    };
+    let artwork = |ui: &Tester<Warden>| {
+        let (_, icon) = painted_icon(ui, row.bounds);
+        icon.0.to_string(&Default::default())
+    };
+    let resting = artwork(&ui);
+    ui.execute(Command::PointerMove(Point::center_of(row.bounds)))
+        .unwrap();
+    let highlighted = artwork(&ui);
+    assert_ne!(highlighted, resting, "the whole row should tint the icon");
+    ui.advance(Duration::from_millis(120)).unwrap();
+    assert_ne!(artwork(&ui), highlighted, "the icon should animate");
+    ui.execute(Command::PointerLeave).unwrap();
+    ui.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(artwork(&ui), resting);
+
+    let item = Target::new("button", "Favorites");
+    ui.execute(Command::Focus(item.clone())).unwrap();
+    ui.advance(Duration::from_millis(300)).unwrap();
+    assert!(ring(&ui));
+    assert_eq!(ui.view().session.filter, "All Items");
+    ui.execute(Command::PointerClick(item)).unwrap();
+    ui.advance(Duration::from_millis(300)).unwrap();
+    assert!(!ring(&ui));
+    assert_eq!(ui.view().session.filter, "Favorites");
 }
 
 #[test]
@@ -3078,12 +3187,8 @@ fn appearance_switch_keyboard_and_persistent_actions() {
             save[1] > 0. && save[3] <= h as f32 && save[3] - save[1] >= 30.,
             "{save:?}"
         );
-        ui.execute(Command::Focus {
-            role: "switch".into(),
-            label: "Show website icons".into(),
-            occurrence: None,
-        })
-        .unwrap();
+        ui.execute(Command::Focus(Target::new("switch", "Show website icons")))
+            .unwrap();
         let initial = ui.view().appearance.site_icons;
         for (key, expected) in [("Space", !initial), ("Enter", initial)] {
             ui.execute(Command::Key { key: key.into() }).unwrap();
@@ -3356,12 +3461,8 @@ fn generator_keeps_native_fields_and_mode_specific_options() {
     let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     let toggle = |ui: &mut Tester<Warden>, label: &str| {
-        ui.execute(Command::Click {
-            role: "checkbox".into(),
-            label: label.into(),
-            occurrence: None,
-        })
-        .unwrap();
+        ui.execute(Command::Click(Target::new("checkbox", label)))
+            .unwrap();
     };
     let initial = ui.view().generator.options.numbers;
     toggle(&mut ui, "Numbers");

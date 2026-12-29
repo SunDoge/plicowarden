@@ -1,4 +1,4 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
 use plicowarden_test_support::Tester;
@@ -10,12 +10,8 @@ fn fixture() -> Warden {
     .app()
 }
 fn click(ui: &mut Tester<Warden>, role: &str, label: &str) {
-    ui.execute(Command::Click {
-        role: role.into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new(role, label)))
+        .unwrap();
 }
 #[test]
 fn single_move_can_remove_a_folder_and_keeps_the_current_item_selected() {

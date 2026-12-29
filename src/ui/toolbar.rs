@@ -242,7 +242,7 @@ fn vault_actions(
         let sync_clicked = toolbar_icon(ui, "Sync").tooltip(tr("Sync"))
             .disabled(!authenticated || (busy && !syncing)).show_children(ui, |ui| {
                 if syncing {
-                    spinner(ui, 16.);
+                    spinner(16.).show(ui);
                 } else {
                     glyph(ui, "sync", 14., ICON);
                 }

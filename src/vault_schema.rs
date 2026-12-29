@@ -152,44 +152,7 @@ pub enum Destination {
     Generator,
 }
 
-#[derive(Copy, Clone)]
-pub enum MenuIcon {
-    Archive,
-    Card,
-    Clock,
-    Grid,
-    Key,
-    Mail,
-    Note,
-    Person,
-    Shield,
-    Sliders,
-    Star,
-    Sync,
-    Terminal,
-    Trash,
-}
-
-impl MenuIcon {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Archive => "archive",
-            Self::Card => "card",
-            Self::Clock => "clock",
-            Self::Grid => "grid",
-            Self::Key => "key",
-            Self::Mail => "mail",
-            Self::Note => "note",
-            Self::Person => "person",
-            Self::Shield => "shield",
-            Self::Sliders => "sliders",
-            Self::Star => "star",
-            Self::Sync => "sync",
-            Self::Terminal => "terminal",
-            Self::Trash => "trash",
-        }
-    }
-}
+pub type MenuIcon = fn() -> &'static plico_kubai::duotone::Icon;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sections {
