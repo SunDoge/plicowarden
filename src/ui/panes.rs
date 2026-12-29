@@ -303,7 +303,7 @@ impl Warden {
                 scroller.padding_bottom(12.).gap(12.).show(ui, content);
             } else {
                 scroller.show(ui, |ui| {
-                    radix::page(ui, compact).show(ui, content);
+                    vault_style::page(ui, compact).show(ui, content);
                 });
             }
         }

@@ -7,7 +7,7 @@ fn region_selector(ui: &mut Ui, selected: &mut usize, disabled: bool) {
         for (index, label) in ["Self-hosted", "Bitwarden US", "Bitwarden EU"].iter().enumerate()
         {
             ui.keyed(index as u64, |ui| {
-                let control = radix::form_button(tr(label)).grow(1.).padding_x(8.).radius(RADIUS)
+                let control = shadcn::button(tr(label)).grow(1.).padding_x(8.).radius(RADIUS)
                     .font_size(TextRole::Body.style().size);
                 let control = if *selected == index {
                     control.background(Color::Panel).border(1., EDGE)
@@ -51,7 +51,7 @@ pub(super) fn login_server_identity(
             TextRole::Headline.text(target).color(INK).ellipsis(true).show(ui);
             TextRole::Subheadline.text(description).color(MUTED).ellipsis(true).show(ui);
         });
-        if radix::form_button(tr("Change server")).font_size(TextRole::Subheadline.style().size).padding_x(8.)
+        if shadcn::button(tr("Change server")).font_size(TextRole::Subheadline.style().size).padding_x(8.)
             .disabled(disabled).show(ui).clicked()
         {
             change = true;
@@ -153,7 +153,7 @@ impl LoginState {
             self.region = next_region.into();
             if self.region == "self-hosted" {
                 TextRole::Label.text(tr("Server URL")).show(ui);
-                radix::form_field(text_input(tr("Server URL"), &mut self.server))
+                shadcn::field(text_input(tr("Server URL"), &mut self.server))
                     .placeholder("https://vault.example.com").width_full().disabled(busy).show(ui);
                 checkbox(tr("Custom service endpoints"), &mut self.advanced).show(ui);
                 if self.advanced {
@@ -163,7 +163,7 @@ impl LoginState {
                         ("Icons URL", &mut self.icons_url),
                     ] {
                         TextRole::Body.text(tr(label)).color(MUTED).show(ui);
-                        radix::form_field(text_input(tr(label), value)).placeholder(tr("Optional override"))
+                        shadcn::field(text_input(tr(label), value)).placeholder(tr("Optional override"))
                             .width_full().disabled(busy).show(ui);
                     }
                 }
@@ -171,8 +171,8 @@ impl LoginState {
             if copyable_error(ui, &self.environment_error) {
                 action = Some(ServerAction::CopyError);
             }
-            if radix::form_button(tr("Done")).primary().radius(RADIUS).icon(icons::get("check")).width_full()
-                .show(ui).clicked()
+            if shadcn::button(tr("Done")).primary().radius(RADIUS).icon(icons::get("check")).width_full().show(ui)
+                .clicked()
             {
                 action = Some(ServerAction::Done);
             }

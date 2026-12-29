@@ -70,11 +70,11 @@ impl ItemConfirmation {
         let mut result = None;
         let mut dialog = std::mem::take(&mut self.dialog);
         let open = dialog;
-        let response = radix::dialog(
+        let response = vault_style::dialog(
             ui,
             tr("Confirm master password"),
             dialog,
-            radix::Dialog::Prompt,
+            vault_style::Dialog::Prompt,
         ).dismiss_on_backdrop(false).dismiss_on_escape(!busy).show(ui, |ui| {
             column().width_full().gap(12.).show(ui, |ui| {
                 TextRole::Title1.emphasized().text(tr("Confirm master password")).show(ui);
@@ -87,12 +87,12 @@ impl ItemConfirmation {
                     text(tr(message)).color(Color::Danger).show(ui);
                 }
                 row().width_full().gap(8.).wrap(true).justify(Justify::End).show(ui, |ui| {
-                    if radix::form_button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked() {
+                    if shadcn::button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked() {
                         dialog = false;
                     }
                     let ready = open && !busy && !self.password.is_empty();
-                    let confirmed = radix::form_button(if busy { tr("Confirming…") } else { tr("Confirm") })
-                        .primary().disabled(!ready).show(ui).clicked();
+                    let confirmed = shadcn::button(if busy { tr("Confirming…") } else { tr("Confirm") }).primary()
+                        .disabled(!ready).show(ui).clicked();
                     if ready
                         && (confirmed || submitted)
                         && let Some(operation) = self.operation.take()

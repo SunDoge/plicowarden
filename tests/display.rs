@@ -224,7 +224,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
 }
 
 #[test]
-fn toolbar_and_content_actions_share_radix_medium_height() {
+fn toolbar_and_content_actions_share_shadcn_control_height() {
     let mut source = source(1.);
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();

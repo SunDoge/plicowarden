@@ -1,13 +1,10 @@
-use super::radix;
 use crate::i18n::Messages;
 use crate::i18n::interpolate;
 use crate::{icons, model::Item};
 use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
-use plico_ui::nova;
 
-pub(crate) use super::radix::TextRole;
-pub(crate) use plico_ui::nova::RADIUS;
+pub(crate) use plico_shadcn::{self as shadcn, RADIUS, TextRole};
 pub(crate) use plico_ui::{ControlSize, SelectionState};
 
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
@@ -154,7 +151,7 @@ pub(crate) fn accent_soft(ui: &Ui) -> Color {
 
 #[track_caller]
 pub fn surface() -> Flex {
-    plico_ui::group().radius(nova::CARD_RADIUS)
+    plico_ui::group().radius(shadcn::CARD_RADIUS)
 }
 
 /// Inset grouping surface used inside an already-white sheet or modal,
@@ -236,19 +233,19 @@ pub(super) fn tool_response(
     ink: Color,
 ) -> Response {
     let tr = ui.translator();
-    plico_ui::nova::icon_button(tr(label)).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
+    shadcn::icon_button(tr(label)).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
         glyph(ui, name, 16., ink);
     }).response
 }
 
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    nova::toolbar_button(ui, tr(label))
+    shadcn::toolbar_button(ui, tr(label))
 }
 
 pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    plico_ui::action_style(ui, nova::icon_button(tr(label)), ControlSize::Large).radius(RADIUS)
+    plico_ui::action_style(ui, shadcn::icon_button(tr(label)), ControlSize::Large).radius(RADIUS)
 }
 
 /// A labeled action with the same height as icon-only toolbar controls.
@@ -272,7 +269,7 @@ pub fn toolbar_action(
         action
     };
     action.disabled(disabled).show_children(ui, |ui| {
-        glyph(ui, icon_name, radix::ICON_SIZE, icon_color);
+        glyph(ui, icon_name, shadcn::ICON_SIZE, icon_color);
         TextRole::Label.text(tr(text_label)).color(fg).show(ui);
     }).response.clicked()
 }
@@ -282,7 +279,7 @@ pub fn toolbar_action(
 pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
     let tr = ui.translator();
     toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph_transition(ui, name, radix::ICON_SIZE, ICON);
+        glyph_transition(ui, name, shadcn::ICON_SIZE, ICON);
     }).response.clicked()
 }
 
@@ -291,7 +288,7 @@ pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> boo
 pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
     let tr = ui.translator();
     toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph(ui, name, radix::ICON_SIZE, ICON);
+        glyph(ui, name, shadcn::ICON_SIZE, ICON);
     }).response.clicked()
 }
 
@@ -308,8 +305,8 @@ pub(crate) fn reveal_password_input(
     style: impl for<'a> FnOnce(plico_tree::widgets::TextInput<'a>) -> plico_tree::widgets::TextInput<'a>,
 ) -> TextInputResponse {
     let tr = ui.translator();
-    let eye = radix::COMPACT;
-    let inset = (radix::CONTROL - eye) * 0.5;
+    let eye = shadcn::COMPACT;
+    let inset = (shadcn::CONTROL - eye) * 0.5;
     let mut response = None;
     let mut toggled = false;
     let (show_label, hide_label) = toggle_labels;
@@ -317,7 +314,7 @@ pub(crate) fn reveal_password_input(
         let is_visible = *visible;
         response = Some(buffer_input(ui, aria, buffer, |input| {
             style(
-                radix::form_field(input).width_full().padding_right(eye + inset * 2.).password_visible(is_visible)
+                shadcn::field(input).width_full().padding_right(eye + inset * 2.).password_visible(is_visible)
                     .disabled(disabled),
             )
         }));

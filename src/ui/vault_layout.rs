@@ -25,7 +25,7 @@ fn item(target: Destination, icon: MenuIcon, light: u32, dark: u32) -> MenuItem 
     }
 }
 
-// Radix Dialog sizes. The host clamps the scrolling region to the window.
+// Vault dialog sizes. The host clamps the scrolling region to the window.
 fn dialogs(compact: bool) -> DialogStyle {
     if compact {
         return DialogStyle {

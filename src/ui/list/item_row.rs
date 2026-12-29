@@ -68,7 +68,7 @@ impl ItemRow<'_> {
                 // independently focusable controls painted above it.
                 let select_button = if quick_copy {
                     let count = actions.iter().filter(|action| action.3).count();
-                    select_button.padding_right(radix::CONTROL * count as f32 + 10.)
+                    select_button.padding_right(shadcn::CONTROL * count as f32 + 10.)
                 } else {
                     select_button
                 };

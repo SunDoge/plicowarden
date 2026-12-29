@@ -43,11 +43,11 @@ impl PaletteState {
     #[component]
     pub(super) fn show(&mut self, ui: &mut Ui, props: Props<'_>) -> Option<Selection> {
         let tr = ui.translator();
-        let dialog = radix::dialog(ui, tr("Search"), self.modal_open, radix::Dialog::Panel);
+        let dialog = vault_style::dialog(ui, tr("Search"), self.modal_open, vault_style::Dialog::Panel);
         // Keep one mount site across open and closed frames so Tree can
         // retain the outgoing panel without filtering the vault again.
         let response = dialog.show(ui, |ui| {
-            let style = radix::dialog_style(ui);
+            let style = vault_style::dialog_style(ui);
             let results = Results::filter(ui, &self.query, props, style);
             self.index = self.index.min(results.entries.len().saturating_sub(1));
             let mut input = SearchInput::default();
@@ -83,9 +83,8 @@ impl PaletteState {
     fn search(&mut self, ui: &mut Ui, results: &Results<'_>) -> SearchInput {
         let tr = ui.translator();
         let mut input = SearchInput::default();
-        let response =
-            radix::form_field(text_input(tr("Search vault or commands"), &mut self.query)).navigation(true)
-                .autofocus(true).width_full().placeholder(tr("Search items or commands")).show(ui);
+        let response = shadcn::field(text_input(tr("Search vault or commands"), &mut self.query)).navigation(true)
+            .autofocus(true).width_full().placeholder(tr("Search items or commands")).show(ui);
         if response.changed() {
             self.index = 0;
             input.scroll_to = Some(0.);

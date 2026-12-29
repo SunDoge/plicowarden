@@ -17,10 +17,10 @@ pub(super) fn email(ui: &mut Ui, email: &mut String, busy: bool, focus: bool) ->
     let tr = ui.translator();
     let submitted = column().width_full().gap(8.).show(ui, |ui| {
         TextRole::Label.text(tr("Email address")).color(INK).show(ui);
-        radix::form_field(text_input(tr("Email address"), email)).autofocus(true).request_focus(focus)
+        shadcn::field(text_input(tr("Email address"), email)).autofocus(true).request_focus(focus)
             .placeholder("you@example.com").width_full().disabled(busy).show(ui).submitted()
     }).inner;
-    radix::form_button(tr("Continue")).primary().radius(RADIUS).corner_smoothing(1.).elevation(Elevation::CONTROL)
+    shadcn::button(tr("Continue")).primary().radius(RADIUS).corner_smoothing(1.).elevation(Elevation::CONTROL)
         .width_full().disabled(busy || email.trim().is_empty()).show(ui).clicked()
         || submitted
 }
@@ -71,12 +71,12 @@ impl LoginState {
             TextRole::Label.text("PIN").color(INK).show(ui);
             let placeholder = tr("Enter PIN");
             buffer_input(ui, "PIN", &self.unlock_pin, |input| {
-                radix::form_field(input).autofocus(true).request_focus(focus).placeholder(placeholder).width_full()
+                shadcn::field(input).autofocus(true).request_focus(focus).placeholder(placeholder).width_full()
                     .disabled(busy)
             }).submitted()
         }).inner;
         let ready = !busy && !self.unlock_pin.is_empty();
-        let clicked = radix::form_button(if busy { tr("Unlocking…") } else { tr("Unlock") }).primary().width_full()
+        let clicked = shadcn::button(if busy { tr("Unlocking…") } else { tr("Unlock") }).primary().width_full()
             .disabled(!ready).show(ui).clicked();
 
         ready && (submitted || clicked)
@@ -104,7 +104,7 @@ impl LoginState {
                 action = Some(PasswordAction::Submit);
             }
         });
-        if radix::form_button(if busy {
+        if shadcn::button(if busy {
             if locked { tr("Unlocking…") } else { tr("Logging in…") }
         } else if cached { tr("Unlock") } else { tr("Sign in") }).primary().radius(RADIUS).corner_smoothing(1.)
             .elevation(Elevation::CONTROL).width_full().disabled(busy || self.password.is_empty()).show(ui).clicked()
@@ -112,11 +112,11 @@ impl LoginState {
             action = Some(PasswordAction::Submit);
         }
         column().width_full().gap(4.).show(ui, |ui| {
-            if radix::form_button(tr("Log in with another device")).width_full().disabled(busy).show(ui).clicked() {
+            if shadcn::button(tr("Log in with another device")).width_full().disabled(busy).show(ui).clicked() {
                 action = Some(PasswordAction::Device);
             }
             if (cached || has_error)
-                && radix::form_button(tr("Connect to server instead")).ghost().width_full()
+                && shadcn::button(tr("Connect to server instead")).ghost().width_full()
                     .disabled(busy || self.password.is_empty()).show(ui).clicked()
             {
                 action = Some(PasswordAction::Reconnect);
@@ -156,10 +156,10 @@ impl LoginState {
             let submitted = column().width_full().gap(8.).show(ui, |ui| {
                 TextRole::Label.text(tr("Verification code")).color(INK).show(ui);
                 buffer_input(ui, "Verification code", &self.otp, |input| {
-                    radix::form_field(input).autofocus(true).request_focus(focus).width_full().disabled(busy)
+                    shadcn::field(input).autofocus(true).request_focus(focus).width_full().disabled(busy)
                 }).submitted()
             }).inner;
-            if radix::form_button(if busy { tr("Verifying…") } else { tr("Verify") }).primary().radius(RADIUS)
+            if shadcn::button(if busy { tr("Verifying…") } else { tr("Verify") }).primary().radius(RADIUS)
                 .corner_smoothing(1.).elevation(Elevation::CONTROL).width_full().disabled(busy || self.otp.is_empty())
                 .show(ui).clicked()
                 || submitted
@@ -171,8 +171,7 @@ impl LoginState {
                 .color(Color::Warning).show(ui);
         }
         if self.factor == "email"
-            && radix::form_button(tr("Send email code")).icon(icons::get("mail")).ghost().disabled(busy).show(ui)
-                .clicked()
+            && shadcn::button(tr("Send email code")).icon(icons::get("mail")).ghost().disabled(busy).show(ui).clicked()
         {
             action = Some(VerificationAction::SendEmail);
         }

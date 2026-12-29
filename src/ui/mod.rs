@@ -13,13 +13,13 @@ mod notifications;
 mod overlays;
 mod palette;
 
-pub(crate) mod radix;
 pub(crate) mod sends;
 pub(crate) mod settings;
 mod sidebar;
 mod toolbar;
 mod totp;
 mod vault_layout;
+pub(crate) mod vault_style;
 mod widgets;
 
 pub(crate) use widgets::*;
@@ -213,7 +213,7 @@ impl Warden {
         }
         let toast = self.session.sends.take_copy_toast(ui);
         let tr = ui.translator();
-        plico_ui::nova::toast_region(toast, tr("Close toast"), crate::icons::get("close")).show(ui);
+        shadcn::toast_region(toast, tr("Close toast"), crate::icons::get("close")).show(ui);
         if let Some(action) = self.notifications.show(ui, header_height) {
             self.apply_notification(action);
         }

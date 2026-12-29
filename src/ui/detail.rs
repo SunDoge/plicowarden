@@ -35,8 +35,8 @@ fn detail_heading(ui: &Ui, compact: bool) -> plico_tree::widgets::Flex {
         .width_full()
         .min_height(
             vault_layout::style(ui).pane_header as f32
-                - radix::PAGE_TOP
-                - radix::page_gap(ui, compact),
+                - vault_style::PAGE_TOP
+                - vault_style::page_gap(ui, compact),
         )
         .align(Align::Center)
         .gap(16.)
@@ -442,7 +442,7 @@ impl DetailPane<'_> {
     ) -> Option<Action> {
         let tr = ui.translator();
         let mut action = None;
-        radix::page(ui, compact).clip(true).show(ui, |ui| {
+        vault_style::page(ui, compact).clip(true).show(ui, |ui| {
             action = live_heading(ui, item, compact, &data, self.busy);
             if let Some(detail) = data.details {
                 action = self.sections(ui, item, detail, &data).or(action.take());
@@ -450,7 +450,7 @@ impl DetailPane<'_> {
                 if data.locked {
                     plico_ui::group().padding(16.).gap(8.).show(ui, |ui| {
                         text(tr("This item is protected by your master password.")).color(MUTED).show(ui);
-                        if radix::form_button(tr("Confirm master password")).disabled(self.busy).show(ui).clicked() {
+                        if shadcn::button(tr("Confirm master password")).disabled(self.busy).show(ui).clicked() {
                             action = Some(Action::Confirm);
                         }
                     });

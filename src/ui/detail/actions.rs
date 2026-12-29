@@ -17,9 +17,7 @@ pub(super) fn item_actions(
         column().max_width(90.).show(ui, |ui| {
             text(tr("In Trash")).color(MUTED).ellipsis(true).show(ui);
         });
-        if radix::form_button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui)
-            .clicked()
-        {
+        if shadcn::button(tr("Restore item")).icon(icons::get("restore")).primary().disabled(busy).show(ui).clicked() {
             selected = Some(ItemAction::Restore);
         }
         if toolbar_tool(ui, "trash", "Delete permanently", busy) {
@@ -27,16 +25,16 @@ pub(super) fn item_actions(
         }
         return selected;
     }
-    if button_base(tr("Edit item")).height(radix::CONTROL).padding_x(12.).gap(6.).radius(RADIUS).border(1., EDGE)
+    if button_base(tr("Edit item")).height(shadcn::CONTROL).padding_x(12.).gap(6.).radius(RADIUS).border(1., EDGE)
         .background(Color::Panel).hover_background(Color::ControlHover).center().shrink(0.)
         .disabled(busy || !editable).show_children(ui, |ui| {
-            glyph(ui, "edit", radix::ICON_SIZE, INK);
+            glyph(ui, "edit", shadcn::ICON_SIZE, INK);
             TextRole::Label.text(tr("Edit")).color(INK).show(ui);
         }).response.clicked()
     {
         selected = Some(ItemAction::Edit);
     }
-    row().height(radix::CONTROL).align(Align::Center).gap(1.).padding_x(2.).radius(RADIUS).background(Color::Control)
+    row().height(shadcn::CONTROL).align(Align::Center).gap(1.).padding_x(2.).radius(RADIUS).background(Color::Control)
         .border(1., EDGE).show(ui, |ui| {
             for (icon_name, label, active, action) in [
                 (

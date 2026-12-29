@@ -185,13 +185,13 @@ pub(super) fn login(
                     }
                 });
                 row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                    if radix::form_button(tr("Generate current code")).icon(icons::get("clock")).ghost().disabled(busy)
+                    if shadcn::button(tr("Generate current code")).icon(icons::get("clock")).ghost().disabled(busy)
                         .show(ui).clicked()
                     {
                         action = Some(Action::Totp);
                     }
                     let current = totp.code.as_ref();
-                    if radix::form_button(tr("Copy code")).icon(icons::get("copy")).ghost()
+                    if shadcn::button(tr("Copy code")).icon(icons::get("copy")).ghost()
                         .disabled(busy || current.is_none()).show(ui).clicked()
                         && let Some(code) = current
                     {
@@ -225,16 +225,16 @@ fn exposure(ui: &mut Ui, id: &str, revealed: &mut RevealedFields, busy: bool) ->
             "Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.",
         )).color(MUTED).show(ui);
         row().width_full().gap(6.).wrap(true).show(ui, |ui| {
-            if radix::form_button(tr("Cancel")).ghost().show(ui).clicked() {
+            if shadcn::button(tr("Cancel")).ghost().show(ui).clicked() {
                 revealed.confirm_exposure = None;
             }
-            if radix::form_button(tr("Check online")).disabled(busy).show(ui).clicked() {
+            if shadcn::button(tr("Check online")).disabled(busy).show(ui).clicked() {
                 revealed.confirm_exposure = None;
                 revealed.exposure = None;
                 check = true;
             }
         });
-    } else if radix::form_button(tr("Check for breaches")).ghost().icon(icons::get("shield")).disabled(busy).show(ui)
+    } else if shadcn::button(tr("Check for breaches")).ghost().icon(icons::get("shield")).disabled(busy).show(ui)
         .clicked()
     {
         revealed.confirm_exposure = Some(id.to_owned());

@@ -558,7 +558,7 @@ pub(crate) fn copy_tool(ui: &mut Ui, label: &str, copied: bool, disabled: bool) 
     let target = if copied { 1. } else { 0. };
     let (pop, _) = sample_spring(ui, target, 26., 0.72);
     let scale = 1. + 0.10 * pop.clamp(0., 1.2) * (1. - pop.clamp(0., 1.));
-    plico_ui::nova::icon_button(tr(label))
+    shadcn::icon_button(tr(label))
         .border(if copied { 1. } else { 0. }, Color::Literal(0x86efac))
         .background(ui.theme().with_alpha(
             if copied {

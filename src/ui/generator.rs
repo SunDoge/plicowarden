@@ -51,7 +51,7 @@ impl GeneratorSettings {
         }
 
         let mut intent = None;
-        radix::card(ui).gap(18.).show(ui, |ui| {
+        vault_style::card(ui).gap(18.).show(ui, |ui| {
             self.heading(ui, output);
             hairline_divider(ui);
             if self.result(ui, output, feedback, busy) {
@@ -175,12 +175,12 @@ impl GeneratorSettings {
                 }
             }
             row().width_full().gap(10.).align(Align::Center).wrap(true).padding_top(2.).show(ui, |ui| {
-                if radix::form_button(tr(generate_label)).icon(icons::get("sync")).primary().show(ui).clicked() {
+                if shadcn::button(tr(generate_label)).icon(icons::get("sync")).primary().show(ui).clicked() {
                     self.generate(output);
                     ui.request_rebuild();
                 }
                 let copied = effects::is_copied(ui, feedback, "generator");
-                if radix::form_button(if copied { tr("Copied") } else { tr(copy_label) })
+                if shadcn::button(if copied { tr("Copied") } else { tr(copy_label) })
                     .icon(icons::get(if copied { "check" } else { "copy" })).aria_label(tr(copy_label))
                     .radius(RADIUS).background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
                     .border(

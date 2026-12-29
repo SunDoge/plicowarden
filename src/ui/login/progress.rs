@@ -16,7 +16,7 @@ impl LoginState {
                         .color(MUTED).ellipsis(true).show(ui);
                 });
                 if can_hide
-                    && radix::form_button(tr("Hide progress")).ghost().height(radix::CONTROL).show(ui).clicked()
+                    && shadcn::button(tr("Hide progress")).ghost().height(shadcn::CONTROL).show(ui).clicked()
                 {
                     hide = true;
                 }

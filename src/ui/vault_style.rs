@@ -1,12 +1,9 @@
-//! Vault-specific layout around Plico's Nova components.
+//! Vault layout and brand colors built on the shadcn Nova preset.
 use plico_tree::prelude::{Align, Ui, column, row};
-pub(crate) use plico_ui::nova::{
-    COMPACT, CONTROL, ICON_SIZE, TextRole, button as form_button, field as form_field,
-};
 
 pub(crate) fn theme(dark: bool) -> plico::Theme {
     plico::Theme {
-        metrics: plico_ui::nova::theme(dark).metrics,
+        metrics: plico_shadcn::metrics(),
         ..plico_ui::desktop_theme(dark)
     }
 }
@@ -16,7 +13,7 @@ pub(crate) enum Dialog {
     Panel,
 }
 
-pub(crate) fn dialog_style(ui: &plico_tree::prelude::Ui) -> crate::vault_schema::DialogStyle {
+pub(crate) fn dialog_style(ui: &Ui) -> crate::vault_schema::DialogStyle {
     let style = super::vault_layout::style(ui);
     let [width, height] = ui.viewport_size();
     if width < 560. || height < 540. {
@@ -28,7 +25,7 @@ pub(crate) fn dialog_style(ui: &plico_tree::prelude::Ui) -> crate::vault_schema:
 
 #[track_caller]
 pub(crate) fn dialog<'a>(
-    ui: &plico_tree::prelude::Ui,
+    ui: &Ui,
     title: &'a str,
     open: bool,
     kind: Dialog,
@@ -38,7 +35,7 @@ pub(crate) fn dialog<'a>(
         Dialog::Prompt => style.prompt_width,
         Dialog::Panel => style.panel_width,
     };
-    plico_ui::nova::dialog(title, open)
+    plico_shadcn::dialog(title, open)
         .width((width as f32).min((ui.viewport_width() - 32.).max(1.)))
         .padding(style.inset as f32)
         .gap(style.gap as f32)
@@ -75,7 +72,7 @@ pub(super) fn page(ui: &Ui, compact: bool) -> plico_tree::widgets::Flex {
 #[track_caller]
 pub(super) fn card(ui: &Ui) -> plico_tree::widgets::Flex {
     let d = super::vault_layout::style(ui).detail;
-    plico_ui::nova::card()
+    plico_shadcn::card()
         .width_full()
         .padding(d.card_inset as f32)
         .gap(d.card_gap as f32)

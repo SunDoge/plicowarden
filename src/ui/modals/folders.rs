@@ -27,7 +27,7 @@ pub(super) fn move_dialog(
     let mut state = *open;
     let mut copy = false;
     let mut confirmed = false;
-    if radix::dialog(ui, tr("Move to folder"), state, radix::Dialog::Prompt).show(ui, |ui| {
+    if vault_style::dialog(ui, tr("Move to folder"), state, vault_style::Dialog::Prompt).show(ui, |ui| {
         TextRole::Title1.emphasized().text(tr("Move to folder")).show(ui);
         let template = if count == 1 {
             tr("Choose a destination for {count} item.")
@@ -46,13 +46,11 @@ pub(super) fn move_dialog(
             copy = true;
         }
         row().width_full().gap(10.).justify(Justify::End).show(ui, |ui| {
-            if radix::form_button(tr("Cancel")).aria_label("Cancel move").ghost().radius(RADIUS).show(ui)
-                .clicked()
-            {
+            if shadcn::button(tr("Cancel")).aria_label("Cancel move").ghost().radius(RADIUS).show(ui).clicked() {
                 state = false;
             }
-            if radix::form_button(tr("Move")).aria_label("Move selected items").icon(icons::get("folder"))
-                .primary().radius(RADIUS).disabled(busy || count == 0).show(ui).clicked()
+            if shadcn::button(tr("Move")).aria_label("Move selected items").icon(icons::get("folder")).primary()
+                .radius(RADIUS).disabled(busy || count == 0).show(ui).clicked()
             {
                 confirmed = true;
             }
@@ -79,12 +77,12 @@ pub(super) fn manager(
     let tr = ui.translator();
     let mut state = *open;
     let mut action = None;
-    let style = radix::dialog_style(ui);
-    if radix::dialog(ui, tr("Folders"), state, radix::Dialog::Panel).show(ui, |ui| {
+    let style = vault_style::dialog_style(ui);
+    if vault_style::dialog(ui, tr("Folders"), state, vault_style::Dialog::Panel).show(ui, |ui| {
         column().width_full().gap(2.).show(ui, |ui| {
             row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
                 TextRole::Title1.emphasized().text(tr("Folders")).show(ui);
-                if plico_ui::nova::icon_button(tr("Done")).focus_ring_offset(-2.).disabled(busy)
+                if shadcn::icon_button(tr("Done")).focus_ring_offset(-2.).disabled(busy)
                     .show_children(ui, |ui| glyph(ui, "close", 16., MUTED)).response.clicked()
                 {
                     state = false;
@@ -112,13 +110,13 @@ pub(super) fn manager(
                         row().width_full().height(row_height).shrink(0.).align(Align::Center).padding_x(4.)
                             .gap(8.).show(ui, |ui| {
                                 glyph(ui, "folder", 16., MUTED);
-                                radix::form_field(text_input(tr("Folder name"), value)).width(0.).grow(1.)
-                                    .min_width(0.).disabled(busy).show(ui);
+                                shadcn::field(text_input(tr("Folder name"), value)).width(0.).grow(1.).min_width(0.)
+                                    .disabled(busy).show(ui);
                                 let disabled = busy
                                     || value.trim().is_empty()
                                     || value.trim() == folder.name;
                                 rename = if style.label_rename {
-                                    radix::form_button(tr("Rename")).ghost().disabled(disabled).show(ui).clicked()
+                                    shadcn::button(tr("Rename")).ghost().disabled(disabled).show(ui).clicked()
                                 } else {
                                     tool(ui, "edit", "Rename", disabled)
                                 };
@@ -137,9 +135,9 @@ pub(super) fn manager(
             hairline_divider(ui);
         }
         row().width_full().gap(8.).align(Align::Center).show(ui, |ui| {
-            radix::form_field(text_input(tr("New folder name"), new_name)).placeholder(tr("New folder"))
-                .width(0.).grow(1.).min_width(0.).disabled(busy).show(ui);
-            if radix::form_button(tr("Create folder")).icon(icons::get("plus")).primary()
+            shadcn::field(text_input(tr("New folder name"), new_name)).placeholder(tr("New folder")).width(0.)
+                .grow(1.).min_width(0.).disabled(busy).show(ui);
+            if shadcn::button(tr("Create folder")).icon(icons::get("plus")).primary()
                 .disabled(busy || new_name.trim().is_empty()).show(ui).clicked()
             {
                 let name = std::mem::take(new_name);

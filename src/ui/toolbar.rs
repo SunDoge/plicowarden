@@ -161,7 +161,7 @@ fn search_trigger(
         let pill = vault_layout::style(ui).search_width as f32;
         // Keep the search pill centered until the trailing tools need the space.
         let x = (viewport_width * 0.5 - pill * 0.5 - left).clamp(120., available - pill - 340.);
-        let y = (header_height - radix::CONTROL) * 0.5;
+        let y = (header_height - shadcn::CONTROL) * 0.5;
         toolbar_button(ui, "Search or run a command").absolute(x, y).width(pill).padding_left(10.).padding_right(6.)
             .gap(8.).radius(6.).border(1., EDGE).background(Color::Panel).hover_background(Color::Control)
             .justify(Justify::Start).align(Align::Center).show_children(ui, |ui| {

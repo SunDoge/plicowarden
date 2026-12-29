@@ -88,7 +88,7 @@ pub(super) fn attachments(
                 TextRole::Section.text(tr("Attachments")).color(MUTED).show(ui);
             });
             if can_change
-                && radix::form_button(tr("Add file…")).ghost().disabled(busy || transfer_dialog).show(ui).clicked()
+                && shadcn::button(tr("Add file…")).ghost().disabled(busy || transfer_dialog).show(ui).clicked()
             {
                 action = Some(Action::Upload);
             }
@@ -103,7 +103,7 @@ pub(super) fn attachments(
                             TextRole::Callout.text(size).color(MUTED).show(ui);
                         }
                     });
-                    if radix::form_button(tr("Download…")).aria_label(format!("Download {}", attachment.name)).ghost()
+                    if shadcn::button(tr("Download…")).aria_label(format!("Download {}", attachment.name)).ghost()
                         .disabled(busy || transfer_dialog).show(ui).clicked()
                     {
                         action = Some(Action::Download(attachment.id.clone(), attachment.name.clone()));

@@ -11,7 +11,7 @@ pub(super) fn pin(
     let tr = ui.translator();
     let mut cancel = false;
     let mut submit = false;
-    let response = radix::dialog(ui, tr("Set PIN"), true, radix::Dialog::Prompt).dismiss_on_escape(!busy)
+    let response = vault_style::dialog(ui, tr("Set PIN"), true, vault_style::Dialog::Prompt).dismiss_on_escape(!busy)
         .dismiss_on_backdrop(false).show(ui, |ui| {
         column().width_full().gap(12.).show(ui, |ui| {
             text(tr("Set PIN")).font_size(18.).weight(650).show(ui);
@@ -77,7 +77,7 @@ pub(super) fn biometric(
     let mut cancel = false;
     let mut submit = false;
     let title = format!("Enable {}", biometric::NAME);
-    let response = radix::dialog(ui, &title, open, radix::Dialog::Prompt).dismiss_on_escape(!busy)
+    let response = vault_style::dialog(ui, &title, open, vault_style::Dialog::Prompt).dismiss_on_escape(!busy)
         .dismiss_on_backdrop(false).show(ui, |ui| {
         column().width_full().gap(12.).show(ui, |ui| {
             text(&title).font_size(18.).weight(650).show(ui);

@@ -63,7 +63,7 @@ impl Controls<'_> {
         let tr = ui.translator();
         let label = display_filter_label(self.filter);
         let chip_text_max = (self.width - 176.).max(56.);
-        button_base(tr("Clear filter")).align(Align::Center).height(radix::COMPACT).padding_x(8.).gap(5.).radius(6.)
+        button_base(tr("Clear filter")).align(Align::Center).height(shadcn::COMPACT).padding_x(8.).gap(5.).radius(6.)
             .border(1., Color::Border).background(Color::Control).hover_background(Color::ControlHover)
             .justify(Justify::Start).show_children(ui, |ui| {
                 column().max_width(chip_text_max).show(ui, |ui| {
@@ -83,7 +83,7 @@ impl Controls<'_> {
             let sort_label = if self.by_type {
                 "Type"
             } else if self.ascending { "A–Z" } else { "Z–A" };
-            if button_base(tr("Reverse sort")).height(radix::COMPACT).padding_x(8.).gap(4.).radius(6.)
+            if button_base(tr("Reverse sort")).height(shadcn::COMPACT).padding_x(8.).gap(4.).radius(6.)
                 .border(1., EDGE).background(if !self.ascending { Color::Selection } else { Color::Control })
                 .hover_background(Color::ControlHover).center().show_children(ui, |ui| {
                     glyph(ui, "sort", 12., if !self.ascending { Color::Accent } else { MUTED });

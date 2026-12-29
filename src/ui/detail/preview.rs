@@ -7,7 +7,7 @@ impl DetailPane<'_> {
         let tr = ui.translator();
         let mut action = None;
 
-        radix::page(ui, compact).clip(true).show(ui, |ui| {
+        vault_style::page(ui, compact).clip(true).show(ui, |ui| {
             detail_heading(ui, compact).show(ui, |ui| {
                 let subtitle = if item.site.is_empty() { tr("Personal vault") } else { &item.site };
                 detail_identity(ui, item, subtitle, false);

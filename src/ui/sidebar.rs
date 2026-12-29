@@ -28,7 +28,7 @@ fn nav_item(ui: &mut Ui, item: NavItem<'_>, selected: bool, disabled: bool) -> b
     let accent = if high_contrast { INK } else { Color::AccentHover };
     let emphasis = selected || high_contrast;
     let secondary = if emphasis { accent } else { MUTED };
-    let button = plico_ui::nova::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
+    let button = shadcn::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
         .opacity(if disabled { 0.45 } else { 1. });
     let button = if selected {
         button.background(theme.blend(Color::Panel, Color::Accent, 0.16))
@@ -43,10 +43,10 @@ fn nav_item(ui: &mut Ui, item: NavItem<'_>, selected: bool, disabled: bool) -> b
             NavIcon::Duotone(artwork, tint) => {
                 let base = if emphasis { accent } else { tint };
                 let ink = if hovered { theme.blend(base, INK, 0.16) } else { base };
-                kubai(artwork).square(radix::ICON_SIZE).color(ink).hovered(hovered).show(ui);
+                kubai(artwork).square(shadcn::ICON_SIZE).color(ink).hovered(hovered).show(ui);
             }
             NavIcon::Disclosure(open) => {
-                column().square(radix::ICON_SIZE).shrink(0.).center().show(ui, |ui| {
+                column().square(shadcn::ICON_SIZE).shrink(0.).center().show(ui, |ui| {
                     glyph_transition(ui, if open { "chevron-down" } else { "chevron" }, 10.,
                         if hovered && !selected { INK } else { secondary });
                 });
@@ -92,8 +92,8 @@ fn nav(
 #[component]
 fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
     let tr = ui.translator();
-    plico_ui::sidebar_header(tr(label)).height(radix::CONTROL).min_height(radix::CONTROL)
-        .max_height(radix::CONTROL).show_children(ui, |ui| {
+    plico_ui::sidebar_header(tr(label)).height(shadcn::CONTROL).min_height(shadcn::CONTROL)
+        .max_height(shadcn::CONTROL).show_children(ui, |ui| {
             TextRole::Subheadline.text(tr(label)).weight(500).color(MUTED).show(ui);
             spacer().show(ui);
             glyph_transition(ui, if open { "chevron-down" } else { "chevron" }, 10., MUTED);
@@ -456,7 +456,7 @@ impl FolderGroup<'_> {
         let tree = folder_nodes(self.folders);
         let mut folder_rows = Vec::new();
         flatten_folders(&tree, 0, self.closed, self.folders, self.items, &mut folder_rows);
-        let folders_height = (2 + folder_rows.len()) as f32 * radix::CONTROL;
+        let folders_height = (2 + folder_rows.len()) as f32 * shadcn::CONTROL;
         column().width_full().height(if self.open { folders_height } else { 0. }).shrink(0.).clip(true)
             .disabled(!self.open).show(ui, |ui| {
                 let unfiled = self.items.iter().filter(|item| item.folder.is_none() && !item.deleted && !item.archived)
