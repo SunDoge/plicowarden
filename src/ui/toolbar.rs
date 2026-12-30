@@ -17,7 +17,7 @@ impl Warden {
         let available = ui.viewport_width() - left - right;
         let inset = VAULT_EDGE_INSET + 4.;
         let gap = style.toolbar_gap as f32;
-        let expanded = view.sidebar && !view.narrow && available >= 900.;
+        let fixed_title = !view.narrow && available >= 900.;
         let rail = vault_layout::layout().navigation.width(ui.viewport_width());
         let title_width = (rail - left - VAULT_EDGE_INSET).max(80.);
         // Reserve room for the item actions, settings and notification bell.
@@ -36,7 +36,7 @@ impl Warden {
                 };
                 let wing = || row().height_full().gap(gap).align(Align::Center);
                 wing().width(0.).grow(1.).show(ui, |ui| {
-                    let title = if expanded {
+                    let title = if fixed_title {
                         wing().width(title_width).shrink(0.).padding_right(12.)
                     } else {
                         wing().width(0.).grow(1.)
@@ -57,7 +57,7 @@ impl Warden {
                         self.session.editor = Some(crate::model::Editor::new());
                         self.settings.open = false;
                     }
-                    if expanded && action_space >= 2. * (shadcn::CONTROL + gap) {
+                    if fixed_title && action_space >= 2. * (shadcn::CONTROL + gap) {
                         self.show_window_drag_region(ui, false);
                     }
                 });

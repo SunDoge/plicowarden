@@ -1182,6 +1182,36 @@ fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
 }
 
 #[test]
+fn sidebar_toggle_stays_in_place_throughout_both_transitions() {
+    for custom_titlebar in [false, true] {
+        let app = PreviewConfig {
+            screen: "vault".into(),
+            custom_titlebar,
+            ..Default::default()
+        }
+        .app();
+        let mut ui = Tester::new(app, 1440, 900).unwrap();
+        let bounds = |ui: &Tester<Warden>| {
+            ui.snapshot()
+                .nodes
+                .iter()
+                .find(|node| node.label.as_deref() == Some("Toggle sidebar"))
+                .unwrap()
+                .bounds
+        };
+        let initial = bounds(&ui);
+        for _ in 0..2 {
+            click(&mut ui, "Toggle sidebar");
+            assert_eq!(bounds(&ui), initial);
+            for ms in [100, 200] {
+                ui.advance(std::time::Duration::from_millis(ms)).unwrap();
+                assert_eq!(bounds(&ui), initial);
+            }
+        }
+    }
+}
+
+#[test]
 fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
     fn left(ui: &Tester<Warden>, label: &str) -> f32 {
         ui.snapshot()
