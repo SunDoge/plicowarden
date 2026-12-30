@@ -6,7 +6,6 @@ on:
     branches: [main]
     paths:
       - Cargo.lock
-      - scripts/audit-dependencies.py
       - .github/workflows/dependency-review.yml
   schedule:
     - cron: "23 4 * * 1"
@@ -38,4 +37,4 @@ jobs:
         with:
           tool: cargo-audit@0.22.2
       - name: Audit Cargo.lock
-        run: python3 scripts/audit-dependencies.py
+        run: cargo audit --deny yanked
