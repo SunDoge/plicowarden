@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7](https://github.com/SunDoge/plicowarden/compare/v0.1.6...v0.1.7) - 2026-12-30
+
+### Added
+
+- *(security)* default vault locking to app restart
+- *(security)* support system idle and session-based vault locking
+- refresh vault UI and add Quick Access, advanced search and delta updates
+
+### Fixed
+
+- *(ui)* keep the sidebar toggle stationary during transitions
+- *(ui)* keep sidebar selection visible when focus moves
+
+### Other
+
+- *(display)* check Windows caption height against the rendered titlebar
+- *(deps)* update Plico to 0.13.0
+- *(ui)* use plico-shadcn for vault controls
+
 ## [0.1.6](https://github.com/SunDoge/plicowarden/compare/v0.1.5...v0.1.6) - 2026-12-22
 
 ### Added

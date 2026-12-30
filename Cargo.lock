@@ -5837,7 +5837,7 @@ dependencies = [
 
 [[package]]
 name = "plicowarden"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "directories",
  "peniko",
@@ -5868,7 +5868,7 @@ dependencies = [
 
 [[package]]
 name = "plicowarden-sdk"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -5929,7 +5929,7 @@ dependencies = [
 
 [[package]]
 name = "plicowarden-test-support"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "plico",
  "plico-renderer",
@@ -5938,7 +5938,7 @@ dependencies = [
 
 [[package]]
 name = "plicowarden-update"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anvix-delta",
  "semver",
