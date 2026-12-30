@@ -1,4 +1,4 @@
-//! Local-only generation. This client has no account, token or vault state.
+//! Local generation and explicit email forwarding requests. This client has no account, token or vault state.
 use bitwarden_generators::{
     GeneratorClient, GeneratorClientsExt, PassphraseGeneratorRequest, PasswordGeneratorRequest,
     UsernameGeneratorRequest,
@@ -30,7 +30,18 @@ pub enum Error {
     Separator,
     #[snafu(display("Could not generate a value."))]
     Generation,
+    #[snafu(display("Enter a valid email address or catch-all domain and an optional tag."))]
+    Alias,
 }
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+pub enum UsernameKind {
+    #[default]
+    Words,
+    Plus,
+    CatchAll,
+    Forwarded,
+}
+
 #[derive(Clone, PartialEq)]
 pub struct Options {
     pub lowercase: bool,
@@ -44,6 +55,10 @@ pub struct Options {
     pub separator: String,
     pub capitalize: bool,
     pub include_number: bool,
+    pub username_kind: UsernameKind,
+    pub provider: Provider,
+    pub address: String,
+    pub tag: String,
     pub username_capitalize: bool,
     pub username_number: bool,
 }
@@ -61,6 +76,10 @@ impl Default for Options {
             separator: "-".into(),
             capitalize: false,
             include_number: false,
+            username_kind: UsernameKind::Words,
+            provider: Provider::SimpleLogin,
+            address: String::new(),
+            tag: String::new(),
             username_capitalize: false,
             username_number: true,
         }
@@ -115,6 +134,12 @@ impl Options {
             .map_err(|_| Error::Generation)
     }
     pub fn username(&self) -> Result<Zeroizing<String>, Error> {
+        if self.username_kind == UsernameKind::Forwarded {
+            return Err(Error::Generation);
+        }
+        if self.username_kind != UsernameKind::Words {
+            return self.alias();
+        }
         // SDK Word completes synchronously. Never dispatch a forwarding service here.
         let word = |include_number| {
             GENERATOR
@@ -132,7 +157,105 @@ impl Options {
         }
         Ok(Zeroizing::new(format!("{}-{second}", word(false)?)))
     }
+    fn alias(&self) -> Result<Zeroizing<String>, Error> {
+        let address = self.address.trim();
+        let tag = self.tag.trim();
+        let valid = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 64
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                && !s.starts_with('.')
+                && !s.ends_with('.')
+                && !s.contains("..")
+        };
+        let domain = if self.username_kind == UsernameKind::Plus {
+            let (user, domain) = address.split_once('@').ok_or(Error::Alias)?;
+            if !valid(user) || user.len() + 1 + if tag.is_empty() { 8 } else { tag.len() } > 64 {
+                return Err(Error::Alias);
+            }
+            domain
+        } else {
+            address
+        };
+        if !domain.contains('.')
+            || domain.len() > 253
+            || !domain.split('.').all(|part| {
+                !part.is_empty()
+                    && part.len() <= 63
+                    && !part.starts_with('-')
+                    && !part.ends_with('-')
+                    && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+            || (!tag.is_empty() && !valid(tag))
+        {
+            return Err(Error::Alias);
+        }
+        // The pinned SDK exposes UsernameGeneratorRequest but its nested AppendType is private.
+        let suffix = if tag.is_empty() {
+            serde_json::json!("random")
+        } else {
+            serde_json::json!({"websiteName": {"website": tag}})
+        };
+        let request = if self.username_kind == UsernameKind::Plus {
+            serde_json::json!({"subaddress":{"type":suffix,"email":address}})
+        } else {
+            serde_json::json!({"catchall":{"type":suffix,"domain":domain}})
+        };
+        let request = serde_json::from_value(request).map_err(|_| Error::Generation)?;
+        let result = GENERATOR
+            .username(request)
+            .now_or_never()
+            .and_then(Result::ok)
+            .ok_or(Error::Generation)?;
+        if result.len() > 254 {
+            return Err(Error::Alias);
+        }
+        Ok(Zeroizing::new(result))
+    }
 }
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum Provider {
+    SimpleLogin,
+    Firefox,
+    DuckDuckGo,
+}
+
+pub(crate) async fn forward(
+    provider: Provider,
+    token: Zeroizing<String>,
+) -> Result<Zeroizing<String>, String> {
+    use bitwarden_generators::ForwarderServiceType;
+    let key = token.trim();
+    if key.is_empty() || key.len() > 4096 || key.chars().any(char::is_control) {
+        return Err("Enter a valid forwarding service API key.".into());
+    }
+    let service = match provider {
+        Provider::SimpleLogin => ForwarderServiceType::SimpleLogin {
+            api_key: key.into(),
+            base_url: "https://app.simplelogin.io".into(),
+        },
+        Provider::Firefox => ForwarderServiceType::Firefox {
+            api_token: key.into(),
+        },
+        Provider::DuckDuckGo => ForwarderServiceType::DuckDuckGo { token: key.into() },
+    };
+    let value = GENERATOR
+        .username(UsernameGeneratorRequest::Forwarded {
+            service,
+            website: None,
+        })
+        .await
+        .map_err(|_| "Could not create an alias. Check the provider and API key.".to_owned())?;
+    if value.len() > 254
+        || !value.contains('@')
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("The provider returned an invalid alias.".into());
+    }
+    Ok(Zeroizing::new(value))
+}
+
 pub fn generate(length: usize, symbols: bool) -> Result<Zeroizing<String>, Error> {
     Options::default().password(length, symbols)
 }
@@ -140,6 +263,25 @@ pub fn generate(length: usize, symbols: bool) -> Result<Zeroizing<String>, Error
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_aliases() {
+        let mut options = Options {
+            username_kind: UsernameKind::Plus,
+            address: "me@example.org".into(),
+            tag: "git".into(),
+            ..Default::default()
+        };
+        assert_eq!(options.username().unwrap().as_str(), "me+git@example.org");
+        options.username_kind = UsernameKind::CatchAll;
+        assert!(options.username().is_err());
+        options.address = "example.org".into();
+        assert_eq!(options.username().unwrap().as_str(), "git@example.org");
+        options.tag.clear();
+        assert_eq!(options.username().unwrap().len(), 8 + "@example.org".len());
+        options.address = "https://example.org".into();
+        assert!(options.username().is_err());
+    }
+
     #[test]
     fn sdk_options_and_rules_are_enforced() {
         let mut options = Options {

@@ -206,10 +206,10 @@ enum Intent {
 fn sign_in(ui: &mut Ui) -> bool {
     let tr = ui.translator();
     let mut login = false;
-    radix::card(ui).show(ui, |ui| {
+    vault_style::card(ui).show(ui, |ui| {
         TextRole::Title1.emphasized().text(tr("Send")).show(ui);
         text(tr("Sign in to share encrypted text and files with a link.")).color(MUTED).show(ui);
-        if radix::form_button(tr("Sign in")).primary().show(ui).clicked() {
+        if shadcn::button(tr("Sign in")).primary().show(ui).clicked() {
             login = true;
         }
     });
@@ -222,7 +222,7 @@ impl SendPage {
     fn show(&mut self, ui: &mut Ui, busy: bool, loading: bool, has_error: bool) -> Option<Intent> {
         let tr = ui.translator();
         let mut intent = None;
-        radix::actions().show(ui, |ui| {
+        vault_style::actions().show(ui, |ui| {
             TextRole::Title1.emphasized().text(tr("Send")).show(ui);
             column().grow(1.).show(ui, |_| {});
             if tool(ui, "sync", "Refresh Sends", busy) {
@@ -230,7 +230,7 @@ impl SendPage {
             }
             for (label, file) in [("New text", false), ("New file", true)] {
                 ui.keyed(label, |ui| {
-                    if radix::form_button(tr(label)).icon(icons::get("plus")).disabled(busy).show(ui).clicked() {
+                    if shadcn::button(tr(label)).icon(icons::get("plus")).disabled(busy).show(ui).clicked() {
                         let mut draft = Box::<Draft>::default();
                         draft.hidden = true;
                         self.editor = Some(Editor::new(draft, file));
@@ -241,7 +241,7 @@ impl SendPage {
             }
         });
         if self.rows.is_empty() {
-            radix::card(ui).show(ui, |ui| {
+            vault_style::card(ui).show(ui, |ui| {
                 text(if loading {
                     tr("Loading Sends…")
                 } else if !has_error { tr("No Sends yet") } else { tr("Sends unavailable") }).weight(600).show(ui);
@@ -256,7 +256,7 @@ impl SendPage {
         layout.width_full().gap(12.).align(Align::Start).show(ui, |ui| {
             let list = if narrow { column().width_full() } else { column().width(272.).shrink(0.) };
             list.gap(8.).show(ui, |ui| {
-                if radix::form_field(text_input(tr("Search Sends"), &mut page.filter)).search(true)
+                if shadcn::field(text_input(tr("Search Sends"), &mut page.filter)).search(true)
                     .placeholder(tr("Search Sends")).width_full().show(ui).changed()
                 {
                     page.confirm_delete = false;
@@ -301,11 +301,11 @@ impl Editor {
         let editing = form.draft.id.is_some();
         let mut save = false;
         let mut cancel = false;
-        radix::card(ui).gap(12.).disabled(busy).show(ui, |ui| {
+        vault_style::card(ui).gap(12.).disabled(busy).show(ui, |ui| {
             TextRole::Title2.emphasized().text(if editing {
                     tr("Edit Send")
                 } else if form.file { tr("New file Send") } else { tr("New text Send") }).show(ui);
-            radix::form_field(text_input(tr("Send name"), &mut form.draft.name)).placeholder(tr("Name")).autofocus(true)
+            shadcn::field(text_input(tr("Send name"), &mut form.draft.name)).placeholder(tr("Name")).autofocus(true)
                 .width_full().show(ui);
             if let Some(name) = &form.draft.file_name {
                 text(name).ellipsis(true).show(ui);
@@ -314,7 +314,7 @@ impl Editor {
             } else {
                 text_area(tr("Send text"), &mut form.draft.text).placeholder(tr("Text to share")).width_full()
                     .height(100.).show(ui);
-                plico_ui::nova::switch(tr("Hide text by default"), &mut form.draft.hidden).show(ui);
+                shadcn::switch(tr("Hide text by default"), &mut form.draft.hidden).show(ui);
             }
             let placeholder = tr(if editing {
                 "New password (leave blank to keep access settings)"
@@ -322,21 +322,21 @@ impl Editor {
                 "Optional password"
             });
             buffer_input(ui, "Send password", &form.password, |i| {
-                radix::form_field(i).width_full().placeholder(placeholder)
+                shadcn::field(i).width_full().placeholder(placeholder)
             });
-            radix::form_field(text_input(tr("Maximum views"), &mut form.count))
+            shadcn::field(text_input(tr("Maximum views"), &mut form.count))
                 .placeholder(tr("Maximum views (blank for unlimited)")).width_full().show(ui);
             row().width_full().gap(12.).wrap(true).show(ui, |ui| {
                 send_time(ui, "Delete after", &mut form.deletion, editing, false);
                 send_time(ui, "Expire after", &mut form.expiry, editing, true);
             });
-            plico_ui::nova::switch(tr("Hide my email address"), &mut form.draft.hide_email).show(ui);
-            plico_ui::nova::switch(tr("Disable this Send"), &mut form.draft.disabled).show(ui);
-            radix::actions().justify(Justify::End).show(ui, |ui| {
-                cancel = radix::form_button(tr("Cancel")).ghost().show(ui).clicked();
+            shadcn::switch(tr("Hide my email address"), &mut form.draft.hide_email).show(ui);
+            shadcn::switch(tr("Disable this Send"), &mut form.draft.disabled).show(ui);
+            vault_style::actions().justify(Justify::End).show(ui, |ui| {
+                cancel = shadcn::button(tr("Cancel")).ghost().show(ui).clicked();
                 let ready = !form.draft.name.trim().is_empty()
                     && (form.file || !form.draft.text.is_empty());
-                save = radix::form_button(if editing {
+                save = shadcn::button(if editing {
                     tr("Save changes")
                 } else if form.file { tr("Choose file and create…") } else { tr("Create Send") }).primary()
                     .disabled(!ready).show(ui).clicked();
@@ -404,7 +404,7 @@ fn send_row(ui: &mut Ui, item: &Summary, selected: bool, busy: bool) -> bool {
 fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> Option<Action> {
     let tr = ui.translator();
     let mut action = None;
-    radix::card(ui).show(ui, |ui| {
+    vault_style::card(ui).show(ui, |ui| {
         TextRole::Title2.emphasized().text(&item.name).ellipsis(true).show(ui);
         text(format!("{}  ·  {}", tr(item.kind), tr(item.status()))).color(MUTED).show(ui);
         hairline_divider(ui);
@@ -435,29 +435,27 @@ fn send_detail(ui: &mut Ui, item: &Summary, confirm: &mut bool, busy: bool) -> O
             text(tr(
                 "Delete this Send permanently? Anyone with the link will lose access.",
             )).color(Color::Danger).show(ui);
-            radix::actions().show(ui, |ui| {
-                if radix::form_button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked() {
+            vault_style::actions().show(ui, |ui| {
+                if shadcn::button(tr("Cancel")).ghost().disabled(busy).show(ui).clicked() {
                     *confirm = false;
                 }
-                if radix::form_button(tr("Delete permanently")).text_color(Color::Danger).disabled(busy).show(ui)
-                    .clicked()
+                if shadcn::button(tr("Delete permanently")).text_color(Color::Danger).disabled(busy).show(ui).clicked()
                 {
                     action = Some(Action::Delete(item.id));
                 }
             });
         } else {
-            radix::actions().show(ui, |ui| {
-                if radix::form_button(tr("Copy link")).primary().icon(icons::get("copy")).disabled(busy).show(ui)
-                    .clicked()
+            vault_style::actions().show(ui, |ui| {
+                if shadcn::button(tr("Copy link")).primary().icon(icons::get("copy")).disabled(busy).show(ui).clicked()
                 {
                     action = Some(Action::CopyLink(item.id));
                 }
                 if item.editable
-                    && radix::form_button(tr("Edit Send")).disabled(busy).show(ui).clicked()
+                    && shadcn::button(tr("Edit Send")).disabled(busy).show(ui).clicked()
                 {
                     action = Some(Action::Edit(item.id));
                 }
-                if radix::form_button(tr("Delete Send")).ghost().disabled(busy).show(ui).clicked() {
+                if shadcn::button(tr("Delete Send")).ghost().disabled(busy).show(ui).clicked() {
                     *confirm = true;
                 }
             });

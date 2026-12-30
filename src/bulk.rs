@@ -114,7 +114,7 @@ impl crate::model::BulkState {
         let mut state = std::mem::take(&mut self.modal_open);
         let mut confirm = false;
         let action = self.confirm.clone().unwrap_or_default();
-        if radix::dialog(ui, tr("Confirm bulk action"), state, radix::Dialog::Prompt).show(ui, |ui| {
+        if vault_style::dialog(ui, tr("Confirm bulk action"), state, vault_style::Dialog::Prompt).show(ui, |ui| {
             TextRole::Title2.emphasized().text(tr("Confirm bulk action")).show(ui);
             column().width_full().show(ui, |ui| {
                 text(format!(
@@ -135,10 +135,10 @@ impl crate::model::BulkState {
                 }).color(MUTED).show(ui);
             });
             row().gap(8.).wrap(true).justify(Justify::End).width_full().show(ui, |ui| {
-                if radix::form_button(tr("Cancel bulk action")).show(ui).clicked() {
+                if shadcn::button(tr("Cancel bulk action")).show(ui).clicked() {
                     state = false;
                 }
-                if radix::form_button(tr("Confirm bulk action")).primary().background(Color::Danger)
+                if shadcn::button(tr("Confirm bulk action")).primary().background(Color::Danger)
                     .disabled(busy || self.selected.is_empty()).show(ui).clicked()
                 {
                     confirm = true;

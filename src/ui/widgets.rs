@@ -1,13 +1,10 @@
-use super::radix;
 use crate::i18n::Messages;
 use crate::i18n::interpolate;
 use crate::{icons, model::Item};
 use plico_tree::prelude::*;
 use plico_tree::widgets::{Button, Flex};
-use plico_ui::nova;
 
-pub(crate) use super::radix::TextRole;
-pub(crate) use plico_ui::nova::RADIUS;
+pub(crate) use plico_shadcn::{self as shadcn, RADIUS, TextRole};
 pub(crate) use plico_ui::{ControlSize, SelectionState};
 
 pub(crate) const VAULT_EDGE_INSET: f32 = 8.;
@@ -42,13 +39,17 @@ pub(crate) fn minutes_label(ui: &Ui, value: u32) -> String {
     }
 }
 
-pub(crate) fn idle_lock_label(ui: &Ui, minutes: u32) -> String {
+pub(crate) fn idle_lock_label(ui: &Ui, settings: crate::security::SecuritySettings) -> String {
+    use plicowarden_sdk::security::LockPolicy;
     let tr = ui.translator();
-    let duration = minutes_label(ui, minutes);
-    interpolate(
-        tr("Auto-lock after {duration} of inactivity"),
-        &[("duration", &duration)],
-    )
+    let label = match settings.lock_policy {
+        LockPolicy::OnRestart => return tr("On app restart").into(),
+        LockPolicy::Session => return tr("On screen lock or sleep").into(),
+        LockPolicy::SystemIdle => "Auto-lock after {duration} of system inactivity",
+        LockPolicy::AppIdle => "Auto-lock after {duration} of inactivity",
+    };
+    let duration = minutes_label(ui, settings.auto_lock_minutes);
+    interpolate(tr(label), &[("duration", &duration)])
 }
 
 pub(crate) fn synced_label(ui: &Ui, at: i64) -> String {
@@ -154,7 +155,7 @@ pub(crate) fn accent_soft(ui: &Ui) -> Color {
 
 #[track_caller]
 pub fn surface() -> Flex {
-    plico_ui::group().radius(nova::CARD_RADIUS)
+    plico_ui::group().radius(shadcn::CARD_RADIUS)
 }
 
 /// Inset grouping surface used inside an already-white sheet or modal,
@@ -236,19 +237,36 @@ pub(super) fn tool_response(
     ink: Color,
 ) -> Response {
     let tr = ui.translator();
-    plico_ui::nova::icon_button(tr(label)).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
+    shadcn::icon_button(tr(label)).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
         glyph(ui, name, 16., ink);
     }).response
 }
 
+#[component]
+pub(super) fn menu_icon(ui: &mut Ui, symbol: crate::vault_schema::MenuIcon, size: f32) {
+    let ink = if ui.display_preferences().high_contrast {
+        INK
+    } else if ui.theme().is_dark() {
+        symbol.dark
+    } else {
+        symbol.light
+    };
+    icon(&symbol.artwork).square(size).color(ink).show(ui);
+}
+
+#[component]
+pub(super) fn line_icon(ui: &mut Ui, artwork: &'static plico::SvgAsset, size: f32, ink: Color) {
+    icon(artwork).square(size).color(ink).show(ui);
+}
+
 pub(super) fn toolbar_button<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    nova::toolbar_button(ui, tr(label))
+    shadcn::toolbar_button(ui, tr(label))
 }
 
 pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
     let tr = ui.translator();
-    plico_ui::action_style(ui, nova::icon_button(tr(label)), ControlSize::Large).radius(RADIUS)
+    plico_ui::action_style(ui, shadcn::icon_button(tr(label)), ControlSize::Large).radius(RADIUS)
 }
 
 /// A labeled action with the same height as icon-only toolbar controls.
@@ -256,7 +274,7 @@ pub(super) fn toolbar_icon<'a>(ui: &Ui, label: &'a str) -> Button<'a> {
 #[component]
 pub fn toolbar_action(
     ui: &mut Ui,
-    icon_name: &str,
+    artwork: &'static plico::SvgAsset,
     text_label: &str,
     aria: &str,
     primary: bool,
@@ -265,33 +283,29 @@ pub fn toolbar_action(
     let tr = ui.translator();
     let fg = if primary { Color::OnAccent } else { INK };
     let icon_color = if primary { Color::OnAccent } else { MUTED };
-    let action = toolbar_button(ui, aria);
+    let action = toolbar_button(ui, aria).radius(16.);
     let action = if primary {
         action.background(Color::Accent).hover_background(Color::AccentHover).pressed_background(Color::AccentPressed)
     } else {
         action
     };
     action.disabled(disabled).show_children(ui, |ui| {
-        glyph(ui, icon_name, radix::ICON_SIZE, icon_color);
+        line_icon(ui, artwork, shadcn::ICON_SIZE, icon_color);
         TextRole::Label.text(tr(text_label)).color(fg).show(ui);
     }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
-pub fn toolbar_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
+pub fn toolbar_tool(
+    ui: &mut Ui,
+    artwork: &'static plico::SvgAsset,
+    label: &str,
+    disabled: bool,
+) -> bool {
     let tr = ui.translator();
     toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph_transition(ui, name, radix::ICON_SIZE, ICON);
-    }).response.clicked()
-}
-
-#[rustfmt::skip]
-#[component]
-pub(crate) fn vault_tool(ui: &mut Ui, name: &str, label: &str, disabled: bool) -> bool {
-    let tr = ui.translator();
-    toolbar_icon(ui, label).disabled(disabled).tooltip(tr(label)).show_children(ui, |ui| {
-        glyph(ui, name, radix::ICON_SIZE, ICON);
+        line_icon(ui, artwork, shadcn::ICON_SIZE, ICON);
     }).response.clicked()
 }
 
@@ -308,8 +322,8 @@ pub(crate) fn reveal_password_input(
     style: impl for<'a> FnOnce(plico_tree::widgets::TextInput<'a>) -> plico_tree::widgets::TextInput<'a>,
 ) -> TextInputResponse {
     let tr = ui.translator();
-    let eye = radix::COMPACT;
-    let inset = (radix::CONTROL - eye) * 0.5;
+    let eye = shadcn::COMPACT;
+    let inset = (shadcn::CONTROL - eye) * 0.5;
     let mut response = None;
     let mut toggled = false;
     let (show_label, hide_label) = toggle_labels;
@@ -317,7 +331,7 @@ pub(crate) fn reveal_password_input(
         let is_visible = *visible;
         response = Some(buffer_input(ui, aria, buffer, |input| {
             style(
-                radix::form_field(input).width_full().padding_right(eye + inset * 2.).password_visible(is_visible)
+                shadcn::field(input).width_full().padding_right(eye + inset * 2.).password_visible(is_visible)
                     .disabled(disabled),
             )
         }));
@@ -325,7 +339,7 @@ pub(crate) fn reveal_password_input(
         toggled = button_base(action).absolute_right(inset, inset).size(eye, eye).padding(4.)
             .radius(plico_ui::CONTROL_RADIUS).background(Color::Rgba(0)).hover_background(Color::ControlHover)
             .disabled(disabled).show_children(ui, |ui| {
-                glyph_transition(ui, if is_visible { "eye-off" } else { "eye" }, 16., MUTED);
+                glyph(ui, if is_visible { "eye-off" } else { "eye" }, 16., MUTED);
             }).response.clicked();
     });
     if toggled {

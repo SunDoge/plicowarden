@@ -8,6 +8,7 @@ mod notifications;
 mod pin;
 pub use pin::{PinMode, PinPermit, PinSessions};
 pub mod protected;
+pub mod qr;
 mod search;
 pub mod security;
 pub mod server;
@@ -75,6 +76,7 @@ pub enum Request {
         password: Zeroizing<String>,
     },
     Details(String),
+    ForwardAlias(generator::Provider, Zeroizing<String>),
     Search(String),
     Reveal(String),
     RevealCardNumber(String),
@@ -141,6 +143,7 @@ pub enum Request {
     },
 }
 pub enum Reply {
+    Forwarded(generator::Provider, Zeroizing<String>),
     BrowserStatus(Option<service::browser::Browser>),
     BrowserApproval(service::browser::Approval),
     BrowserClosed(uuid::Uuid),
@@ -289,6 +292,13 @@ impl Client {
         Self::with_pin_sessions(settings, PinSessions::default())
     }
     pub fn with_pin_sessions(settings: security::SecuritySettings, pins: PinSessions) -> Self {
+        Self::with_session_probe(settings, pins, None)
+    }
+    pub fn with_session_probe(
+        settings: security::SecuritySettings,
+        pins: PinSessions,
+        probe: Option<security::SessionProbe>,
+    ) -> Self {
         let activity = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let worker_activity = activity.clone();
         let (tx, mut incoming) = async_mpsc::channel::<Work>(8);
@@ -332,6 +342,7 @@ impl Client {
             runtime.block_on(async {
                 let mut service = VaultService::default().with_account_cache(cache::directory());
                 service.pins = pins;
+                service.session_probe = probe;
                 service.configure_security(settings);
                 let mut broker = ssh_agent::Broker::new(access.clone());
                 let mut browser_bridge = None;
@@ -804,6 +815,9 @@ async fn execute_inner(service: &mut VaultService, request: Request) -> Result<R
             } else {
                 return Err("Account data directory is unavailable".into());
             }
+        }
+        Request::ForwardAlias(provider, token) => {
+            Reply::Forwarded(provider, generator::forward(provider, token).await?)
         }
         Request::Search(query) => Reply::SearchResults {
             ids: service.search(&query).await?,

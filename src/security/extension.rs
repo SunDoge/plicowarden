@@ -51,37 +51,38 @@ pub(super) fn approval(
     let tr = ui.translator();
     let mut decision = None;
     let title = tr("Bitwarden extension");
-    let response = radix::dialog(ui, title, true, radix::Dialog::Prompt).dismiss_on_backdrop(false).show(ui, |ui| {
-        column().width_full().gap(12.).show(ui, |ui| {
-            text(tr(if approval.unlock { "Unlock browser extension?" } else { "Confirm browser sign-in?" }))
-                .font_size(18.).weight(650).show(ui);
-            text(format!("{} · {}", approval.browser.name(), email)).weight(600).show(ui);
-            text(&approval.server).font_size(13.).color(MUTED).show(ui);
-            text(tr(if approval.unlock {
-                "Approval shares this account’s vault key with the extension."
-            } else {
-                "This request only verifies your identity."
-            })).show(ui);
-            text(tr("Only approve requests you started. Expires after 45 seconds.")).color(MUTED).show(ui);
-            let placeholder = tr("Master password");
-            buffer_input(ui, "Master password", password, |input| {
-                input.placeholder(placeholder).width_full().disabled(busy)
-            });
-            row().gap(8.).width_full().wrap(true).justify(Justify::End).show(ui, |ui| {
-                if button(tr("Deny")).ghost().show(ui).clicked() {
-                    decision = Some(Decision::Deny);
-                }
-                if can_use_biometrics
-                    && button(tr("Approve with Touch ID")).disabled(busy).show(ui).clicked()
-                {
-                    decision = Some(Decision::Biometric);
-                }
-                if button(tr("Approve once")).primary().disabled(busy || password.is_empty()).show(ui).clicked() {
-                    decision = Some(Decision::Password(password.take()));
-                }
+    let response = vault_style::dialog(ui, title, true, vault_style::Dialog::Prompt)
+        .dismiss_on_backdrop(false).show(ui, |ui| {
+            column().width_full().gap(12.).show(ui, |ui| {
+                text(tr(if approval.unlock { "Unlock browser extension?" } else { "Confirm browser sign-in?" }))
+                    .font_size(18.).weight(650).show(ui);
+                text(format!("{} · {}", approval.browser.name(), email)).weight(600).show(ui);
+                text(&approval.server).font_size(13.).color(MUTED).show(ui);
+                text(tr(if approval.unlock {
+                    "Approval shares this account’s vault key with the extension."
+                } else {
+                    "This request only verifies your identity."
+                })).show(ui);
+                text(tr("Only approve requests you started. Expires after 45 seconds.")).color(MUTED).show(ui);
+                let placeholder = tr("Master password");
+                buffer_input(ui, "Master password", password, |input| {
+                    input.placeholder(placeholder).width_full().disabled(busy)
+                });
+                row().gap(8.).width_full().wrap(true).justify(Justify::End).show(ui, |ui| {
+                    if button(tr("Deny")).ghost().show(ui).clicked() {
+                        decision = Some(Decision::Deny);
+                    }
+                    if can_use_biometrics
+                        && button(tr("Approve with Touch ID")).disabled(busy).show(ui).clicked()
+                    {
+                        decision = Some(Decision::Biometric);
+                    }
+                    if button(tr("Approve once")).primary().disabled(busy || password.is_empty()).show(ui).clicked() {
+                        decision = Some(Decision::Password(password.take()));
+                    }
+                });
             });
         });
-    });
     if response.dismissed() {
         decision = Some(Decision::Deny);
     }

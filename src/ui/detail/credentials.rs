@@ -80,13 +80,13 @@ pub(super) fn card(
                     hairline_divider(ui);
                 }
                 if let Some(holder) = detail.cardholder_name.as_deref() {
-                    meta(ui, "person", "Cardholder", holder);
+                    meta(ui, &lucide::USER, "Cardholder", holder);
                 }
                 if let Some(brand_name) = detail.card_brand.as_deref() {
-                    meta(ui, "card", "Card brand", brand_name);
+                    meta(ui, &lucide::CREDIT_CARD, "Card brand", brand_name);
                 }
                 if !expiry.is_empty() {
-                    meta(ui, "clock", "Expires", &expiry);
+                    meta(ui, &lucide::CLOCK, "Expires", &expiry);
                 }
             });
     });
@@ -104,29 +104,28 @@ pub(super) fn login(
     selected: bool,
     busy: bool,
 ) -> Option<Action> {
-    let tr = ui.translator();
     let mut action = None;
 
     let username = detail.username.as_deref().filter(|s| !s.is_empty());
     if username.is_none() && !detail.has_password && !detail.has_totp {
         return None;
     }
-    credentials_card(ui).show(ui, |ui| {
-        if let Some(username) = username {
-            row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
-                username_field(ui, username);
-                if tool(ui, "copy", "Copy username", busy) {
-                    action = Some(Action::CopyField("username"));
-                }
-            });
-            if detail.has_password || detail.has_totp {
-                hairline_divider(ui);
+    if let Some(username) = username {
+        username_card(ui).show(ui, |ui| {
+            username_field(ui, username);
+            if tool(ui, "copy", "Copy username", busy) {
+                action = Some(Action::CopyField("username"));
             }
-        }
+        });
+    }
+    if !detail.has_password && !detail.has_totp {
+        return action;
+    }
+    credential_pair().show(ui, |ui| {
         if detail.has_password {
-            column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
-                    TextRole::Section.text(tr("Password")).color(MUTED).show(ui);
+            password_card(ui).show(ui, |ui| {
+                credential_heading().show(ui, |ui| {
+                    credential_label(ui, "Password");
                     row().gap(4.).show(ui, |ui| {
                         if tool(ui, if revealed.reveal { "eye-off" } else { "eye" },
                             if revealed.reveal { "Hide password" } else { "Show password" }, busy) {
@@ -149,7 +148,7 @@ pub(super) fn login(
                     effects::cipher_scramble(ui, "", false);
                     "••••••••••••".to_owned()
                 };
-                TextRole::Title2.emphasized().text(&displayed_password).font_family("monospace").show(ui);
+                TextRole::Title2.emphasized().text(&displayed_password).wrap(true).break_all(true).font_family("monospace").show(ui);
                 if revealed.reveal
                     && let Some(secret) = revealed.shown_password.as_deref()
                     && !secret.is_empty()
@@ -168,34 +167,27 @@ pub(super) fn login(
             });
         }
         if detail.has_totp {
-            if detail.has_password {
-                hairline_divider(ui);
-            }
-            column().width_full().shrink(0.).gap(8.).show(ui, |ui| {
-                TextRole::Section.text(tr("One-time code")).color(MUTED).show(ui);
+            code_card(ui).show(ui, |ui| {
+                credential_heading().show(ui, |ui| {
+                    credential_label(ui, "One-time code");
+                    if tool(ui, "clock", "Generate current code", busy) {
+                        action = Some(Action::Totp);
+                    }
+                    if tool(ui, "copy", "Copy code", busy || totp.code.is_none())
+                        && let Some(code) = &totp.code
+                    {
+                        action = Some(Action::Copy(zeroize::Zeroizing::new(code.code.clone())));
+                    }
+                });
                 row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
                     column().grow(1.).show(ui, |ui| {
                         TextRole::Title1.text(
-                            totp.code.as_ref().map_or("— — — — — —", |c| c.code.as_str()),
-                        ).color(Color::Accent).weight(700).font_family("monospace").show(ui);
+                            totp.code.as_ref().map_or("——— ———", |c| c.code.as_str()),
+                        ).font_size(22.).color(INK).weight(700).font_family("monospace").show(ui);
                     });
                     if let (Some(code), Some(received_at)) = (&totp.code, totp.code_received_at) {
                         let countdown = live_totp_remaining(ui, code, received_at);
                         totp_countdown(ui, countdown);
-                    }
-                });
-                row().width_full().gap(8.).wrap(true).show(ui, |ui| {
-                    if radix::form_button(tr("Generate current code")).icon(icons::get("clock")).ghost().disabled(busy)
-                        .show(ui).clicked()
-                    {
-                        action = Some(Action::Totp);
-                    }
-                    let current = totp.code.as_ref();
-                    if radix::form_button(tr("Copy code")).icon(icons::get("copy")).ghost()
-                        .disabled(busy || current.is_none()).show(ui).clicked()
-                        && let Some(code) = current
-                    {
-                        action = Some(Action::Copy(zeroize::Zeroizing::new(code.code.clone())));
                     }
                 });
             });
@@ -225,18 +217,16 @@ fn exposure(ui: &mut Ui, id: &str, revealed: &mut RevealedFields, busy: bool) ->
             "Have I Been Pwned will receive your IP address and the first five characters of this password’s SHA-1 hash. Matching happens locally.",
         )).color(MUTED).show(ui);
         row().width_full().gap(6.).wrap(true).show(ui, |ui| {
-            if radix::form_button(tr("Cancel")).ghost().show(ui).clicked() {
+            if shadcn::button(tr("Cancel")).ghost().show(ui).clicked() {
                 revealed.confirm_exposure = None;
             }
-            if radix::form_button(tr("Check online")).disabled(busy).show(ui).clicked() {
+            if shadcn::button(tr("Check online")).disabled(busy).show(ui).clicked() {
                 revealed.confirm_exposure = None;
                 revealed.exposure = None;
                 check = true;
             }
         });
-    } else if radix::form_button(tr("Check for breaches")).ghost().icon(icons::get("shield")).disabled(busy).show(ui)
-        .clicked()
-    {
+    } else if detail_button(ui, tr("Check for breaches"), &lucide::SHIELD, false, busy) {
         revealed.confirm_exposure = Some(id.to_owned());
     }
     check
@@ -247,14 +237,13 @@ pub(super) fn passkeys(ui: &mut Ui, detail: &ItemDetails) {
     if detail.passkeys.is_empty() {
         return;
     }
-    hairline_divider(ui);
-    column().width_full().gap(10.).show(ui, |ui| {
+    detail_card(ui).show(ui, |ui| {
         TextRole::Section.text(format!("Passkeys · {}", detail.passkeys.len())).color(MUTED).show(ui);
         for (index, passkey) in detail.passkeys.iter().enumerate() {
             ui.keyed(index as u64, |ui| {
                 row().width_full().align(Align::Center).gap(10.).padding_x(10.).padding_y(8.).radius(RADIUS)
                     .background(Color::Control).border(1., EDGE).show(ui, |ui| {
-                        glyph(ui, "key", 16., Color::Accent);
+                        line_icon(ui, &lucide::KEY_ROUND, shadcn::ICON_SIZE, Color::Accent);
                         column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
                             TextRole::Label.text(passkey.rp_name.as_deref().unwrap_or(&passkey.rp_id))
                                 .ellipsis(true).show(ui);

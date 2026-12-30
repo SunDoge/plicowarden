@@ -166,6 +166,18 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         let mut controls = Vec::new();
         let mut tools = Vec::new();
         let snapshot = source.semantic_snapshot().unwrap();
+        // Windows caption buttons span the full titlebar, independent of their fixed width.
+        let header = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.label.as_deref() == Some("Move window"))
+            .expect("custom titlebar drag region")
+            .bounds;
+        let header_height = f64::from(header[3] - header[1]) * factor;
+        assert!(
+            header_height >= 36.,
+            "titlebar too short at {factor}: {header:?}"
+        );
         for node in &snapshot.nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
@@ -187,12 +199,13 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                         "{:?} at {factor}: {rect:?}",
                         node.label
                     );
-                    let expected_height = if cfg!(windows) {
-                        (46. * factor).max(36. + 6. * factor)
-                    } else {
-                        32.
-                    };
-                    assert!((y1 - y0 - expected_height).abs() < 1.5);
+                    let expected_height = if cfg!(windows) { header_height } else { 32. };
+                    assert!(
+                        (y1 - y0 - expected_height).abs() < 1.5,
+                        "{:?} at {width}×{height}, zoom {factor}: expected height {expected_height}, got {}",
+                        node.label,
+                        y1 - y0
+                    );
                     controls.push(rect);
                 } else {
                     if cfg!(target_os = "macos") {
@@ -224,7 +237,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
 }
 
 #[test]
-fn toolbar_and_content_actions_share_radix_medium_height() {
+fn toolbar_and_content_actions_share_shadcn_control_height() {
     let mut source = source(1.);
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
@@ -396,11 +409,11 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
     let mut text = TextContext::new();
     source.prepare_layout(&mut text, 1224, 850).unwrap();
     let nav = bounds(&source, "All Items");
-    assert!((nav[3] - nav[1] - 32.).abs() < 1.);
+    assert!((nav[3] - nav[1] - 36.).abs() < 1.);
     let check_pair = |source: &ZoomSource, a, b, gap: f32| {
         let first = bounds(source, a);
         let next = bounds(source, b);
-        assert!((first[3] - first[1] - 54.).abs() < 1.);
+        assert!((first[3] - first[1] - 60.).abs() < 1.);
         assert!((next[1] - first[3] - gap).abs() < 1.);
     };
     check_pair(&source, "Select Airbnb", "Select Alarm system code", 2.);
@@ -416,7 +429,7 @@ fn vault_rows_keep_hit_areas_and_spacing_when_sorting() {
 fn vault_rows_adapt_on_resize_and_keep_the_group_header_gap() {
     let mut source = source(1.);
     let mut text = TextContext::new();
-    for (w, h, expected) in [(950, 720, 50.), (1440, 1000, 54.), (820, 640, 50.)] {
+    for (w, h, expected) in [(950, 720, 54.), (1440, 1000, 60.), (820, 640, 54.)] {
         source.prepare_layout(&mut text, w, h).unwrap();
         let previous = bounds(&source, "Select Figma");
         let selected = bounds(&source, "Select GitHub");

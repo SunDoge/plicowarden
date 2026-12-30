@@ -1,54 +1,89 @@
 use super::*;
+use crate::lucide_icons as lucide;
 use crate::model::{Item, Page, Warden};
 use crate::vault_schema::{Destination, MenuItem, NavEvent, NavGroup};
 use plico_tree::prelude::*;
 
+pub(super) fn surface(ui: &Ui) -> Color {
+    if ui.theme().is_dark() {
+        Color::Literal(0x292831)
+    } else {
+        Color::Literal(0xedeef4)
+    }
+}
+const HOVER: Color = Color::ControlHover;
+const SELECTED: Color = Color::ControlPressed;
+const NAV_ICON_SIZE: f32 = 20.;
+
+fn secondary_ink(ui: &Ui) -> Color {
+    if ui.display_preferences().high_contrast {
+        INK
+    } else {
+        MUTED
+    }
+}
+
+// Keep the folding folder group's clip in sync with the actual row height.
+fn nav_row_height(ui: &Ui) -> f32 {
+    (ui.viewport_size()[1] / 20.).round().clamp(33., 36.)
+}
+
+enum NavIcon {
+    Symbol(crate::vault_schema::MenuIcon),
+    Disclosure(bool),
+}
+
 struct NavItem<'a> {
     label: &'a str,
     accessible_name: &'a str,
+    icon: NavIcon,
     count: Option<usize>,
     depth: usize,
 }
 
 #[rustfmt::skip]
 #[component]
-fn nav_item(
-    ui: &mut Ui,
-    item: NavItem<'_>,
-    selected: bool,
-    disabled: bool,
-    icon: impl FnOnce(&mut Ui, bool),
-) -> bool {
-    ui.local(
-        || false,
-        |focused, ui| {
-            let active = selected && *focused;
-            let state = SelectionState::new(selected, *focused);
-            let button = plico_ui::nova::sidebar_item(item.accessible_name, state, item.depth).disabled(disabled)
-                .opacity(if disabled { 0.45 } else { 1. });
-            let response = effects::lit_button(ui, button, disabled, |ui| {
-                icon(ui, active);
-                TextRole::Body.text(item.label).grow(1.).ellipsis(true).color(state.foreground(INK))
-                    .weight(if selected { 500 } else { 400 }).show(ui);
-                if let Some(count) = item.count {
-                    TextRole::Subheadline.text(count.to_string()).color(state.foreground(MUTED)).show(ui);
-                }
-            });
-            if *focused != response.focused() {
-                *focused = response.focused();
-                ui.request_rebuild();
+fn nav_item(ui: &mut Ui, item: NavItem<'_>, selected: bool, disabled: bool) -> bool {
+    // Navigation keeps its current destination when focus moves to the vault.
+    // Nova draws an independent inset ring for keyboard focus.
+    let state = SelectionState::new(selected, false);
+    let high_contrast = ui.display_preferences().high_contrast;
+    let secondary = if selected || high_contrast { INK } else { MUTED };
+    let height = nav_row_height(ui);
+    let button = shadcn::sidebar_item(item.accessible_name, state, item.depth).height(height).min_height(height)
+        .max_height(height).gap(10.).padding_left(10. + item.depth as f32 * 14.).padding_right(10.).disabled(disabled)
+        .opacity(if disabled { 0.45 } else { 1. });
+    let button = if selected {
+        button.background(ui.theme().blend(surface(ui), INK, 0.11)).hover_background(ui.theme().blend(surface(ui), INK, 0.15))
+            .pressed_background(SELECTED)
+    } else {
+        button.background(Color::Rgba(0)).hover_background(HOVER).pressed_background(SELECTED)
+    };
+    button.show_children(ui, |ui| {
+        let hovered = !disabled && ui.hover_within();
+        let ink = if hovered { INK } else { secondary };
+        match item.icon {
+            NavIcon::Symbol(artwork) => menu_icon(ui, artwork, NAV_ICON_SIZE),
+            NavIcon::Disclosure(open) => {
+                column().square(NAV_ICON_SIZE).shrink(0.).center().show(ui, |ui| {
+                    line_icon(ui, if open { &lucide::CHEVRON_DOWN } else { &lucide::CHEVRON_RIGHT }, 12.,
+                        ink);
+                });
             }
-            response.clicked()
-        },
-    )
+        }
+        TextRole::Body.text(item.label).font_size(15.).line_height(22.).grow(1.).ellipsis(true)
+            .color(INK).weight(if selected { 600 } else { 400 }).show(ui);
+        if let Some(count) = item.count {
+            TextRole::Subheadline.text(count.to_string()).font_size(13.).color(secondary).show(ui);
+        }
+    }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
 fn nav(
     ui: &mut Ui,
-    name: &str,
-    tint: Color,
+    artwork: crate::vault_schema::MenuIcon,
     label: &str,
     count: Option<usize>,
     selected: bool,
@@ -56,29 +91,34 @@ fn nav(
 ) -> bool {
     let tr = ui.translator();
     let label = tr(label);
-    let item = NavItem {
-        label,
-        accessible_name: label,
-        count,
-        depth: 0,
-    };
-    nav_item(ui, item, selected, disabled, |ui, active| {
-        let ink = if active {
-            Color::OnAccent
-        } else if ui.display_preferences().high_contrast { INK } else { tint };
-        glyph(ui, name, radix::ICON_SIZE, ink);
-    })
+    nav_item(
+        ui,
+        NavItem {
+            label,
+            accessible_name: label,
+            icon: NavIcon::Symbol(artwork),
+            count,
+            depth: 0,
+        },
+        selected,
+        disabled,
+    )
 }
+
 /// A collapsible sidebar section heading: a chevron and the quiet title.
 #[rustfmt::skip]
 #[component]
 fn sidebar_section(ui: &mut Ui, label: &str, open: bool) -> bool {
     let tr = ui.translator();
-    plico_ui::sidebar_header(tr(label)).height(radix::CONTROL).min_height(radix::CONTROL)
-        .max_height(radix::CONTROL).show_children(ui, |ui| {
-            TextRole::Subheadline.text(tr(label)).weight(500).color(MUTED).show(ui);
+    let ink = secondary_ink(ui);
+    plico_ui::sidebar_header(tr(label)).height(32.).min_height(32.).max_height(32.)
+        .padding_x(10.).gap(10.).hover_background(HOVER).pressed_background(SELECTED)
+        .show_children(ui, |ui| {
+            column().square(NAV_ICON_SIZE).center().show(ui, |ui| {
+                line_icon(ui, if open { &lucide::CHEVRON_DOWN } else { &lucide::CHEVRON_RIGHT }, 14., ink);
+            });
+            TextRole::Subheadline.text(tr(label)).font_size(13.).weight(600).color(ink).show(ui);
             spacer().show(ui);
-            glyph_transition(ui, if open { "chevron-down" } else { "chevron" }, 10., MUTED);
         }).response.clicked()
 }
 
@@ -190,24 +230,23 @@ fn flatten_folders(
 #[rustfmt::skip]
 #[component]
 fn folder_row(ui: &mut Ui, row: &FolderRow, selected: bool, disabled: bool) -> bool {
-    let item = NavItem {
-        label: &row.name,
-        accessible_name: &row.path,
-        count: (row.count > 0).then_some(row.count),
-        depth: row.depth,
+    let icon = if row.has_children {
+        NavIcon::Disclosure(row.open)
+    } else {
+        NavIcon::Symbol(vault_layout::FOLDER)
     };
-    nav_item(ui, item, selected, disabled, |ui, active| {
-        // Branches replace the folder with a disclosure in the same lane.
-        column().size(radix::ICON_SIZE, radix::ICON_SIZE).shrink(0.).center().show(ui, |ui| {
-            let ink = if active { Color::OnAccent } else { Color::Accent };
-            if row.has_children {
-                glyph_transition(ui, if row.open { "chevron-down" } else { "chevron" }, 10.,
-                    if selected { ink } else { MUTED });
-            } else {
-                glyph(ui, "folder", radix::ICON_SIZE, ink);
-            }
-        });
-    })
+    nav_item(
+        ui,
+        NavItem {
+            label: &row.name,
+            accessible_name: &row.path,
+            icon,
+            count: (row.count > 0).then_some(row.count),
+            depth: row.depth,
+        },
+        selected,
+        disabled,
+    )
 }
 
 impl Warden {
@@ -224,17 +263,44 @@ impl Warden {
         plico_ui::SurfaceRole::Sidebar.show(ui, |ui| {
             panel.show(ui, |ui| {
                 scroll().width_full().height(0.).min_height(0.).grow(1.).shrink(1.).padding(padding).show(ui, |ui| {
-                    for (i, group) in design.groups.iter().enumerate() {
+                    for group in &design.groups {
+                        match group {
+                            NavGroup::Vaults if self.session.scopes.is_empty() => continue,
+                            NavGroup::Archive(_) if !self.session.authenticated => continue,
+                            _ => {}
+                        }
                         column().key(std::mem::discriminant(group)).width_full().shrink(0.)
-                            .padding_top(if i == 0 { 0. } else { design.group_gap as f32 })
+                            .padding_top(if matches!(group, NavGroup::Pinned(_)) { 0. } else { design.group_gap as f32 })
                             .show(ui, |ui| match group {
-                            NavGroup::Items(rows) => self.menu_group(ui, rows, false),
-                            NavGroup::Folders => self.folder_group(ui),
-                            NavGroup::Tools(rows) => self.menu_group(ui, rows, true),
-                        });
+                                NavGroup::Pinned(rows) => {
+                                    let tr = ui.translator();
+                                    row().height(28.).align(Align::Center).padding_x(10.).show(ui, |ui| {
+                                        TextRole::Subheadline.text(tr("Items")).weight(600).color(secondary_ink(ui)).show(ui);
+                                    });
+                                    self.menu_group(ui, rows);
+                                }
+                                NavGroup::Vaults => self.vault_group(ui),
+                                NavGroup::Items(rows) => {
+                                    if sidebar_section(ui, "Categories", self.sections.items) {
+                                        self.navigate(ui, NavEvent::Items);
+                                    }
+                                    if self.sections.items { self.menu_group(ui, rows); }
+                                }
+                                NavGroup::Folders => self.folder_group(ui),
+                                NavGroup::Tools(rows) => {
+                                    if sidebar_section(ui, "Utilities", self.sections.tools) {
+                                        self.navigate(ui, NavEvent::Tools);
+                                    }
+                                    if self.sections.tools { self.menu_group(ui, rows); }
+                                }
+                                NavGroup::Archive(rows) => {
+                                    box_().width_full().height(1.).background(HOVER).show(ui);
+                                    self.menu_group(ui, rows);
+                                }
+                            });
                     }
                 });
-                column().width_full().shrink(0.).padding_x(padding).padding_bottom(padding).show(ui, |ui| {
+                column().width_full().shrink(0.).padding(padding).show(ui, |ui| {
                     let email = if self.session.authenticated {
                         self.session.account_email.as_str()
                     } else {
@@ -258,12 +324,67 @@ impl Warden {
         });
     }
 
+    #[component]
+    fn vault_group(&mut self, ui: &mut Ui) {
+        if sidebar_section(ui, "Vaults", self.sections.vaults) {
+            self.navigate(ui, NavEvent::Vaults);
+        }
+        if !self.sections.vaults {
+            return;
+        }
+        let tr = ui.translator();
+        let mut chosen = None;
+        for (key, name, depth) in &self.session.scopes {
+            let label = if key == "Personal vault" {
+                tr("Personal vault")
+            } else {
+                name.as_str()
+            };
+            let icon = if *depth == 0 {
+                vault_layout::VAULT
+            } else {
+                vault_layout::FOLDER
+            };
+            let item = NavItem {
+                label,
+                accessible_name: label,
+                depth: *depth,
+                count: None,
+                icon: NavIcon::Symbol(icon),
+            };
+            let selected = self.session.filter == *key && self.router.show(Page::Vault);
+            let disabled = self.busy || self.session.editor.is_some();
+            if ui.keyed(key, |ui| nav_item(ui, item, selected, disabled)) {
+                chosen = Some(key.clone());
+            }
+        }
+        if let Some(key) = chosen {
+            self.set_filter(&key);
+        }
+    }
+
     #[rustfmt::skip]
     #[component]
     fn folder_group(&mut self, ui: &mut Ui) {
-        if sidebar_section(ui, "Folders", self.sections.folders) {
-            self.navigate(ui, NavEvent::Folders);
-        }
+        let tr = ui.translator();
+        let ink = secondary_ink(ui);
+        let blocked = self.busy || self.session.editor.is_some();
+        row().width_full().align(Align::Center).show(ui, |ui| {
+            column().width(0.).grow(1.).show(ui, |ui| {
+                if sidebar_section(ui, "Folders", self.sections.folders) {
+                    self.navigate(ui, NavEvent::Folders);
+                }
+            });
+            if self.session.authenticated && button_base(tr("Manage folders")).tooltip(tr("Manage folders"))
+                .square(32.).center().padding(0.).radius(6.).border(0., EDGE)
+                .background(Color::Rgba(0)).hover_background(HOVER).pressed_background(SELECTED)
+                .disabled(blocked).show_children(ui, |ui| {
+                    line_icon(ui, &lucide::PLUS, 18., ink);
+                }).response.clicked()
+            {
+                self.session.folders_modal_open = true;
+            }
+        });
 
         let props = FolderGroup {
             folders: &self.session.folders,
@@ -271,30 +392,16 @@ impl Warden {
             closed: &mut self.session.sidebar_closed_folders,
             active: self.router.show(Page::Vault).then_some(self.session.filter.as_str()),
             open: self.sections.folders,
-            blocked: self.busy || self.session.editor.is_some(),
-            authenticated: self.session.authenticated,
+            blocked,
         };
-        match props.show(ui) {
-            Some(FolderAction::Filter(label)) => self.set_filter(&label),
-            Some(FolderAction::Manage) => self.session.folders_modal_open = true,
-            None => {}
+        if let Some(label) = props.show(ui) {
+            self.set_filter(&label);
         }
     }
 
     #[rustfmt::skip]
     #[component]
-    fn menu_group(&mut self, ui: &mut Ui, rows: &[MenuItem], tools: bool) {
-        let (heading, event) = if tools { ("Utilities", NavEvent::Tools) } else { ("Items", NavEvent::Items) };
-        let open = |w: &Warden| {
-            if tools { w.sections.tools } else { w.sections.items }
-        };
-        if sidebar_section(ui, heading, open(self)) {
-            self.navigate(ui, event);
-        }
-        if !open(self) {
-            return;
-        }
-
+    fn menu_group(&mut self, ui: &mut Ui, rows: &[MenuItem]) {
         let menu = Menu {
             items: &self.session.items,
             router: &self.router,
@@ -330,15 +437,16 @@ impl Warden {
 #[component]
 fn account_switch(ui: &mut Ui, email: &str, status: &str, radius: f32, busy: bool) -> bool {
     let tr = ui.translator();
+    let ink = secondary_ink(ui);
     let initial = account_initial(email).to_string();
-    button_base(tr("Switch account")).width_full().padding(8.).gap(10.).radius(radius).border(0., EDGE)
-        .background(Color::Rgba(0)).hover_background(Color::ControlHover).disabled(busy).show_children(ui, |ui| {
-            avatar(&initial).size(32.).colors(Color::Selection, Color::Accent).show(ui);
+    button_base(tr("Switch account")).width_full().padding(8.).align(Align::Center).gap(10.).radius(radius + 4.).border(1., EDGE)
+        .background(ui.theme().with_alpha(INK, 0.05)).hover_background(HOVER).pressed_background(SELECTED).tooltip(email).disabled(busy).show_children(ui, |ui| {
+            avatar(&initial).size(32.).colors(Color::Literal(0x555c96), Color::Literal(0xffffff)).show(ui);
             column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
-                TextRole::Label.text(email).ellipsis(true).show(ui);
-                TextRole::Subheadline.text(tr(status)).color(MUTED).show(ui);
+                TextRole::Label.text(email).color(INK).font_size(14.).ellipsis(true).show(ui);
+                TextRole::Subheadline.text(tr(status)).font_size(13.).color(ink).show(ui);
             });
-            glyph(ui, "chevron", 12., MUTED);
+            line_icon(ui, &lucide::CHEVRON_DOWN, 16., ink);
         }).response.clicked()
 }
 
@@ -411,14 +519,8 @@ impl Menu<'_> {
         let disabled = self.blocked
             || (target == Passkeys && !self.authenticated)
             || (target == Send && self.transfer_busy);
-        let tint = Color::Literal(if ui.theme().is_dark() { entry.dark } else { entry.light });
-        nav(ui, entry.icon.name(), tint, label, count, selected, disabled).then_some(label)
+        nav(ui, entry.icon, label, count, selected, disabled).then_some(label)
     }
-}
-
-enum FolderAction {
-    Filter(String),
-    Manage,
 }
 
 struct FolderGroup<'a> {
@@ -428,26 +530,24 @@ struct FolderGroup<'a> {
     active: Option<&'a str>,
     open: bool,
     blocked: bool,
-    authenticated: bool,
 }
 
 impl FolderGroup<'_> {
     #[rustfmt::skip]
     #[component]
-    fn show(self, ui: &mut Ui) -> Option<FolderAction> {
-        let tr = ui.translator();
+    fn show(self, ui: &mut Ui) -> Option<String> {
         let mut action = None;
         let tree = folder_nodes(self.folders);
         let mut folder_rows = Vec::new();
         flatten_folders(&tree, 0, self.closed, self.folders, self.items, &mut folder_rows);
-        let folders_height = (2 + folder_rows.len()) as f32 * radix::CONTROL;
+        let folders_height = (1 + folder_rows.len()) as f32 * nav_row_height(ui);
         column().width_full().height(if self.open { folders_height } else { 0. }).shrink(0.).clip(true)
             .disabled(!self.open).show(ui, |ui| {
                 let unfiled = self.items.iter().filter(|item| item.folder.is_none() && !item.deleted && !item.archived)
                     .count();
-                if nav(ui, "folder", Color::Accent, "No folder", Some(unfiled), self.active == Some("No folder"),
+                if nav(ui, vault_layout::FOLDER, "No folder", Some(unfiled), self.active == Some("No folder"),
                     self.blocked) {
-                    action = Some(FolderAction::Filter("No folder".into()));
+                    action = Some("No folder".into());
                 }
                 let mut toggle = None;
                 let mut choose = None;
@@ -469,18 +569,7 @@ impl FolderGroup<'_> {
                     ui.request_rebuild();
                 }
                 if let Some(path) = choose {
-                    action = Some(FolderAction::Filter(format!("path:{path}")));
-                }
-                if plico_ui::nova::sidebar_item(tr("Manage folders"), SelectionState::Idle, 0)
-                    .disabled(!self.authenticated || self.blocked).show_children(ui, |ui| {
-                        let size = radix::ICON_SIZE;
-                        glyph(ui, "folder", size, MUTED);
-                        column().grow(1.).show(ui, |ui| {
-                            TextRole::Body.text(tr("Manage folders")).color(MUTED).show(ui);
-                        });
-                    }).response.clicked()
-                {
-                    action = Some(FolderAction::Manage);
+                    action = Some(format!("path:{path}"));
                 }
             });
         action

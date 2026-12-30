@@ -21,6 +21,7 @@ pub struct Item {
     pub archived: bool,
     pub has_totp: bool,
     pub has_passkey: bool,
+    pub organization: Option<VaultScope>,
 }
 // Keep the fallback tile stable across syncs and renames, without retaining a hostname.
 fn item_color(id: &str) -> u32 {
@@ -171,17 +172,28 @@ pub fn demo_items() -> Vec<Item> {
         deleted: false,
         archived: false,
         has_totp: matches!(id, "github" | "amazon" | "airbnb" | "linear" | "figma"),
+        organization: None,
         has_passkey: id == "github",
     })
     .collect()
 }
 pub enum HostCommand {
+    ScanQr {
+        clipboard: bool,
+        send: std::sync::mpsc::Sender<Option<plicowarden_sdk::qr::Scan>>,
+    },
     FlightRecorder(crate::logging::Action),
     CopyError(String),
     Transfer(crate::transfer::TransferIntent),
     Window(plico_renderer::WindowCommand),
-    SshDecision { id: u64, allow: bool },
-    Account { ticket: u64, request: Box<Request> },
+    SshDecision {
+        id: u64,
+        allow: bool,
+    },
+    Account {
+        ticket: u64,
+        request: Box<Request>,
+    },
     Disconnect,
     SaveAppearance(Appearance),
     SaveSecurity(crate::security::SecuritySettings),
@@ -215,6 +227,8 @@ pub struct Editor {
     pub revision: Option<String>,
     pub fields: BTreeMap<String, TextBuffer>,
     pub(crate) password_visible: bool,
+    pub(crate) qr: Option<std::sync::mpsc::Receiver<Option<plicowarden_sdk::qr::Scan>>>,
+    pub(crate) scan_clipboard: Option<bool>,
     pub original: BTreeMap<String, Zeroizing<String>>,
     pub favorite: bool,
     pub reprompt: bool,
@@ -233,6 +247,8 @@ impl Editor {
             revision: None,
             fields: BTreeMap::new(),
             password_visible: false,
+            qr: None,
+            scan_clipboard: None,
             original: BTreeMap::new(),
             favorite: false,
             reprompt: false,
@@ -431,6 +447,7 @@ impl Default for Warden {
             frame_time: Default::default(),
             busy: false,
             sections: crate::vault_schema::Sections {
+                vaults: true,
                 items: true,
                 folders: true,
                 tools: true,
@@ -488,8 +505,7 @@ impl Warden {
     }
 
     pub(crate) fn matching_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        let query = self.session.search.query.to_lowercase();
-        let query_terms: Vec<_> = query.split_whitespace().map(str::to_owned).collect();
+        let query = VaultQuery::parse(&self.session.search.query);
         self.session
             .items
             .iter()
@@ -532,20 +548,19 @@ impl Warden {
                         "Passkeys" => i.has_passkey,
                         _ => true,
                     }
-                    && if query.is_empty() {
+                    && i.in_scope(&self.session.filter)
+                    && query.matches_filters(i, &self.session.folders)
+                    && if query.text.is_empty() {
                         true
                     } else if self.session.authenticated
                         && self.session.search.submitted == self.session.search.query
                         && self.session.search.ticket.is_none()
                     {
-                        self.session.search.matches.as_ref().map_or_else(
-                            || {
-                                format!("{} {} {}", i.name, i.user, i.site)
-                                    .to_lowercase()
-                                    .contains(&query)
-                            },
-                            |ids| ids.contains(&i.id),
-                        )
+                        self.session
+                            .search
+                            .matches
+                            .as_ref()
+                            .map_or_else(|| query.matches_summary(i), |ids| ids.contains(&i.id))
                     } else if self.session.authenticated && self.session.search.ticket.is_some() {
                         self.session
                             .search
@@ -553,8 +568,7 @@ impl Warden {
                             .as_ref()
                             .is_none_or(|ids| ids.contains(&i.id))
                     } else {
-                        let target = format!("{} {} {}", i.name, i.user, i.site).to_lowercase();
-                        query_terms.iter().all(|part| target.contains(part))
+                        query.matches_summary(i)
                     }
             })
             .map(|(i, _)| i)
@@ -740,7 +754,8 @@ impl Warden {
             return;
         }
         self.session.search.submitted = self.session.search.query.clone();
-        if self.session.search.query.trim().is_empty() {
+        let text = VaultQuery::parse(&self.session.search.query).text;
+        if text.is_empty() {
             self.session.search.matches = None;
             self.session.search.ticket = None;
             return;
@@ -749,7 +764,7 @@ impl Warden {
         self.session.search.ticket = Some(self.ticket);
         self.commands.push(HostCommand::Account {
             ticket: self.ticket,
-            request: Box::new(Request::Search(self.session.search.query.clone())),
+            request: Box::new(Request::Search(text)),
         });
     }
     pub fn select(&mut self, id: &str) {
@@ -911,6 +926,8 @@ impl Warden {
         self.accounts_modal_open = false;
         self.notifications.on_lock();
         self.settings.on_lock();
+        self.generator.options.address.clear();
+        self.generator.options.tag.clear();
         self.generator.options.rules.clear();
         self.generator.options.use_rules = false;
         self.router.go(Page::Login);
@@ -1137,6 +1154,34 @@ impl Warden {
         }
         self.session.account_email = snapshot.email;
         self.session.folders = snapshot.folders;
+        let mut organizations = BTreeMap::new();
+        for org in snapshot
+            .items
+            .iter()
+            .filter_map(|i| i.organization.as_ref())
+        {
+            let collections = organizations
+                .entry((&org.name, &org.id))
+                .or_insert_with(std::collections::BTreeSet::new);
+            collections.extend(org.collections.iter().map(|(id, name)| (name, id)));
+        }
+        let scopes = &mut self.session.scopes;
+        scopes.clear();
+        if !organizations.is_empty() {
+            scopes.push(("Personal vault".into(), "Personal vault".into(), 0));
+            for ((name, id), collections) in organizations {
+                scopes.push((format!("org:{id}"), name.clone(), 0));
+                for (label, key) in collections {
+                    scopes.push((format!("collection:{key}"), label.clone(), 1));
+                }
+            }
+        }
+        let scoped = self.session.filter == "Personal vault"
+            || self.session.filter.starts_with("org:")
+            || self.session.filter.starts_with("collection:");
+        if scoped && !scopes.iter().any(|(key, _, _)| key == &self.session.filter) {
+            self.session.filter = "All Items".into();
+        }
         self.session.items = snapshot
             .items
             .into_iter()
@@ -1161,6 +1206,7 @@ impl Warden {
                 archived: i.archived,
                 has_totp: i.has_totp,
                 has_passkey: i.has_passkey,
+                organization: i.organization,
             })
             .collect();
         self.close_login();
@@ -1251,7 +1297,8 @@ impl Warden {
         }
         if let Ok(Reply::SearchResults { query, ids }) = &event.result {
             if self.session.search.ticket == Some(event.ticket)
-                && query == &self.session.search.query
+                && self.session.search.submitted == self.session.search.query
+                && query == &VaultQuery::parse(&self.session.search.query).text
             {
                 self.session.search.ticket = None;
                 self.session.search.matches = Some(ids.iter().cloned().collect());
@@ -1792,6 +1839,19 @@ impl Warden {
                         self.session.revealed.exposure = Some((id, count));
                     }
                 }
+                Reply::Forwarded(provider, alias) => {
+                    let output = &mut self.session.generator;
+                    output.history.push_front(alias.clone());
+                    output.history.truncate(5);
+                    if self.generator.options.provider == provider
+                        && self.generator.mode == generator::Mode::Username
+                        && self.generator.options.username_kind
+                            == generator::UsernameKind::Forwarded
+                    {
+                        output.generated = alias;
+                        output.error = None;
+                    }
+                }
                 Reply::VaultHealth(report) => self.session.health.update(report),
                 Reply::Send(outcome) => self.apply_send(outcome),
                 Reply::EmailSent => self.notice = "Verification email sent.".into(),
@@ -1981,6 +2041,9 @@ impl Default for Editor {
         Self::new()
     }
 }
+
+mod query;
+pub(crate) use query::VaultQuery;
 
 impl Item {
     pub(crate) fn matches_summary(&self, lowercase_query: &str) -> bool {

@@ -159,7 +159,7 @@ impl Warden {
                 }
             }
             Part::Session => {
-                if account::session_actions(ui, self.settings.active_security.auto_lock_minutes,
+                if account::session_actions(ui, self.settings.active_security,
                     self.session.authenticated, self.busy) {
                     self.lock();
                 }

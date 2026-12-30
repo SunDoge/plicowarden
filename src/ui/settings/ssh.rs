@@ -59,7 +59,7 @@ pub(super) fn ssh_agent_controls(
             });
         });
     }
-    if radix::form_button(if enabled { tr("Disable SSH agent") } else { tr("Enable SSH agent") })
+    if shadcn::button(if enabled { tr("Disable SSH agent") } else { tr("Enable SSH agent") })
         .icon(icons::get(if enabled { "power" } else { "terminal" }))
         .disabled(busy || (!authenticated && !enabled) || !ssh_agent::SUPPORTED).show(ui).clicked()
     {
@@ -111,7 +111,7 @@ pub(super) fn show_ssh_history(
         }
         spacer().show(ui);
         if !history.is_empty()
-            && radix::form_button(tr("Clear history")).icon(icons::get("trash")).ghost().show(ui).clicked()
+            && shadcn::button(tr("Clear history")).icon(icons::get("trash")).ghost().show(ui).clicked()
         {
             clear = true;
         }

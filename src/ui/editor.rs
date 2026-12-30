@@ -78,8 +78,8 @@ fn edit_field_with_action(
                     TextRole::Section.text(tr(label)).color(MUTED).show(ui);
                 }
                 if show_generate
-                    && radix::form_button(tr("Generate a strong password")).icon(icons::get("sync")).ghost()
-                        .height(24.).show(ui).clicked()
+                    && shadcn::button(tr("Generate a strong password")).icon(icons::get("sync")).ghost().height(24.)
+                        .show(ui).clicked()
                 {
                     generate_clicked = true;
                 }
@@ -105,7 +105,7 @@ fn edit_field_with_action(
                 if multiline {
                     input.height(if key == "notes" || key == "privateKey" { 112. } else { 80. })
                 } else {
-                    radix::form_field(input)
+                    shadcn::field(input)
                 }
             });
         }
@@ -120,7 +120,13 @@ impl Warden {
         let Some(draft) = self.session.editor.as_mut() else {
             return;
         };
-        match form(ui, draft, &self.session.folders, self.busy, self.session.authenticated) {
+        let action = form(ui, draft, &self.session.folders, self.busy, self.session.authenticated);
+        if let Some(clipboard) = draft.scan_clipboard.take() {
+            let (send, recv) = std::sync::mpsc::channel();
+            draft.qr = Some(recv);
+            self.commands.push(crate::model::HostCommand::ScanQr { clipboard, send });
+        }
+        match action {
             Some(Edit::Save) => self.save_editor(),
             Some(Edit::Cancel) => self.session.editor = None,
             Some(Edit::Error(message)) => self.error = message,
@@ -158,7 +164,7 @@ fn form(
                     TextRole::Callout.text(tr("Changes are encrypted before they leave this device.")).color(MUTED)
                         .show(ui);
                 });
-                if radix::form_button(tr("Cancel editing")).icon(icons::get("close")).ghost().disabled(busy).show(ui)
+                if shadcn::button(tr("Cancel editing")).icon(icons::get("close")).ghost().disabled(busy).show(ui)
                     .clicked()
                 {
                     cancel = true;
@@ -181,8 +187,8 @@ fn form(
             .justify(Justify::SpaceBetween).align(Align::Center).gap(10.).show(ui, |ui| {
                 let empty = draft.fields.get("name").is_none_or(|b| b.with_value(|s| s.trim().is_empty()));
                 TextRole::Callout.text(if busy { tr("Saving…") } else { "" }).color(MUTED).show(ui);
-                if radix::form_button(tr("Save item")).icon(icons::get("save")).primary()
-                    .disabled(busy || empty || !authenticated).show(ui).clicked()
+                if shadcn::button(tr("Save item")).icon(icons::get("save")).primary()
+                    .disabled(busy || draft.qr.is_some() || empty || !authenticated).show(ui).clicked()
                 {
                     save = true;
                 }
@@ -219,6 +225,7 @@ fn properties(ui: &mut Ui, draft: &mut Editor, available: &[VaultFolder], busy: 
             if before != draft.kind {
                 draft.fields.retain(|k, _| k == "name" || k == "notes");
                 draft.password_visible = false;
+                draft.qr = None;
             }
         }
         ui.keyed("name", |ui| {
@@ -252,6 +259,25 @@ fn credentials(ui: &mut Ui, draft: &mut Editor, busy: bool) -> Option<String> {
             let generate = ui.keyed(key, |ui| {
                 edit_field_with_action(ui, draft, key, label, show_generate)
             });
+            if key == "totp" {
+                let filled = draft.fields.get(key).is_some_and(|b| b.with_value(|v| !v.is_empty()));
+                row().wrap(true).gap(6.).show(ui, |ui| {
+                    for (label, clipboard) in [("Scan QR image", false), ("Paste QR image", true)] {
+                        ui.keyed(label, |ui| {
+                            if shadcn::button(tr(label)).disabled(filled || busy || draft.qr.is_some()).show(ui)
+                                .clicked()
+                            {
+                                draft.scan_clipboard = Some(clipboard);
+                            }
+                        });
+                    }
+                    if draft.qr.is_some() {
+                        text(tr("Scanning…")).color(MUTED).show(ui);
+                    } else if filled {
+                        text(tr("Clear the key to scan a replacement.")).color(MUTED).show(ui);
+                    }
+                });
+            }
             if generate {
                 match crate::generator::generate(24, true) {
                     Ok(value) => {
@@ -272,7 +298,7 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
     plico_ui::settings_group().show(ui, |ui| {
         row().width_full().justify(Justify::SpaceBetween).align(Align::Center).show(ui, |ui| {
             TextRole::Callout.text(tr("Custom fields")).weight(650).color(INK).show(ui);
-            if radix::form_button(tr("Add custom field")).icon(icons::get("plus")).ghost().show(ui).clicked() {
+            if shadcn::button(tr("Add custom field")).icon(icons::get("plus")).ghost().show(ui).clicked() {
                 draft.custom.push(plicowarden_sdk::FieldView {
                     name: Some(String::new()),
                     value: Some(String::new()),
@@ -331,7 +357,7 @@ fn show_custom_fields_card(ui: &mut Ui, draft: &mut Editor) {
                         }
                         field.r#type = kind;
                     }
-                    if radix::form_button(tr("Remove field")).icon(icons::get("close")).ghost().show(ui).clicked() {
+                    if shadcn::button(tr("Remove field")).icon(icons::get("close")).ghost().show(ui).clicked() {
                         remove = Some(index);
                     }
                 });

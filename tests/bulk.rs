@@ -1,15 +1,11 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plicowarden::{PreviewConfig, Warden, model::HostCommand};
 use plicowarden_sdk::Request;
 use plicowarden_test_support::Tester;
 
 fn click(ui: &mut Tester<Warden>, label: &str) {
-    ui.execute(Command::Click {
-        role: "button".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("button", label)))
+        .unwrap();
 }
 #[test]
 fn bulk_selection_is_independent_of_details_and_destructive_actions_require_confirmation() {
@@ -93,6 +89,7 @@ fn partial_bulk_results_keep_failed_ids_and_report_successes() {
                     has_password: true,
                     has_totp: false,
                     has_passkey: false,
+                    organization: None,
                     icon_url: None,
                     folder_id: None,
                     deleted: false,

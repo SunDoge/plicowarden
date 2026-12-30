@@ -28,12 +28,12 @@ pub(super) fn ssh(
         state = false;
     }
     let mut decision = None;
-    if radix::dialog(ui, tr("SSH signing request"), state, radix::Dialog::Panel).show(ui, |ui| {
+    if vault_style::dialog(ui, tr("SSH signing request"), state, vault_style::Dialog::Panel).show(ui, |ui| {
         TextRole::Title2.emphasized().text(tr("SSH signing request")).show(ui);
         let Some(approval) = approval.as_ref() else {
             return;
         };
-        column().gap(radix::dialog_style(ui).gap as f32).width_full().show(ui, |ui| {
+        column().gap(vault_style::dialog_style(ui).gap as f32).width_full().show(ui, |ui| {
             TextRole::Title1.emphasized().text(tr("Allow one SSH signature?")).show(ui);
             column().width_full().padding(12.).radius(RADIUS).background(Color::Control).gap(6.).show(ui, |ui| {
                 TextRole::Headline.text(&approval.name).show(ui);
@@ -45,10 +45,10 @@ pub(super) fn ssh(
             text(tr("The destination and purpose are not verified. Only allow a request you just initiated. This request expires after 30 seconds."))
                 .color(MUTED).show(ui);
             row().gap(8.).wrap(true).justify(Justify::End).width_full().show(ui, |ui| {
-                if radix::form_button(tr("Deny SSH signature")).icon(icons::get("close")).show(ui).clicked() {
+                if shadcn::button(tr("Deny SSH signature")).icon(icons::get("close")).show(ui).clicked() {
                     decision = Some(false);
                 }
-                if radix::form_button(tr("Allow SSH signature once")).icon(icons::get("check")).primary().disabled(busy)
+                if shadcn::button(tr("Allow SSH signature once")).icon(icons::get("check")).primary().disabled(busy)
                     .show(ui).clicked()
                 {
                     decision = Some(true);
@@ -82,12 +82,12 @@ pub(super) fn sign_in(
         state = false;
     }
     let mut decision = None;
-    if radix::dialog(ui, tr("Sign-in request"), state, radix::Dialog::Panel).show(ui, |ui| {
+    if vault_style::dialog(ui, tr("Sign-in request"), state, vault_style::Dialog::Panel).show(ui, |ui| {
         TextRole::Title2.emphasized().text(tr("Sign-in request")).show(ui);
         let Some(request) = request.as_ref() else {
             return;
         };
-        column().gap(radix::dialog_style(ui).gap as f32).width_full().show(ui, |ui| {
+        column().gap(vault_style::dialog_style(ui).gap as f32).width_full().show(ui, |ui| {
             row().gap(12.).align(Align::Center).width_full().show(ui, |ui| {
                 column().size(38., 38.).shrink(0.).radius(RADIUS).background(Color::Control).center().show(ui, |ui| {
                     glyph(ui, "shield", 19., Color::Accent);
@@ -118,10 +118,10 @@ pub(super) fn sign_in(
                     .color(MUTED).show(ui);
             });
             row().gap(10.).justify(Justify::End).width_full().show(ui, |ui| {
-                if radix::form_button(tr("Deny")).icon(icons::get("close")).disabled(busy).show(ui).clicked() {
+                if shadcn::button(tr("Deny")).icon(icons::get("close")).disabled(busy).show(ui).clicked() {
                     decision = Some(false);
                 }
-                if radix::form_button(if busy { tr("Answering…") } else { tr("Approve") }).icon(icons::get("check"))
+                if shadcn::button(if busy { tr("Answering…") } else { tr("Approve") }).icon(icons::get("check"))
                     .primary().disabled(busy).show(ui).clicked()
                 {
                     decision = Some(true);

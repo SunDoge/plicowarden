@@ -46,6 +46,30 @@ To build [native packages](docs/packaging.md), run `mise trust`, `mise install`
 and `anvix package :all`. On Linux, `anvix package :deb` builds only the Debian
 package. Anvix writes packages and SHA-256 files to `dist/`.
 
+## Find and copy a login
+
+Enable **Global shortcuts** in Settings → Appearance. Press Ctrl+Shift+K
+(Command+Shift+K on macOS) to open Quick Access for the unlocked account.
+Use the arrow keys to select a login. Enter copies its password, Shift+Enter
+copies its username and Ctrl+Enter (Command+Enter on macOS) copies its current
+TOTP code. Protected items still require confirmation in the main window.
+
+Combine search terms and filters, for example `github has:totp is:favorite`,
+`type:login folder:work`, `is:personal has:passkey` or
+`is:shared org:studio collection:engineering`. The sidebar lists organizations
+and collections represented in your vault. You can edit existing shared items
+when both editing and password access are granted.
+
+## Set up a login
+
+- Under **Generator → Username**, choose Words, Plus address or Catch-all
+  for local generation. Forwarded supports SimpleLogin, Firefox Relay and
+  DuckDuckGo. **Create online alias** sends your API key to the selected
+  provider. Plicowarden does not save the key.
+- In the login editor, clear any existing authenticator key before choosing
+  **Scan QR image** (PNG or JPEG) or **Paste QR image** (clipboard image).
+  Plicowarden reads a single TOTP QR code locally. Save the login to keep it.
+
 ## Review your vault
 
 Open **Vault health** from the sidebar or command palette. The SDK worker checks
@@ -82,7 +106,7 @@ in-memory icon cache. Save the preference to keep it after restarting.
 The same panel lets you follow the system language or choose English or
 Simplified Chinese. Some diagnostics still appear in English. Native tray
 labels use the language saved at startup. Enable **Global shortcuts** to
-open search with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
+open Quick Access with Ctrl+Shift+K or lock with Ctrl+Shift+L from another app.
 Use Command in place of Ctrl on macOS. Save your settings to keep them.
 
 ## Unlock the official Bitwarden extension (experimental)
@@ -101,7 +125,7 @@ The extension calls this feature biometrics even when Plicowarden asks for
 your master password. Identity checks return only a decision. An approved
 unlock sends the **account vault key** over the encrypted channel to the
 extension, which can then decrypt the vault independently. The master password
-stays in Plicowarden. Locking the desktop or choosing **Disconnect browser**
+stays in Plicowarden. Locking the vault in Plicowarden or choosing **Disconnect browser**
 ends the bridge. Lock the extension separately to lock an already unlocked vault.
 
 This implements the [legacy native messaging protocol](https://github.com/bitwarden/clients/blob/abccf1e342/apps/browser/src/background/nativeMessaging.background.ts)
@@ -191,6 +215,11 @@ fields are kept out of the database. If enabled, Touch ID stores an unlock
 credential in macOS Keychain. Windows Hello protects an unlock key stored as
 `accounts-v1/windows-hello-<credential-id>.sealed` using an OS-managed credential.
 See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
+
+**Automatic locking.** The default **On app restart** keeps the vault unlocked
+through inactivity, screen lock, sleep and closing to the tray. Lock it manually
+or quit to end the session. Choose **Settings → Security → Auto-lock** to
+[lock on screen lock, sleep or inactivity](docs/security.md#automatic-locking).
 
 **PIN unlock.** Open **Settings → Security → Set PIN** for a cached account.
 Confirm your master password and enter the same 6–32 digits twice. By default,

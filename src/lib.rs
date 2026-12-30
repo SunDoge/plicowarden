@@ -30,7 +30,7 @@ impl plico_tree::TreeView for Warden {
         self.appearance.language.provide(ui, |ui| self.show_ui(ui));
     }
     fn theme(&self) -> plico::Theme {
-        ui::radix::theme(self.appearance.theme.is_dark(self.system_dark))
+        ui::vault_style::theme(self.appearance.theme.is_dark(self.system_dark))
     }
     fn on_unhandled_key(&mut self, key: &plico::KeyEvent, _now: std::time::Duration) -> bool {
         if self.session.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {

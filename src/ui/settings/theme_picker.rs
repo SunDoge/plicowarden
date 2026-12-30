@@ -51,8 +51,8 @@ pub(super) fn theme_picker(
 #[rustfmt::skip]
 #[component]
 fn preview(ui: &mut Ui, mode: ThemeMode, height: f32, radius: f32) {
-    let left = radix::theme(mode.is_dark(false));
-    let right = radix::theme(mode.is_dark(true));
+    let left = vault_style::theme(mode.is_dark(false));
+    let right = vault_style::theme(mode.is_dark(true));
     let inner_radius = (radius - 1.).max(0.);
     row().width_full().height(height).background(Color::Literal(right.panel)).radius(radius).clip(true)
         .border(1., Color::Literal(right.border)).show(ui, |ui| {

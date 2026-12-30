@@ -9,6 +9,7 @@ fn input(width: u32) -> WorkspaceInput {
         overlay: false,
         detail: false,
         sections: Sections {
+            vaults: true,
             items: true,
             folders: true,
             tools: true,

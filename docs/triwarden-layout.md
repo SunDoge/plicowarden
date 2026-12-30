@@ -16,22 +16,22 @@ informed the proportions and grouped credentials.
 | Part | Value |
 | --- | --- |
 | First launch | 1200 × 800 logical px. Later launches restore the saved window state from `window-state.json` in the local data directory. |
-| Window inset | 8 logical px, with an 8 px gap between panes |
-| Header | 48 px, full width; controls and the centered command-palette trigger float over the wash |
-| Pane top | Every pane starts at the same y below the header |
-| Navigation | 19% of the viewport, clamped to 208–300 px |
-| Item list | 26% of the viewport, clamped to 276–416 px, or 300 px in the compact pair |
-| Cards | 8 px radius, 24 px item hero |
-| Compact pair | Below 900 px the sidebar becomes a separate pane; list and detail share the window |
+| Header | 44 px, at least 46 px with custom window controls |
+| Navigation | 22% of window width, clamped to 240–288 px |
+| Item list | 25% of window width, clamped to 280–360 px, or 300 px in the compact pair |
+| Compact pair | Below 900 px the sidebar becomes a separate pane and the list and detail share the window |
 | Single pane | Below 640 px only the list or detail shows, with a Back control |
-| List rows | 68 px hit area, 2 px gap, 44 px icon, 16 px title and 14.5 px subtitle |
-| Detail | Grouped credentials with 28 px outer padding, 14 px in compact mode |
-| Sidebar rows | 37 px, 16 px title, 8 px radius, 160 ms selection/hover transition |
-| Footer | Floating 32 px white toolbar with Sync and Lock at the lower right |
+| List rows | 54 px hit area (50 px below 780 px height), 2 px gap, 15 px title and 13 px subtitle |
+| Detail | Continuous field groups with 28 px outer padding, 16 px in compact mode |
+| Sidebar rows | 36–42 px depending on viewport height, 16 px labels and 20 px icons |
 
-Vault rows have a 70 px pitch. Below 780 px of logical viewport height,
-the hit area shrinks to 62 px and icons to 40 px, keeping the same type sizes.
-Fallback tiles, sidebar icons and selected rows use a tinted gradient.
+The [1Password sidebar](https://support.1password.com/sidebar/) informed the
+navigation hierarchy. Both themes use a dark blue rail. The account switcher
+stays above the scrolling region. All Items, Favorites, Vault health and
+One-time Codes stay outside the collapsible groups. Archive and Trash follow
+the tools for signed-in accounts. The middle column holds vault search.
+The detail pane groups credentials with dividers.
+
 Only the hovered row tracks the pointer for its highlight. The payment card
 uses a brushed finish and pointer-driven foil reflection. Reduced motion
 keeps these materials stationary. High contrast and reduced transparency
@@ -56,13 +56,10 @@ chevron. Selecting a row filters by its normalized path, so a parent includes
 every descendant; the count beside a row is the subtree count. Collapsed
 parents keep their state in the application model across rebuilds.
 
-Folders participate in the sidebar's outer scroll even when the tree is long;
-the Folders manager list is capped at 360 px and scrolls internally. The
-Items, Folders and Utilities headings fold their rows. The container has
-an explicit height (rows are all 37 px with a 2 px gap), so the fold animates
-through Plico's style transition: the height and content opacity run over
-220 ms, the rows are clipped, and the closed group is disabled so it cannot
-take focus. The chevron changes between the right and down shapes.
+Folders share the sidebar scroll area. The plus button beside Folders opens
+folder management for signed-in accounts, even when the group is closed.
+Categories, Folders, Utilities and the optional Vaults section collapse
+independently. A collapsed folder tree cannot receive input.
 
 ## Notifications
 
@@ -77,9 +74,9 @@ instead of a raw inline error; it does not force a lock on its own.
 
 ## Command palette
 
-The header's centered `Search or run a command` pill (⌘K / Ctrl+K, or ⌘F /
-Ctrl+F, also from the search icon on narrow windows) opens a modal palette with a focused search
-field, the six global commands and up to eight matching vault items. ⌘, / Ctrl+, toggles Settings, ⌘G / Ctrl+G opens the
+The Commands button in the header (⌘K / Ctrl+K) opens a modal palette with
+a focused search field, global commands and up to eight matching vault
+items. ⌘, / Ctrl+, toggles Settings, ⌘G / Ctrl+G opens the
 Generator, ⌘N / Ctrl+N starts a new item and ⌘L / Ctrl+L locks an unlocked
 vault. Outside a text field, ↑/↓ move the list selection and reveal the row. Neither shortcut leaks into a focused text field: combinations
 are handled only after controls and IME decline them. Choosing an item returns to All Items, selects it, reveals its list row and
@@ -87,8 +84,8 @@ closes the palette; choosing a command runs it directly (New item, Generator, Se
 Sync, Lock, Accounts). Up/Down and PageUp/PageDown move the highlighted row,
 which is scrolled into view while the search field stays pinned, Enter runs
 it, and Escape closes the palette. Typing resets the highlight to
-the first match. Narrow windows show the same palette behind a search
-icon because the centered pill no longer fits.
+the first match. Narrow windows show the same palette behind a compact
+command icon.
 
 ## Editor
 

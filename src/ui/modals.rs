@@ -139,14 +139,14 @@ fn confirmation(
             "Move to trash",
         ),
     };
-    if radix::dialog(ui, tr(title), state, radix::Dialog::Prompt).show(ui, |ui| {
+    if vault_style::dialog(ui, tr(title), state, vault_style::Dialog::Prompt).show(ui, |ui| {
         TextRole::Title2.emphasized().text(tr(title)).show(ui);
         TextRole::Body.text(if attachment.is_some() { message } else { tr(message) }).color(MUTED).show(ui);
         row().width_full().justify(Justify::End).wrap(true).gap(8.).show(ui, |ui| {
-            if radix::form_button(tr("Cancel")).icon(icons::get("close")).ghost().show(ui).clicked() {
+            if shadcn::button(tr("Cancel")).icon(icons::get("close")).ghost().show(ui).clicked() {
                 state = false;
             }
-            if radix::form_button(tr(label)).icon(icons::get("trash")).primary().background(Color::Danger)
+            if shadcn::button(tr(label)).icon(icons::get("trash")).primary().background(Color::Danger)
                 .disabled(busy).show(ui).clicked()
             {
                 state = false;

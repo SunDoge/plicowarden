@@ -134,11 +134,21 @@ pub struct VaultItem {
     pub has_totp: bool,
     pub has_passkey: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub organization: Option<VaultScope>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder_id: Option<String>,
     pub deleted: bool,
     pub archived: bool,
+}
+
+#[derive(Clone, Serialize, PartialEq, Eq)]
+pub struct VaultScope {
+    pub editable: bool,
+    pub id: String,
+    pub name: String,
+    pub collections: Vec<(String, String)>,
 }
 
 /// Passkey display metadata shown only while the vault item is decrypted.
@@ -304,6 +314,8 @@ struct CapturedVault {
     folders: Vec<bitwarden_vault::Folder>,
     parse_failures: usize,
     user_id: Option<uuid::Uuid>,
+    organizations: HashMap<String, String>,
+    collections: Vec<bitwarden_collections::collection::Collection>,
     organization_keys: Vec<(uuid::Uuid, String)>,
     password_unlock: Option<MasterPasswordUnlockData>,
 }
@@ -318,7 +330,15 @@ impl SyncHandler for CipherCapture {
         let mut parse_failures = 0;
         for model in response.ciphers.as_deref().unwrap_or_default() {
             match Cipher::try_from(model.clone()) {
-                Ok(cipher) => ciphers.push(cipher),
+                Ok(mut cipher) => {
+                    // The SDK defaults missing legacy flags to true. Require explicit
+                    // grants for shared secrets and re-check them before each write.
+                    if cipher.organization_id.is_some() {
+                        cipher.edit = model.edit == Some(true);
+                        cipher.view_password = model.view_password == Some(true);
+                    }
+                    ciphers.push(cipher)
+                }
                 Err(_) => parse_failures += 1,
             }
         }
@@ -329,7 +349,26 @@ impl SyncHandler for CipherCapture {
                 Err(_) => parse_failures += 1,
             }
         }
+        let collections = response
+            .collections
+            .iter()
+            .flatten()
+            .filter_map(|model| {
+                bitwarden_collections::collection::Collection::try_from(model.clone())
+                    .map_err(|_| parse_failures += 1)
+                    .ok()
+            })
+            .collect();
         *self.0.write().await = CapturedVault {
+            collections,
+            organizations: response
+                .profile
+                .as_ref()
+                .and_then(|p| p.organizations.as_ref().or(p.organizations_new.as_ref()))
+                .into_iter()
+                .flatten()
+                .filter_map(|org| Some((org.id?.to_string(), org.name.clone()?)))
+                .collect(),
             ciphers,
             folders,
             parse_failures,
@@ -408,6 +447,8 @@ pub struct VaultService {
     pending_login: Option<PendingLogin>,
     pending_device_login: Option<device_login::ApprovedDeviceLogin>,
     cached_reauth: StdMutex<Option<CachedReauth>>,
+    lock_policy: crate::security::LockPolicy,
+    pub(crate) session_probe: Option<crate::security::SessionProbe>,
     auto_lock_after: Duration,
     clipboard_seconds: u32,
     pub(crate) bypass_cache_once: bool,
@@ -433,6 +474,8 @@ impl Default for VaultService {
             pending_login: None,
             pending_device_login: None,
             cached_reauth: StdMutex::new(None),
+            lock_policy: Default::default(),
+            session_probe: None,
             auto_lock_after: DEFAULT_AUTO_LOCK_AFTER,
             clipboard_seconds: 30,
             bypass_cache_once: false,
@@ -469,6 +512,7 @@ impl VaultService {
     }
     pub fn configure_security(&mut self, settings: crate::security::SecuritySettings) {
         let settings = settings.validated();
+        self.lock_policy = settings.lock_policy;
         self.auto_lock_after = Duration::from_secs(u64::from(settings.auto_lock_minutes) * 60);
         self.clipboard_seconds = settings.clipboard_seconds;
         if let Some(clipboard) = self.clipboard.get() {
@@ -1153,10 +1197,26 @@ impl VaultService {
             .decrypt_list_with_failures(capture.ciphers.clone().into())
             .await
             .map_err(|error| format!("The SDK could not decrypt items: {error}"))?;
+        let decrypted = session
+            .client
+            .collections()
+            .decrypt_list_with_failures(capture.collections.clone());
+        let collections: HashMap<_, _> = decrypted
+            .successes
+            .into_iter()
+            .filter_map(|c| Some((c.id?.to_string(), (c.organization_id.to_string(), c.name))))
+            .collect();
         let mut items = result
             .successes
             .into_iter()
-            .filter_map(|view| to_vault_item(view, &session.icon_base_url))
+            .filter_map(|view| {
+                to_vault_item(
+                    view,
+                    &session.icon_base_url,
+                    &capture.organizations,
+                    &collections,
+                )
+            })
             .collect::<Vec<_>>();
         items.sort_by_cached_key(|item| item.name.to_lowercase());
         let mut folders = session
@@ -1180,7 +1240,9 @@ impl VaultService {
             email: session.email.clone(),
             items,
             folders,
-            decrypt_failures: capture.parse_failures + result.failures.len(),
+            decrypt_failures: capture.parse_failures
+                + result.failures.len()
+                + decrypted.failures.len(),
             offline: self.offline.load(std::sync::atomic::Ordering::Relaxed),
             account_id: self
                 .cache_config
@@ -1529,6 +1591,26 @@ impl VaultService {
             self.pin_authorization = None;
         }
         let expired = self.session.as_ref().is_some_and(|session| {
+            use crate::security::LockPolicy;
+            // This exemption is limited to the unlocked vault. Pending login
+            // challenges and authorization deadlines below remain independent.
+            if self.lock_policy == LockPolicy::OnRestart {
+                return false;
+            }
+            if self.lock_policy != LockPolicy::AppIdle
+                && let Some(probe) = &self.session_probe
+            {
+                let status = probe(self.lock_policy);
+                if status.monitoring {
+                    match (self.lock_policy, status.idle) {
+                        (LockPolicy::Session, _) => return false,
+                        (LockPolicy::SystemIdle, Some(idle)) => {
+                            return idle >= self.auto_lock_after;
+                        }
+                        _ => {}
+                    }
+                }
+            }
             session
                 .last_activity
                 .lock()
@@ -1678,7 +1760,7 @@ fn item_details_from_view(
         has_card_code: card
             .and_then(|card| card.code.as_ref())
             .is_some_and(|code| !code.is_empty()),
-        editable: view.organization_id.is_none()
+        editable: view.view_password
             && view.edit
             && view.deleted_date.is_none()
             && matches!(
@@ -1779,7 +1861,12 @@ fn touch(session: &Session) {
     }
 }
 
-fn to_vault_item(view: bitwarden_vault::CipherListView, icon_base_url: &str) -> Option<VaultItem> {
+fn to_vault_item(
+    view: bitwarden_vault::CipherListView,
+    icon_base_url: &str,
+    organizations: &HashMap<String, String>,
+    collections: &HashMap<String, (String, String)>,
+) -> Option<VaultItem> {
     let deleted = view.deleted_date.is_some();
     let id = view.id?.to_string();
     let (has_username, has_password, has_totp, has_passkey, icon_url) = match &view.r#type {
@@ -1804,7 +1891,30 @@ fn to_vault_item(view: bitwarden_vault::CipherListView, icon_base_url: &str) -> 
         _ => (false, false, false, false, None),
     };
     let folder_id = view.folder_id.map(|id| id.to_string());
+    let organization = view.organization_id.map(|org| {
+        let id = org.to_string();
+        let name = organizations
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| id.clone());
+        let collections = view
+            .collection_ids
+            .iter()
+            .filter_map(|key| {
+                let key = key.to_string();
+                let (owner, name) = collections.get(&key)?;
+                (owner == &id).then(|| (key, name.clone()))
+            })
+            .collect();
+        VaultScope {
+            editable: view.edit && view.view_password,
+            id,
+            name,
+            collections,
+        }
+    });
     Some(VaultItem {
+        organization,
         id,
         name: view.name,
         subtitle: view.subtitle,
@@ -2288,6 +2398,7 @@ mod tests {
             }),
             ..Default::default()
         };
+        service.configure_security(Default::default());
         assert!(service.lock_if_idle());
         assert!(service.pending_login.is_none());
         assert!(service.is_locked());
@@ -2342,6 +2453,7 @@ mod tests {
     #[test]
     fn activity_refreshes_a_live_session_but_cannot_revive_an_expired_session() {
         let settings = crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         };
@@ -2365,10 +2477,47 @@ mod tests {
         assert!(service.is_locked());
     }
     #[test]
+    fn default_policy_keeps_the_vault_open_until_manual_lock_or_exit() {
+        let mut service = idle_service(86400);
+        service.configure_security(Default::default());
+        assert!(!service.lock_if_idle());
+        assert!(!service.is_locked());
+        service.lock();
+        assert!(service.is_locked());
+    }
+    #[test]
+    fn idle_policy_uses_only_available_session_signals() {
+        use crate::security::{LockPolicy::*, SecuritySettings, SessionStatus};
+        for (policy, monitoring, idle, app_age, expired) in [
+            (OnRestart, false, None, 86400, false),
+            (OnRestart, true, Some(600), 600, false),
+            (Session, true, None, 600, false),
+            (Session, false, None, 600, true),
+            (SystemIdle, true, Some(1), 600, false),
+            (SystemIdle, true, Some(300), 1, true),
+            (SystemIdle, true, None, 600, true),
+            (SystemIdle, false, Some(1), 600, true),
+            (AppIdle, true, Some(1), 600, true),
+        ] {
+            let mut service = idle_service(app_age);
+            service.session_probe = Some(Box::new(move |_| SessionStatus {
+                monitoring,
+                idle: idle.map(Duration::from_secs),
+            }));
+            service.configure_security(SecuritySettings {
+                lock_policy: policy,
+                ..Default::default()
+            });
+            assert_eq!(service.lock_if_idle(), expired, "{policy:?}");
+            assert_eq!(service.is_locked(), expired);
+        }
+    }
+    #[test]
     fn shortening_timeout_applies_to_the_existing_session() {
         let mut service = idle_service(61);
         assert!(!service.lock_if_idle());
         service.configure_security(crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         });
@@ -2387,6 +2536,7 @@ mod tests {
             ..Default::default()
         };
         service.configure_security(crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         });

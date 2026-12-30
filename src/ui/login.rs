@@ -1,3 +1,4 @@
+use crate::lucide_icons as lucide;
 use crate::{
     icons,
     model::{HostCommand, Page, Warden, factor_id},
@@ -33,7 +34,7 @@ fn login_brand(ui: &mut Ui, width: f32) {
                 }),
                 ambient: None,
             }).center().show(ui, |ui| {
-                glyph(ui, "shield", 24., Color::Literal(0x93c5fd));
+                line_icon(ui, &lucide::SHIELD_CHECK, 32., Color::Literal(0x93c5fd));
             });
             column().gap(4.).padding_top(24.).show(ui, |ui| {
                 TextRole::Headline.text("Plicowarden").color(Color::Literal(0x60a5fa)).show(ui);
@@ -41,16 +42,19 @@ fn login_brand(ui: &mut Ui, width: f32) {
                 TextRole::LargeTitle.emphasized().text(tr("behind one door.")).color(Color::Literal(0xf8fafc)).show(ui);
             });
             column().gap(14.).padding_top(28.).show(ui, |ui| {
-                for (icon_name, label) in [
-                    ("lock", "Passwords and passkeys, filled in anywhere"),
-                    ("clock", "One-time codes, one click away"),
-                    ("terminal", "SSH keys that sign without leaving the vault"),
+                for (artwork, label) in [
+                    (&lucide::LOCK, "Passwords and passkeys, filled in anywhere"),
+                    (&lucide::CLOCK, "One-time codes, one click away"),
+                    (
+                        &lucide::TERMINAL,
+                        "SSH keys that sign without leaving the vault",
+                    ),
                 ] {
                     ui.keyed(label, |ui| {
                         row().gap(12.).align(Align::Center).show(ui, |ui| {
                             column().size(30., 30.).shrink(0.).radius(8.).background(Color::Literal(0x131d36))
                                 .border(1., Color::Literal(0x273b66)).center().show(ui, |ui| {
-                                    glyph(ui, icon_name, 14., Color::Literal(0x60a5fa));
+                                    line_icon(ui, artwork, 16., Color::Literal(0x60a5fa));
                                 });
                             TextRole::Body.text(tr(label)).color(Color::Literal(0xcbd5e1)).show(ui);
                         });
@@ -168,7 +172,7 @@ impl Warden {
                 device_approval(ui, phrase);
             } else if self.login.factors.is_empty() {
                 if locked && !self.login.password_step {
-                    if radix::form_button(tr("Sign in")).primary().width_full().show(ui).clicked() {
+                    if shadcn::button(tr("Sign in")).primary().width_full().show(ui).clicked() {
                         self.back_to_email();
                     }
                 } else if !self.login.password_step {
@@ -193,7 +197,7 @@ impl Warden {
                 self.login.show_login_progress(ui, !self.router.show(Page::Login));
             }
             if self.busy
-                && radix::form_button(tr("Cancel sign-in")).icon(icons::get("close")).ghost().show(ui).clicked()
+                && shadcn::button(tr("Cancel sign-in")).icon(icons::get("close")).ghost().show(ui).clicked()
             {
                 self.lock();
                 self.notice = "Sign-in cancelled.".into();
@@ -207,8 +211,7 @@ impl Warden {
             if !locked
                 && (self.login.password_step || !self.login.factors.is_empty())
                 && !self.busy
-                && radix::form_button(tr("Back")).ghost().icon(icons::get("arrow-left")).width_full().show(ui)
-                    .clicked()
+                && shadcn::button(tr("Back")).ghost().icon(icons::get("arrow-left")).width_full().show(ui).clicked()
             {
                 self.back_to_email();
             }
@@ -240,7 +243,7 @@ impl Warden {
             }
         }
         if available
-            && radix::form_button(if use_pin { tr("Use master password") } else { tr("Use PIN") }).ghost().width_full()
+            && shadcn::button(if use_pin { tr("Use master password") } else { tr("Use PIN") }).ghost().width_full()
                 .disabled(self.busy).show(ui).clicked()
         {
             self.login.use_master_password = use_pin;
@@ -253,7 +256,7 @@ impl Warden {
         }
         if plicowarden_sdk::biometric::SUPPORTED
             && self.selected_cached_account().is_some_and(|account| account.biometric_unlock)
-            && radix::form_button(format!("Unlock with {}", plicowarden_sdk::biometric::NAME)).width_full()
+            && shadcn::button(format!("Unlock with {}", plicowarden_sdk::biometric::NAME)).width_full()
                 .disabled(self.busy).show(ui).clicked()
         {
             self.unlock_biometric();
@@ -283,18 +286,18 @@ impl LoginOptions {
         let tr = ui.translator();
         let mut action = None;
         if self.switch_account
-            && radix::form_button(tr("Switch account")).ghost().width_full().disabled(busy).show(ui).clicked()
+            && shadcn::button(tr("Switch account")).ghost().width_full().disabled(busy).show(ui).clicked()
         {
             action = Some(LoginAction::SwitchAccount);
         }
         if self.demo
-            && radix::form_button(tr("Browse demo vault")).icon(icons::get("grid")).ghost().width_full().disabled(busy)
+            && shadcn::button(tr("Browse demo vault")).icon(icons::get("grid")).ghost().width_full().disabled(busy)
                 .show(ui).clicked()
         {
             action = Some(LoginAction::BrowseDemo);
         }
         if self.recorder
-            && radix::form_button(tr("Flight Recorder")).ghost().width_full().show(ui).clicked()
+            && shadcn::button(tr("Flight Recorder")).ghost().width_full().show(ui).clicked()
         {
             action = Some(LoginAction::Recorder);
         }

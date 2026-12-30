@@ -30,7 +30,7 @@ pub fn path() -> Option<PathBuf> {
     crate::appearance::Appearance::path().map(|path| path.with_file_name("security.json"))
 }
 pub fn load(path: &Path) -> Result<SecuritySettings, Error> {
-    if !path.exists() {
+    if !path.try_exists().context(IoSnafu)? {
         return Ok(Default::default());
     }
     if std::fs::metadata(path).context(IoSnafu)?.len() > 16384 {

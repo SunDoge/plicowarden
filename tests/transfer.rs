@@ -1,4 +1,4 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plicowarden::{PreviewConfig, Warden, model::HostCommand, transfer::TransferIntent};
 use plicowarden_test_support::Tester;
 use zeroize::Zeroizing;
@@ -70,12 +70,8 @@ fn cancelling_plaintext_export_does_not_open_the_file_chooser() {
 
     let mut ui = Tester::new(app, 1000, 720).unwrap();
     assert!(ui.text_evidence().contains("Confirm plaintext export"));
-    ui.execute(Command::Click {
-        role: "button".into(),
-        label: "Cancel".into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("button", "Cancel")))
+        .unwrap();
     assert!(!ui.view().session.transfer_dialog && ui.view().commands.is_empty());
     assert!(!ui.text_evidence().contains("Confirm plaintext export"));
 }

@@ -1,14 +1,10 @@
-use plico_renderer::testing::Command;
+use plico_renderer::testing::{Command, Target};
 use plicowarden::{Warden, host::Host, logging};
 use plicowarden_test_support::Tester;
 
 fn click(ui: &mut Tester<Host>, label: &str) {
-    ui.execute(Command::Click {
-        role: "button".into(),
-        label: label.into(),
-        occurrence: None,
-    })
-    .unwrap();
+    ui.execute(Command::Click(Target::new("button", label)))
+        .unwrap();
 }
 
 #[test]

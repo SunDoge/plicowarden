@@ -67,8 +67,7 @@ impl ItemRow<'_> {
                 // Keep the selection full-width. Reserve text space for the
                 // independently focusable controls painted above it.
                 let select_button = if quick_copy {
-                    let count = actions.iter().filter(|action| action.3).count();
-                    select_button.padding_right(radix::CONTROL * count as f32 + 10.)
+                    select_button.padding_right(shadcn::CONTROL * actions.len() as f32 + 10.)
                 } else {
                     select_button
                 };
@@ -86,14 +85,16 @@ impl ItemRow<'_> {
                     row().absolute_right(style.inset as f32, style.gap as f32 * 0.5).height(row_height)
                         .align(Align::Center).gap(0.).show(ui, |ui| {
                             for (field, icon_name, label, available) in actions {
-                                if available
-                                    && ui.keyed(field, |ui| {
-                                        let action = tool_response(ui, icon_name, label, !can_act,
-                                            state.foreground(ICON));
-                                        focused |= action.focused();
-                                        action.clicked()
-                                    })
-                                {
+                                if ui.keyed(field, |ui| {
+                                    if !available {
+                                        box_().width(shadcn::CONTROL).show(ui);
+                                        return false;
+                                    }
+                                    let action = tool_response(ui, icon_name, label, !can_act,
+                                        state.foreground(ICON));
+                                    focused |= action.focused();
+                                    action.clicked()
+                                }) {
                                     quick_field = Some(field);
                                 }
                             }
@@ -134,12 +135,11 @@ fn bulk_toggle(ui: &mut Ui, item: &Item, bulk: &mut crate::model::BulkState, bus
 #[component]
 fn summary(ui: &mut Ui, item: &Item, row_height: f32, state: SelectionState, quick_copy: bool) {
     let style = vault_layout::style(ui).rows;
-    let selected = !matches!(state, SelectionState::Idle);
     let primary = state.foreground(INK);
     let secondary = state.foreground(MUTED);
-    brand(ui, item, row_height - 18.);
+    brand(ui, item, (row_height - 16.).min(38.));
     column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
-        TextRole::Label.text(&item.name).font_size(style.title as f32).line_height(style.title as f32 + 6.)
+        TextRole::Label.text(&item.name).weight(650).font_size(style.title as f32).line_height(style.title as f32 + 6.)
             .color(primary).ellipsis(true).show(ui);
         if !item.user.is_empty() {
             TextRole::Callout.text(&item.user).font_size(style.subtitle as f32)
@@ -148,18 +148,19 @@ fn summary(ui: &mut Ui, item: &Item, row_height: f32, state: SelectionState, qui
     });
     if !quick_copy && (item.favorite || item.has_totp || item.has_passkey) {
         row().shrink(0.).gap(4.).align(Align::Center).padding_x(2.).show(ui, |ui| {
-            for (show, name, color) in [
-                (
-                    item.favorite,
-                    "star",
-                    if selected { primary } else { Color::Literal(0xeda514) },
-                ),
-                (item.has_totp, "clock", secondary),
-                (item.has_passkey, "key", secondary),
-            ] {
-                if show {
-                    ui.keyed(name, |ui| glyph(ui, name, 14., color));
-                }
+            let icons = [
+                ("star", item.favorite, vault_layout::FAVORITE),
+                ("clock", item.has_totp, vault_layout::CODE),
+                ("key", item.has_passkey, vault_layout::PASSKEY),
+            ];
+            for (slot, show, artwork) in icons {
+                ui.keyed(slot, |ui| {
+                    if show {
+                        menu_icon(ui, artwork, 16.);
+                    } else {
+                        box_().width(16.).show(ui);
+                    }
+                });
             }
         });
     }

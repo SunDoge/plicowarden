@@ -17,8 +17,8 @@ impl PasswordHistory {
         let mut action = None;
 
         text(interpolate(tr("{count} previous passwords retained"), &[("count", &count)])).color(MUTED).show(ui);
-        if radix::form_button(if self.visible { tr("Hide password history") } else { tr("Show password history") })
-            .icon(icons::get("clock")).ghost().disabled(busy).show(ui).clicked()
+        let label = if self.visible { tr("Hide password history") } else { tr("Show password history") };
+        if detail_button(ui, label, &lucide::CLOCK, false, busy)
         {
             if self.visible {
                 *self = Self::default();

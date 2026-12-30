@@ -14,18 +14,17 @@ pub(super) fn show(
     let tr = ui.translator();
     let mut action = None;
 
-    hairline_divider(ui);
-    column().width_full().gap(8.).show(ui, |ui| {
+    detail_card(ui).gap(8.).show(ui, |ui| {
         for (index, uri) in detail.uris.iter().enumerate() {
             if copyable_field(ui, index, tr("Website"), uri, "Copy website", busy) {
                 action = Some(Action::Copy(zeroize::Zeroizing::new(uri.clone())));
             }
         }
-        meta(ui, "person", "Vault", account_email);
+        meta(ui, &lucide::USER, "Vault", account_email);
         if let Some(folder) = detail.folder_id.as_deref().and_then(|id| folders.iter().find(|folder| folder.id == id)) {
             let path = folder.name.split('/').map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>()
                 .join(" › ");
-            meta(ui, "folder", "Folder", &path);
+            meta(ui, &lucide::FOLDER, "Folder", &path);
         }
         for (label, value) in [
             ("Title", detail.identity_title.as_deref()),
@@ -36,7 +35,7 @@ pub(super) fn show(
             ("Phone", detail.phone.as_deref()),
         ] {
             if let Some(value) = value {
-                ui.keyed(label, |ui| meta(ui, "person", label, value));
+                ui.keyed(label, |ui| meta(ui, &lucide::USER, label, value));
             }
         }
 
@@ -84,7 +83,7 @@ fn ssh_metadata(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action>
     }
     if let Some(fingerprint) = detail.ssh_fingerprint.as_deref() {
         row().width_full().align(Align::Center).gap(10.).padding_y(4.).show(ui, |ui| {
-            glyph(ui, "key", 16., MUTED);
+            line_icon(ui, &lucide::KEY_ROUND, shadcn::ICON_SIZE, MUTED);
             column().grow(1.).show(ui, |ui| {
                 text(tr("Fingerprint")).show(ui);
             });
@@ -95,7 +94,7 @@ fn ssh_metadata(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action>
         });
     }
     if detail.has_private_key {
-        meta(ui, "lock", "Private key", "Available");
+        meta(ui, &lucide::LOCK, "Private key", "Available");
     }
     action
 }
@@ -109,7 +108,8 @@ fn record_fields(ui: &mut Ui, detail: &ItemDetails, busy: bool) -> Option<Action
     for field in &detail.record_fields {
         ui.keyed(field.label, |ui| {
             row().width_full().align(Align::Center).gap(10.).show(ui, |ui| {
-                glyph(ui, if field.value.is_some() { "note" } else { "lock" }, 16., MUTED);
+                line_icon(ui, if field.value.is_some() { &lucide::STICKY_NOTE } else { &lucide::LOCK },
+                    shadcn::ICON_SIZE, MUTED);
                 column().width(0.).grow(1.).min_width(0.).gap(3.).show(ui, |ui| {
                     TextRole::Callout.text(tr(field.label)).color(MUTED).show(ui);
                     TextRole::Body.text(field.value.as_deref().unwrap_or("••••••••")).show(ui);
@@ -148,7 +148,7 @@ fn identity_metadata(ui: &mut Ui, detail: &ItemDetails) {
         ("Country", detail.country.as_deref()),
     ] {
         if let Some(value) = value {
-            ui.keyed(label, |ui| meta(ui, "person", label, value));
+            ui.keyed(label, |ui| meta(ui, &lucide::USER, label, value));
         }
     }
 }

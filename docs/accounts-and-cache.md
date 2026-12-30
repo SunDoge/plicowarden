@@ -135,6 +135,14 @@ from the UI. Fingerprint and face recognition require hardware verification.
 
 ## Search
 
+Terms and filters are combined with AND. Use `has:totp`, `has:passkey`,
+`is:favorite`, `is:shared`, `is:personal` or `type:login`. The `folder:`,
+`org:` and `collection:` filters match a case-insensitive substring of the
+name. Use one word per filter, such as `folder:work` for “Work Accounts”.
+Quoted phrases are unsupported. Only remaining text terms go to SQLite.
+Quick Access and the command palette match text against item summaries
+(name, username and site) instead of the full search index.
+
 An active, unlocked account lazily builds a separate SQLite **in-memory** FTS5
 index on its first query. The SDK parallel-decrypts full views for indexing;
 this cost is separate from the initial unlock measurement. The disk database

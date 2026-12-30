@@ -3,15 +3,22 @@
 ## Global shortcuts
 
 Enable global shortcuts under Settings → Appearance. Plico registers them on
-the desktop event loop and releases them on disable or quit. Search brings
-the window forward and respects locks and pending dialogs. Lock runs the
+the desktop event loop and releases them on disable or quit. Ctrl+Shift+K
+(Command+Shift+K on macOS) opens a separate Quick Access window for active
+logins in the unlocked account. A locked vault or blocking dialog brings
+the main window forward instead. Escape or loss of focus dismisses Quick Access.
+Enter requests a password copy, Shift+Enter a username and Ctrl+Enter
+(Command+Enter on macOS) a TOTP code. The main window handles any required
+master password confirmation. The desktop controls where focus returns.
+
+Ctrl+Shift+L (Command+Shift+L on macOS) runs the
 same action as the tray menu. Registration failures disable both bindings
 and appear under Appearance. Wayland may ask for permission and assign
 different keys. Settings displays the registered triggers when available.
 
 ## Window and interface scale
 
-Windows start at 950×720 logical units and 100% interface scale on all platforms. Settings → Appearance changes
+Windows start at 1200×800 logical units and 100% interface scale on all platforms. Settings → Appearance changes
 the whole interface, including pointer, accessibility and IME geometry. Use
 Cmd +/−/0 on macOS and Ctrl +/−/0 elsewhere.
 
@@ -66,11 +73,26 @@ cargo build --locked --example desktop_probe
 It requires Xvfb, xdotool, dbus-run-session and system Python D-Bus/GLib
 bindings. It does not substitute for native macOS or Windows testing.
 
-### Screen lock and suspend
+### System idle, screen lock and suspend
 
-Plicowarden locks the vault when Plico reports that the screen is locked or
-the system is about to suspend, including while the window is hidden to the
-tray. An isolated Windows 11 build passed the `Win+L` check both with an
+Plicowarden reads session state through Plico's desktop handle on the account
+worker, including when the window is hidden. On macOS the system idle counter
+uses CoreGraphics combined session input. The observers listen for
+`com.apple.screenIsLocked` and `NSWorkspaceWillSleepNotification`. Windows
+uses `GetLastInputInfo` for the current session and receives `WTS_SESSION_LOCK`
+and `PBT_APMSUSPEND` through a hidden window. No keystrokes are collected.
+[Lock policies](security.md#automatic-locking) that require these observers
+fall back to app inactivity until both are available.
+
+On an interactive macOS or Windows desktop, check the native idle counter
+from a worker thread without loading an account or locking the machine.
+
+```sh
+cargo test --locked -p plicowarden --lib native_system_idle_is_readable_from_a_worker -- --ignored
+```
+
+With **On screen lock or sleep** or an inactivity policy, Plicowarden locks
+the vault on screen lock or suspend even when hidden to the tray. An isolated Windows 11 build passed the `Win+L` check both with an
 open window and while hidden to the tray.
 
 In an isolated Linux X11/D-Bus session, both ScreenSaver `ActiveChanged(true)`

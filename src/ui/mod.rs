@@ -12,14 +12,15 @@ mod modals;
 mod notifications;
 mod overlays;
 mod palette;
+pub(crate) use palette::quick::Bridge;
 
-pub(crate) mod radix;
 pub(crate) mod sends;
 pub(crate) mod settings;
 mod sidebar;
 mod toolbar;
 mod totp;
 mod vault_layout;
+pub(crate) mod vault_style;
 mod widgets;
 
 pub(crate) use widgets::*;
@@ -46,6 +47,11 @@ impl Warden {
     #[rustfmt::skip]
     #[component]
     pub fn show_ui(&mut self, ui: &mut Ui) {
+        if !self.router.show(Page::Generator)
+            && let Some(key) = self.session.generator.forward_key.take()
+        {
+            key.clear();
+        }
         let design = vault_layout::layout();
         ui.provide(design.style, |ui| self.show_layout(ui, design));
     }
@@ -141,7 +147,7 @@ impl Warden {
         // The custom window controls keep OS point size, so at UI zoom
         // levels below 100% the header must grow in logical units to keep
         // the panes clear of them.
-        let header_height = if self.custom_titlebar { 46_f32.max(36. / self.zoom.factor() as f32 + 6.) } else { 44. };
+        let header_height = if self.custom_titlebar { 50_f32.max(36. / self.zoom.factor() as f32 + 6.) } else { 44. };
         let extent = if narrow {
             if self.session.compact_sidebar { viewport_width } else { 0. }
         } else {
@@ -150,11 +156,14 @@ impl Warden {
                     Animation::tween(std::time::Duration::from_millis(250), Easing::EaseOut))
         };
         column().size_full().gap(0.).show(ui, |ui| {
-            column().width_full().shrink(0.).background(Color::Surface).show(ui, |ui| {
+            column().width_full().position(plico::Position::Relative).shrink(0.).background(vault_style::canvas(ui)).show(ui, |ui| {
+                if extent > f32::EPSILON {
+                    box_().absolute(0., 0.).width(extent).height_full().background(sidebar::surface(ui)).show(ui);
+                }
                 let bar = self.custom_titlebar.then(|| self.header_bar(ui));
                 plico_ui::SurfaceRole::Toolbar.show(ui, |ui| {
                     let mut content = |ui: &mut Ui| {
-                        self.show_vault_header(ui, header_height, viewport_width, &view)
+                        self.show_vault_header(ui, header_height, !visible.is_empty(), &view)
                     };
                     if let Some(bar) = bar {
                         if let Some(command) = bar.show(ui, content) {
@@ -165,16 +174,14 @@ impl Warden {
                     }
                 });
             });
-            hairline_divider(ui);
             row().position(plico::Position::Relative).width_full().height(0.).grow(1.).show(ui, |ui| {
                 // The backdrop and the three panes share the same body bounds.
                 if extent > f32::EPSILON {
-                    column().absolute(0., 0.).width(extent).height_full().clip(true).show(ui, |ui| {
+                    column().absolute(0., 0.).width(extent).height_full().clip(true).background(sidebar::surface(ui)).show(ui, |ui| {
                         let prefs = ui.display_preferences();
                         if !prefs.high_contrast && !prefs.reduce_transparency {
                             effects::sidebar_wash(ui, design.wash);
                         }
-                        box_().absolute_right(0., 0.).width(1.).height_full().background(EDGE).show(ui);
                     });
                 }
                 if narrow && self.session.compact_sidebar {
@@ -213,7 +220,7 @@ impl Warden {
         }
         let toast = self.session.sends.take_copy_toast(ui);
         let tr = ui.translator();
-        plico_ui::nova::toast_region(toast, tr("Close toast"), crate::icons::get("close")).show(ui);
+        shadcn::toast_region(toast, tr("Close toast"), crate::icons::get("close")).show(ui);
         if let Some(action) = self.notifications.show(ui, header_height) {
             self.apply_notification(action);
         }
@@ -226,6 +233,7 @@ impl Warden {
         if let Some(selection) = self.session.palette.show(
             ui,
             palette::Props {
+                folders: &self.session.folders,
                 commands: &design.commands,
                 items: &self.session.items,
                 show_item_id: self.session.show_item_id,

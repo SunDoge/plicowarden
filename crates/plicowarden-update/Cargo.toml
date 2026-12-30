@@ -1,0 +1,22 @@
+[package]
+name = "plicowarden-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+generate = ["anvix-delta/generate"]
+
+[dependencies]
+anvix-delta = { git = "https://github.com/SunDoge/anvix.git", rev = "011a0f7c45bfc0167bf39ecc60f5bf12fe2b91b3" }
+semver = "1"
+sha2 = "0.10"
+serde_json.workspace = true
+snafu.workspace = true
+tempfile.workspace = true
+usage-rs = "7.0.0"
+
+[[example]]
+name = "generate-delta"
+required-features = ["generate"]

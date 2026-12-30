@@ -51,7 +51,7 @@ impl Warden {
         }
         filtered.sort_by_key(|item| item.name.to_lowercase());
         let mut selected = None;
-        radix::card(ui).gap(16.).show(ui, |ui| {
+        vault_style::card(ui).gap(16.).show(ui, |ui| {
             header(ui, &mut state.query, total, live);
             let countdown = match state.codes.values().next() {
                 Some((code, at)) if live => live_totp_remaining(ui, code, *at),
@@ -159,7 +159,7 @@ fn empty_state(ui: &mut Ui, query: &mut String, unfiltered: bool) {
             tr("Try a different keyword or clear the search filter.")
         }).color(MUTED).show(ui);
         if !unfiltered
-            && radix::form_button(tr("Clear filter")).height(28.).radius(RADIUS).background(Color::Control)
+            && shadcn::button(tr("Clear filter")).height(28.).radius(RADIUS).background(Color::Control)
                 .border(1., EDGE).show(ui).clicked()
         {
             query.clear();

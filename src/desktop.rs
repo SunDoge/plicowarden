@@ -5,6 +5,7 @@ use plico_desktop::desktop::{
     TrayItem,
 };
 use plico_desktop::{NotificationRequest, WakeCallback};
+use plicowarden_sdk::security::LockPolicy;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, mpsc};
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -41,21 +42,41 @@ pub struct DesktopHost {
     wake: Arc<Mutex<Option<WakeCallback>>>,
 }
 impl DesktopHost {
+    pub(crate) fn session_probe(&self) -> plicowarden_sdk::security::SessionProbe {
+        use plicowarden_sdk::security::SessionStatus;
+        let handle = self.native.handle();
+        Box::new(move |policy| {
+            // During startup or shutdown a native idle counter can still be
+            // readable even though the lock and sleep observers are absent.
+            if !handle.session_monitored() {
+                return SessionStatus::default();
+            }
+            SessionStatus {
+                monitoring: true,
+                idle: if policy == LockPolicy::SystemIdle {
+                    handle.system_idle_time()
+                } else {
+                    None
+                },
+            }
+        })
+    }
+
     pub fn set_wake(&self, wake: WakeCallback) {
         *self.wake.lock().unwrap() = Some(wake);
     }
-    pub fn try_recv(&mut self) -> Option<AppEvent> {
+    pub fn try_recv(&mut self, policy: LockPolicy) -> Option<AppEvent> {
         while let Some(event) = self.native.try_recv() {
-            if let Some(event) = self.process(event) {
+            if let Some(event) = self.process(event, policy) {
                 return Some(event);
             }
         }
         self.events.try_recv().ok()
     }
-    fn process(&mut self, event: DesktopEvent) -> Option<AppEvent> {
+    fn process(&mut self, event: DesktopEvent, policy: LockPolicy) -> Option<AppEvent> {
         match event {
             DesktopEvent::Session(SessionEvent::ScreenLocked | SessionEvent::Suspending) => {
-                Some(AppEvent::Lock)
+                (policy != LockPolicy::OnRestart).then_some(AppEvent::Lock)
             }
             DesktopEvent::Menu { id, checked: _ } if id == "lock" => Some(AppEvent::Lock),
             DesktopEvent::Menu {
@@ -265,30 +286,78 @@ mod tests {
     fn native_menu_and_failure_events_are_mapped_to_application_policy() {
         let (mut desktop, _) = integration(Default::default());
         assert!(matches!(
-            desktop.process(DesktopEvent::Menu {
-                id: "lock".into(),
-                checked: None
-            }),
+            desktop.process(
+                DesktopEvent::Menu {
+                    id: "lock".into(),
+                    checked: None
+                },
+                LockPolicy::OnRestart
+            ),
             Some(AppEvent::Lock)
         ));
         assert!(
             desktop
-                .process(DesktopEvent::NotificationActivated(1))
+                .process(
+                    DesktopEvent::NotificationActivated(1),
+                    LockPolicy::OnRestart
+                )
                 .is_none()
         );
         assert!(matches!(
-            desktop.process(DesktopEvent::NotificationFailed(1)),
+            desktop.process(DesktopEvent::NotificationFailed(1), LockPolicy::OnRestart),
             Some(AppEvent::Notice(_))
         ));
     }
     #[test]
-    fn native_session_lock_and_suspend_trigger_vault_lock() {
+    fn session_probe_falls_back_outside_the_desktop_lifetime() {
+        let (desktop, extension) = integration(Default::default());
+        let probe = desktop.session_probe();
+        let check = || {
+            for policy in [LockPolicy::Session, LockPolicy::SystemIdle] {
+                let status = probe(policy);
+                assert!(!status.monitoring);
+                assert_eq!(status.idle, None);
+            }
+        };
+        check();
+        drop(extension);
+        check();
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    #[ignore = "requires an interactive native desktop session"]
+    fn native_system_idle_is_readable_from_a_worker() {
+        let (desktop, extension) = integration(Default::default());
+        let handle = desktop.native.handle();
+        let worker = handle.clone();
+        let idle = std::thread::spawn(move || worker.system_idle_time())
+            .join()
+            .unwrap();
+        assert!(idle.is_some(), "native system idle reading unavailable");
+        drop(extension);
+        assert_eq!(handle.system_idle_time(), None);
+    }
+
+    #[test]
+    fn native_session_events_follow_the_saved_lock_policy() {
         let (mut desktop, _) = integration(Default::default());
         for event in [SessionEvent::ScreenLocked, SessionEvent::Suspending] {
-            assert!(matches!(
-                desktop.process(DesktopEvent::Session(event)),
-                Some(AppEvent::Lock)
-            ));
+            assert!(
+                desktop
+                    .process(DesktopEvent::Session(event), LockPolicy::OnRestart)
+                    .is_none()
+            );
+            for policy in [
+                LockPolicy::Session,
+                LockPolicy::AppIdle,
+                LockPolicy::SystemIdle,
+            ] {
+                assert!(matches!(
+                    desktop.process(DesktopEvent::Session(event), policy),
+                    Some(AppEvent::Lock)
+                ));
+            }
         }
     }
 

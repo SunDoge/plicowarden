@@ -86,6 +86,14 @@ fn kind_fields(kind: CipherType) -> Result<(&'static str, &'static [&'static str
         _ => Err("This item type is read-only in this client.".into()),
     }
 }
+fn editable_fields(view: &CipherView) -> Result<(), String> {
+    if !view.edit || !view.view_password {
+        return Err("You do not have permission to edit this item.".into());
+    }
+    kind_fields(view.r#type)?;
+    Ok(())
+}
+
 fn editable(view: &CipherView) -> Result<(), String> {
     if view.organization_id.is_some() || !view.edit || !view.view_password {
         return Err("This operation currently requires an editable personal item.".into());
@@ -224,7 +232,7 @@ async fn submit(session: &Session, view: CipherView, create: bool) -> Result<Str
 impl VaultService {
     pub async fn edit_data(&self, id: &str) -> Result<EditData, String> {
         let view = self.decrypt_one(id).await?;
-        editable(&view)?;
+        editable_fields(&view)?;
         if view.deleted_date.is_some() {
             return Err("Restore this item first.".into());
         }
@@ -273,7 +281,7 @@ impl VaultService {
         }
         let mut view = if let Some(id) = id {
             let view = self.decrypt_one(id).await?;
-            editable(&view)?;
+            editable_fields(&view)?;
             if view.deleted_date.is_some() {
                 return Err("Restore this item first.".into());
             }
@@ -595,6 +603,24 @@ mod tests {
         view.deleted_date = None;
         view.organization_id = Some("00000000-0000-4000-8000-000000000002".parse().unwrap());
         assert!(set_folder_preserving_item(&mut view, Some(folder)).is_err());
+    }
+    #[test]
+    fn shared_edits_require_both_grants_and_keep_ownership() {
+        let mut view = login();
+        view.organization_id = Some("00000000-0000-4000-8000-000000000002".parse().unwrap());
+        view.collection_ids
+            .push("00000000-0000-4000-8000-000000000003".parse().unwrap());
+        let owner = view.organization_id;
+        let collections = view.collection_ids.clone();
+        for (edit, reveal) in [(false, false), (false, true), (true, false), (true, true)] {
+            view.edit = edit;
+            view.view_password = reveal;
+            assert_eq!(editable_fields(&view).is_ok(), edit && reveal);
+            assert!(editable(&view).is_err());
+        }
+        apply_patch(&mut view, &patch(&[("name", "Shared")])).unwrap();
+        assert_eq!(view.organization_id, owner);
+        assert_eq!(view.collection_ids, collections);
     }
     #[test]
     fn name_patch_preserves_login_configuration_and_sensitive_fields() {

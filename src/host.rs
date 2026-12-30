@@ -14,6 +14,8 @@ use std::{
 
 pub struct Host {
     pub app: Warden,
+    quick: crate::ui::Bridge,
+    quick_copy: Option<u64>,
     desktop: Option<crate::desktop::DesktopHost>,
     flight_recorder: Option<FlightRecorder>,
     flight_export_tx: mpsc::Sender<Result<bool, &'static str>>,
@@ -45,6 +47,8 @@ impl Host {
         let mut host = Self {
             app,
             desktop: None,
+            quick: Default::default(),
+            quick_copy: None,
             flight_recorder: None,
             flight_export_tx,
             flight_export_rx,
@@ -85,8 +89,12 @@ impl Host {
                     host.app.settings.active_security = settings;
                 }
                 Err(_) => {
+                    // Corrupt or unreadable preferences must not silently remove an idle limit.
+                    host.app.settings.security.lock_policy =
+                        plicowarden_sdk::security::LockPolicy::AppIdle;
+                    host.app.settings.active_security = host.app.settings.security;
                     host.app.notice =
-                        "Saved security settings could not be read. Defaults are active.".into()
+                        "Security settings unreadable. App inactivity lock is active.".into()
                 }
             }
         }
@@ -227,7 +235,16 @@ impl Host {
         }
     }
 
+    pub fn window_factory(&self) -> plico_desktop::FrameSourceFactory {
+        self.quick.factory()
+    }
     fn flush(&mut self) {
+        if !self.app.session.authenticated
+            || self.app.search_blocked()
+            || !self.app.appearance.global_shortcuts
+        {
+            self.quick.dismiss();
+        }
         if let Some(desktop) = &self.desktop {
             let enabled = self.app.appearance.global_shortcuts;
             if desktop
@@ -257,6 +274,21 @@ impl Host {
                                     .map_err(|error| error.to_string())
                             });
                         let _ = tx.send((settings, result));
+                        wake();
+                    });
+                }
+                HostCommand::ScanQr { clipboard, send } => {
+                    let wake = self.wake.clone();
+                    std::thread::spawn(move || {
+                        let result = if clipboard {
+                            Some(plicowarden_sdk::qr::clipboard())
+                        } else {
+                            rfd::FileDialog::new()
+                                .add_filter("QR image", &["png", "jpg", "jpeg"])
+                                .pick_file()
+                                .map(|path| plicowarden_sdk::qr::file(&path))
+                        };
+                        let _ = send.send(result);
                         wake();
                     });
                 }
@@ -312,7 +344,12 @@ impl Host {
                     }
                     let settings = self.app.settings.active_security;
                     let client = self.client.get_or_insert_with(|| {
-                        let client = Client::with_pin_sessions(settings, self.app.pins.clone());
+                        let probe = self
+                            .desktop
+                            .as_ref()
+                            .map(crate::desktop::DesktopHost::session_probe);
+                        let client =
+                            Client::with_session_probe(settings, self.app.pins.clone(), probe);
                         client.set_wake(Arc::clone(&self.wake));
                         client
                     });
@@ -395,6 +432,31 @@ impl TreeView for Host {
     }
     fn poll_updates(&mut self) -> bool {
         let mut changed = self.poll_site_icons();
+        // The receiver belongs to this draft. Cancelling or locking drops it.
+        if let Some(editor) = self.app.session.editor.as_mut()
+            && let Some(rx) = &editor.qr
+            && let Some(result) = match rx.try_recv() {
+                Ok(scan) => Some(scan),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Some(Some(Err("Could not read the QR image.")))
+                }
+            }
+        {
+            editor.qr = None;
+            changed = true;
+            if editor.kind == "login" {
+                let buffer = editor.buffer("totp", true, false);
+                match result {
+                    Some(Ok(uri)) if buffer.with_value(str::is_empty) => {
+                        buffer.set(uri);
+                        self.app.error.clear();
+                    }
+                    Some(Err(message)) => self.app.error = message.into(),
+                    _ => {}
+                }
+            }
+        }
         while let Ok(result) = self.flight_export_rx.try_recv() {
             self.app.settings.flight_exporting = false;
             self.app.settings.flight_feedback = match result {
@@ -420,11 +482,26 @@ impl TreeView for Host {
         while let Some(event) = self
             .desktop
             .as_mut()
-            .and_then(crate::desktop::DesktopHost::try_recv)
+            .and_then(|desktop| desktop.try_recv(self.app.settings.active_security.lock_policy))
         {
             match event {
                 crate::desktop::AppEvent::Lock => self.app.lock(),
-                crate::desktop::AppEvent::Search => self.app.global_search(),
+                crate::desktop::AppEvent::Search => {
+                    if self.app.session.authenticated
+                        && !self.app.search_blocked()
+                        && self.app.appearance.global_shortcuts
+                    {
+                        self.app.notifications.open = false;
+                        self.app.session.palette.modal_open = false;
+                        self.quick
+                            .open(&self.app, self.wake.clone(), &mut self.effects);
+                    } else {
+                        self.app.global_search();
+                        self.app
+                            .commands
+                            .push(HostCommand::Window(plico_renderer::WindowCommand::Show));
+                    }
+                }
                 crate::desktop::AppEvent::ShortcutTriggers(triggers) => {
                     self.app.settings.shortcut_triggers = Some(triggers);
                 }
@@ -464,7 +541,20 @@ impl TreeView for Host {
                     | Ok(plicowarden_sdk::Reply::BiometricConfigured(_))
             );
             let had_browser_request = self.app.session.browser_approval.is_some();
+            let quick_failure = self.quick_copy == Some(event.ticket) && event.result.is_err();
+            if self.quick_copy == Some(event.ticket) {
+                self.quick_copy = None;
+            }
+            let confirming = self.app.session.item_confirmation.dialog;
+            if reload_accounts {
+                self.quick.dismiss();
+            }
             self.app.apply(event);
+            if quick_failure || (!confirming && self.app.session.item_confirmation.dialog) {
+                self.app
+                    .commands
+                    .push(HostCommand::Window(plico_renderer::WindowCommand::Show));
+            }
             if !had_browser_request
                 && self.app.session.browser_approval.is_some()
                 && let Some(desktop) = &self.desktop
@@ -529,6 +619,26 @@ impl TreeView for Host {
             } else {
                 self.app.notice = "File selection cancelled.".into();
             }
+            changed = true;
+        }
+        if let Some((id, field)) = self.quick.selection()
+            && self.app.session.authenticated
+            && !self.app.search_blocked()
+            && self.app.appearance.global_shortcuts
+            && self.app.session.items.iter().any(|item| {
+                item.id == id
+                    && item.kind == "login"
+                    && !item.deleted
+                    && !item.archived
+                    && (field != "totp" || item.has_totp)
+            })
+        {
+            self.note_activity();
+            self.app.request(plicowarden_sdk::Request::CopyField {
+                id,
+                field: field.into(),
+            });
+            self.quick_copy = self.app.pending;
             changed = true;
         }
         self.flush();

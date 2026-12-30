@@ -14,6 +14,15 @@ impl Warden {
             self.busy);
         let output = &self.session.generator;
         match intent {
+            Some(CopyValue::CreateAlias) => {
+                if !self.session.authenticated {
+                    self.error = "Unlock your vault before creating a forwarding alias.".into();
+                } else if let Some(buffer) = &output.forward_key {
+                    let token = buffer.with_value(|s| zeroize::Zeroizing::new(s.to_owned()));
+                    buffer.clear();
+                    self.request(Request::ForwardAlias(self.generator.options.provider, token));
+                }
+            }
             Some(CopyValue::Current) => {
                 let value = output.generated.clone();
                 self.mark_copied("generator");
@@ -30,6 +39,7 @@ impl Warden {
 }
 
 enum CopyValue {
+    CreateAlias,
     Current,
     Previous(usize),
 }
@@ -46,17 +56,17 @@ impl GeneratorSettings {
         busy: bool,
     ) -> Option<CopyValue> {
         let tr = ui.translator();
-        if output.generated.is_empty() && output.error.is_none() {
+        let alias = self.mode == crate::generator::Mode::Username
+            && self.options.username_kind != crate::generator::UsernameKind::Words;
+        if !alias && output.generated.is_empty() && output.error.is_none() {
             self.generate(output);
         }
 
         let mut intent = None;
-        radix::card(ui).gap(18.).show(ui, |ui| {
+        vault_style::card(ui).gap(18.).show(ui, |ui| {
             self.heading(ui, output);
             hairline_divider(ui);
-            if self.result(ui, output, feedback, busy) {
-                intent = Some(CopyValue::Current);
-            }
+            intent = self.result(ui, output, feedback, busy);
             row().width_full().gap(14.).align(Align::Stretch).wrap(true).show(ui, |ui| {
                 inset_card().width(0.).grow(1.).min_width(260.).min_height(match self.mode {
                     crate::generator::Mode::Password if !self.options.use_rules => {
@@ -95,7 +105,9 @@ impl GeneratorSettings {
                 column().width(0.).grow(1.).min_width(0.).gap(2.).show(ui, |ui| {
                     TextRole::Title1.emphasized().text(tr("Generator")).color(INK).show(ui);
                     TextRole::Callout
-                        .text(tr("Generated on this device using the operating system’s cryptographic random source."))
+                        .text(tr(if self.mode == crate::generator::Mode::Username && self.options.username_kind == crate::generator::UsernameKind::Forwarded {
+                            "Create an email alias with your forwarding provider."
+                        } else { "Generated on this device using the operating system’s cryptographic random source." }))
                         .color(MUTED).show(ui);
                 });
             });
@@ -109,6 +121,7 @@ impl GeneratorSettings {
                         ui.keyed(label, |ui| {
                             if choice(tr(label), &mut self.mode, mode).show(ui) {
                                 ui.request_rebuild();
+                                if let Some(buffer) = output.forward_key.take() {buffer.clear();}
                                 output.generated.clear();
                                 output.error = None;
                             }
@@ -126,9 +139,12 @@ impl GeneratorSettings {
         output: &mut GeneratorOutput,
         feedback: Feedback<'_>,
         busy: bool,
-    ) -> bool {
+    ) -> Option<CopyValue> {
         let tr = ui.translator();
         let mut copy = false;
+        let mut create = false;
+        let online = self.mode == crate::generator::Mode::Username
+            && self.options.username_kind == crate::generator::UsernameKind::Forwarded;
         let (generate_label, copy_label, value_label) = match self.mode {
             crate::generator::Mode::Password => (
                 "Generate password",
@@ -175,12 +191,19 @@ impl GeneratorSettings {
                 }
             }
             row().width_full().gap(10.).align(Align::Center).wrap(true).padding_top(2.).show(ui, |ui| {
-                if radix::form_button(tr(generate_label)).icon(icons::get("sync")).primary().show(ui).clicked() {
+                if online {
+                    let empty = output.forward_key.as_ref()
+                        .is_none_or(|b| b.with_value(|v| v.trim().is_empty()));
+                    create = shadcn::button(tr("Create online alias")).primary().disabled(empty || busy)
+                        .show(ui).clicked();
+                } else if shadcn::button(tr(generate_label)).icon(icons::get("sync")).primary().show(ui)
+                    .clicked()
+                {
                     self.generate(output);
                     ui.request_rebuild();
                 }
                 let copied = effects::is_copied(ui, feedback, "generator");
-                if radix::form_button(if copied { tr("Copied") } else { tr(copy_label) })
+                if shadcn::button(if copied { tr("Copied") } else { tr(copy_label) })
                     .icon(icons::get(if copied { "check" } else { "copy" })).aria_label(tr(copy_label))
                     .radius(RADIUS).background(if copied { Color::Literal(0xdcfce7) } else { Color::Panel })
                     .border(
@@ -192,7 +215,7 @@ impl GeneratorSettings {
                 }
             });
         });
-        copy
+        if create { Some(CopyValue::CreateAlias) } else { copy.then_some(CopyValue::Current) }
     }
 }
 

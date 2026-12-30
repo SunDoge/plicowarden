@@ -24,7 +24,7 @@ pub(super) fn switch_field(
                     Description::Shortcuts => appearance::shortcut_hint(ui, triggers, status),
                 }
             });
-            plico_ui::nova::switch_track(checked).show(ui);
+            shadcn::switch_track(checked).show(ui);
         }).response;
     response.clicked()
 }
@@ -35,11 +35,11 @@ pub(super) fn action_bar(ui: &mut Ui, reset: Msg, save: Msg, saving: bool) -> Op
     let tr = ui.translator();
     let mut action = None;
 
-    radix::actions().justify(Justify::End).show(ui, |ui| {
-        if radix::form_button(tr(reset.source())).ghost().show(ui).clicked() {
+    vault_style::actions().justify(Justify::End).show(ui, |ui| {
+        if shadcn::button(tr(reset.source())).ghost().show(ui).clicked() {
             action = Some(Action::Reset);
         }
-        if radix::form_button(tr(save.source())).primary().disabled(saving).show(ui).clicked() {
+        if shadcn::button(tr(save.source())).primary().disabled(saving).show(ui).clicked() {
             action = Some(Action::Save);
         }
     });
