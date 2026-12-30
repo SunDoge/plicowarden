@@ -36,24 +36,27 @@ mode 0600. Plaintext export requires an explicit user choice.
 
 ## Automatic locking
 
-Choose **Settings → Security → Auto-lock**, then **Save changes**. Every mode
-locks on native screen-lock and sleep notifications. Quitting closes the
-session. Closing to an available tray keeps the same lock policy in force.
+Choose **Settings → Security → Auto-lock**, then **Save changes**. Quitting
+closes the session. Closing to an available tray keeps the same policy in
+force. Existing saved policies are preserved.
 
-- **On screen lock or sleep** is the default for new installations. There is
-  no additional timer while both system notifications are available. Enable
-  automatic screen locking in your operating system before using this mode.
+- **On app restart** is the default for new installations and after Reset.
+  After unlocking, the vault stays open across inactivity, screen lock and
+  sleep until you lock it manually or quit. An unlocked SSH agent or browser
+  bridge can remain active. Approval requirements and request expiry still
+  apply. Choose a stricter policy on shared computers.
+- **On screen lock or sleep** locks on either native notification.
 - **System inactivity** also locks after the selected duration without system
   input. On Wayland the compositor determines what counts as idle. Version 1
   of the idle notification protocol respects idle inhibitors such as media
   playback.
-- **App inactivity** counts interaction with Plicowarden. Older saved settings
-  retain this mode and their chosen timeout.
+- **App inactivity** locks on screen lock, sleep or a period without interaction
+  with Plicowarden. Legacy settings with only a timeout retain this policy.
 
-If the desktop cannot monitor both lock and sleep, or a requested system idle
-reading is unavailable, the app inactivity timer applies (five minutes by
-default). Desktop notifications are best effort. The app does not persist an
-unlocked session across restarts.
+For policies that depend on system events, missing lock or sleep monitoring
+or unavailable system idle readings trigger a fallback to the app inactivity
+timer (five minutes by default). Desktop notifications are best effort.
+The app never persists an unlocked session across restarts.
 
 ## Limits
 

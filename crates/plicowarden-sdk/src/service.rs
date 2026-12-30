@@ -1592,6 +1592,11 @@ impl VaultService {
         }
         let expired = self.session.as_ref().is_some_and(|session| {
             use crate::security::LockPolicy;
+            // This exemption is limited to the unlocked vault. Pending login
+            // challenges and authorization deadlines below remain independent.
+            if self.lock_policy == LockPolicy::OnRestart {
+                return false;
+            }
             if self.lock_policy != LockPolicy::AppIdle
                 && let Some(probe) = &self.session_probe
             {
@@ -2393,6 +2398,7 @@ mod tests {
             }),
             ..Default::default()
         };
+        service.configure_security(Default::default());
         assert!(service.lock_if_idle());
         assert!(service.pending_login.is_none());
         assert!(service.is_locked());
@@ -2447,6 +2453,7 @@ mod tests {
     #[test]
     fn activity_refreshes_a_live_session_but_cannot_revive_an_expired_session() {
         let settings = crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         };
@@ -2470,9 +2477,20 @@ mod tests {
         assert!(service.is_locked());
     }
     #[test]
+    fn default_policy_keeps_the_vault_open_until_manual_lock_or_exit() {
+        let mut service = idle_service(86400);
+        service.configure_security(Default::default());
+        assert!(!service.lock_if_idle());
+        assert!(!service.is_locked());
+        service.lock();
+        assert!(service.is_locked());
+    }
+    #[test]
     fn idle_policy_uses_only_available_session_signals() {
         use crate::security::{LockPolicy::*, SecuritySettings, SessionStatus};
         for (policy, monitoring, idle, app_age, expired) in [
+            (OnRestart, false, None, 86400, false),
+            (OnRestart, true, Some(600), 600, false),
             (Session, true, None, 600, false),
             (Session, false, None, 600, true),
             (SystemIdle, true, Some(1), 600, false),
@@ -2499,6 +2517,7 @@ mod tests {
         let mut service = idle_service(61);
         assert!(!service.lock_if_idle());
         service.configure_security(crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         });
@@ -2517,6 +2536,7 @@ mod tests {
             ..Default::default()
         };
         service.configure_security(crate::security::SecuritySettings {
+            lock_policy: crate::security::LockPolicy::AppIdle,
             auto_lock_minutes: 1,
             ..Default::default()
         });

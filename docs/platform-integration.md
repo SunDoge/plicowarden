@@ -81,8 +81,8 @@ uses CoreGraphics combined session input. The observers listen for
 `com.apple.screenIsLocked` and `NSWorkspaceWillSleepNotification`. Windows
 uses `GetLastInputInfo` for the current session and receives `WTS_SESSION_LOCK`
 and `PBT_APMSUSPEND` through a hidden window. No keystrokes are collected.
-The [automatic lock policy](security.md#automatic-locking) falls back to app
-inactivity until both observers are available.
+[Lock policies](security.md#automatic-locking) that require these observers
+fall back to app inactivity until both are available.
 
 On an interactive macOS or Windows desktop, check the native idle counter
 from a worker thread without loading an account or locking the machine.
@@ -91,9 +91,8 @@ from a worker thread without loading an account or locking the machine.
 cargo test --locked -p plicowarden --lib native_system_idle_is_readable_from_a_worker -- --ignored
 ```
 
-Plicowarden locks the vault when Plico reports that the screen is locked or
-the system is about to suspend, including while the window is hidden to the
-tray. An isolated Windows 11 build passed the `Win+L` check both with an
+With **On screen lock or sleep** or an inactivity policy, Plicowarden locks
+the vault on screen lock or suspend even when hidden to the tray. An isolated Windows 11 build passed the `Win+L` check both with an
 open window and while hidden to the tray.
 
 In an isolated Linux X11/D-Bus session, both ScreenSaver `ActiveChanged(true)`

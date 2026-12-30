@@ -193,7 +193,7 @@ fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
     click(&mut ui, "Settings");
     click(&mut ui, "简体中文");
     for (tab, labels) in [
-        ("安全", ["5 分钟", "30 秒"]),
+        ("安全", ["应用重启时锁定", "30 秒"]),
         ("SSH 代理", ["权限", "历史记录"]),
         ("账户", ["示例密码库", "暂无"]),
         ("统计", ["两步验证码", "已固定，方便快速访问"]),

@@ -482,7 +482,7 @@ impl TreeView for Host {
         while let Some(event) = self
             .desktop
             .as_mut()
-            .and_then(crate::desktop::DesktopHost::try_recv)
+            .and_then(|desktop| desktop.try_recv(self.app.settings.active_security.lock_policy))
         {
             match event {
                 crate::desktop::AppEvent::Lock => self.app.lock(),

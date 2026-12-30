@@ -37,6 +37,26 @@ fn security_preferences_roundtrip_and_reject_unbounded_timeouts() {
 }
 
 #[test]
+fn new_installs_and_saved_lock_policies_are_distinct() {
+    use plicowarden_sdk::security::LockPolicy;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("security.json");
+    let defaults = security::load(&path).unwrap();
+    assert_eq!(defaults.lock_policy, LockPolicy::OnRestart);
+    security::save(&path, defaults).unwrap();
+    assert_eq!(security::load(&path).unwrap(), defaults);
+    std::fs::write(&path, r#"{"autoLockMinutes":15}"#).unwrap();
+    let legacy = security::load(&path).unwrap();
+    assert_eq!(legacy.lock_policy, LockPolicy::AppIdle);
+    assert_eq!(legacy.auto_lock_minutes, 15);
+    std::fs::write(&path, r#"{"lockPolicy":"session"}"#).unwrap();
+    assert_eq!(
+        security::load(&path).unwrap().lock_policy,
+        LockPolicy::Session
+    );
+}
+
+#[test]
 fn only_successful_copy_uses_the_saved_minimize_preference() {
     for (minimize, success) in [(false, true), (true, false), (true, true)] {
         let mut app = Warden::default();

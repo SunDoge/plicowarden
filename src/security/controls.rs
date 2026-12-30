@@ -8,11 +8,13 @@ pub(super) fn device(ui: &mut Ui, settings: &mut SecuritySettings, saving: bool)
     let mut save = false;
     use plicowarden_sdk::security::LockPolicy;
     let mut policy = match settings.lock_policy {
+        LockPolicy::OnRestart => "restart",
         LockPolicy::Session => "session",
         LockPolicy::SystemIdle => "system",
         LockPolicy::AppIdle => "app",
     }.to_owned();
     let policies = [
+        ("restart".into(), tr("On app restart").into()),
         ("session".into(), tr("On screen lock or sleep").into()),
         ("system".into(), tr("System inactivity").into()),
         ("app".into(), tr("App inactivity").into()),
@@ -31,18 +33,22 @@ pub(super) fn device(ui: &mut Ui, settings: &mut SecuritySettings, saving: bool)
         text(tr("Auto-lock")).font_size(14.).weight(600).show(ui);
         picker(ui, "Auto-lock", &mut policy, &policies);
         settings.lock_policy = match policy.as_str() {
+            "restart" => LockPolicy::OnRestart,
             "session" => LockPolicy::Session,
             "system" => LockPolicy::SystemIdle,
             _ => LockPolicy::AppIdle,
         };
-        let timeout = if settings.lock_policy == LockPolicy::Session {
-            "Fallback app timeout"
-        } else {
-            "Auto-lock after"
-        };
-        text(tr(timeout)).font_size(14.).weight(600).show(ui);
-        picker(ui, timeout, &mut lock, &locks);
+        if settings.lock_policy != LockPolicy::OnRestart {
+            let timeout = if settings.lock_policy == LockPolicy::Session {
+                "Fallback app timeout"
+            } else {
+                "Auto-lock after"
+            };
+            text(tr(timeout)).font_size(14.).weight(600).show(ui);
+            picker(ui, timeout, &mut lock, &locks);
+        }
         let hint = match settings.lock_policy {
+            LockPolicy::OnRestart => "The vault stays unlocked through screen lock and sleep until you lock it or quit the app.",
             LockPolicy::Session => "If lock or sleep detection is unavailable, use the app timeout.",
             LockPolicy::SystemIdle => "Activity in other apps counts. If system detection is unavailable, use app inactivity.",
             LockPolicy::AppIdle => "Only activity in Plicowarden resets the timer.",

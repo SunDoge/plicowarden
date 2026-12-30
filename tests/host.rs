@@ -223,7 +223,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         assert_eq!(
             ui.view().app.settings.active_security.lock_policy,
             if fail {
-                LockPolicy::Session
+                LockPolicy::OnRestart
             } else {
                 LockPolicy::SystemIdle
             }

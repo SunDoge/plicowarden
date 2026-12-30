@@ -43,6 +43,7 @@ pub(crate) fn idle_lock_label(ui: &Ui, settings: crate::security::SecuritySettin
     use plicowarden_sdk::security::LockPolicy;
     let tr = ui.translator();
     let label = match settings.lock_policy {
+        LockPolicy::OnRestart => return tr("On app restart").into(),
         LockPolicy::Session => return tr("On screen lock or sleep").into(),
         LockPolicy::SystemIdle => "Auto-lock after {duration} of system inactivity",
         LockPolicy::AppIdle => "Auto-lock after {duration} of inactivity",

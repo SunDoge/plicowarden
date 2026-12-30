@@ -9,10 +9,11 @@ pub enum LockPolicy {
     AppIdle,
     SystemIdle,
     Session,
+    OnRestart,
 }
 
-/// Obtained without blocking from the desktop host. Missing data always falls
-/// back to the application timeout, including clients without a desktop host.
+/// Policies that require native monitoring fall back to the application
+/// timeout if their session data is unavailable.
 #[derive(Clone, Copy, Default)]
 pub struct SessionStatus {
     pub monitoring: bool,
@@ -35,7 +36,7 @@ pub struct SecuritySettings {
 impl Default for SecuritySettings {
     fn default() -> Self {
         Self {
-            lock_policy: LockPolicy::Session,
+            lock_policy: LockPolicy::OnRestart,
             auto_lock_minutes: 5,
             clipboard_seconds: 30,
             minimize_on_copy: false,

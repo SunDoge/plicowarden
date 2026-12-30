@@ -125,7 +125,7 @@ The extension calls this feature biometrics even when Plicowarden asks for
 your master password. Identity checks return only a decision. An approved
 unlock sends the **account vault key** over the encrypted channel to the
 extension, which can then decrypt the vault independently. The master password
-stays in Plicowarden. Locking the desktop or choosing **Disconnect browser**
+stays in Plicowarden. Locking the vault in Plicowarden or choosing **Disconnect browser**
 ends the bridge. Lock the extension separately to lock an already unlocked vault.
 
 This implements the [legacy native messaging protocol](https://github.com/bitwarden/clients/blob/abccf1e342/apps/browser/src/background/nativeMessaging.background.ts)
@@ -215,6 +215,11 @@ fields are kept out of the database. If enabled, Touch ID stores an unlock
 credential in macOS Keychain. Windows Hello protects an unlock key stored as
 `accounts-v1/windows-hello-<credential-id>.sealed` using an OS-managed credential.
 See [accounts, encrypted cache and local search](docs/accounts-and-cache.md).
+
+**Automatic locking.** The default **On app restart** keeps the vault unlocked
+through inactivity, screen lock, sleep and closing to the tray. Lock it manually
+or quit to end the session. Choose **Settings → Security → Auto-lock** to
+[lock on screen lock, sleep or inactivity](docs/security.md#automatic-locking).
 
 **PIN unlock.** Open **Settings → Security → Set PIN** for a cached account.
 Confirm your master password and enter the same 6–32 digits twice. By default,
