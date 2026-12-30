@@ -34,6 +34,27 @@ history and generator history are memory-only.
 Exports never overwrite an existing file. Unix export files are created with
 mode 0600. Plaintext export requires an explicit user choice.
 
+## Automatic locking
+
+Choose **Settings → Security → Auto-lock**, then **Save changes**. Every mode
+locks on native screen-lock and sleep notifications. Quitting closes the
+session. Closing to an available tray keeps the same lock policy in force.
+
+- **On screen lock or sleep** is the default for new installations. There is
+  no additional timer while both system notifications are available. Enable
+  automatic screen locking in your operating system before using this mode.
+- **System inactivity** also locks after the selected duration without system
+  input. On Wayland the compositor determines what counts as idle. Version 1
+  of the idle notification protocol respects idle inhibitors such as media
+  playback.
+- **App inactivity** counts interaction with Plicowarden. Older saved settings
+  retain this mode and their chosen timeout.
+
+If the desktop cannot monitor both lock and sleep, or a requested system idle
+reading is unavailable, the app inactivity timer applies (five minutes by
+default). Desktop notifications are best effort. The app does not persist an
+unlocked session across restarts.
+
 ## Limits
 
 - Clipboard compare-and-clear is best effort and not atomic across desktop

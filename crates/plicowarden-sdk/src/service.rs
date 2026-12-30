@@ -447,6 +447,8 @@ pub struct VaultService {
     pending_login: Option<PendingLogin>,
     pending_device_login: Option<device_login::ApprovedDeviceLogin>,
     cached_reauth: StdMutex<Option<CachedReauth>>,
+    lock_policy: crate::security::LockPolicy,
+    pub(crate) session_probe: Option<crate::security::SessionProbe>,
     auto_lock_after: Duration,
     clipboard_seconds: u32,
     pub(crate) bypass_cache_once: bool,
@@ -472,6 +474,8 @@ impl Default for VaultService {
             pending_login: None,
             pending_device_login: None,
             cached_reauth: StdMutex::new(None),
+            lock_policy: Default::default(),
+            session_probe: None,
             auto_lock_after: DEFAULT_AUTO_LOCK_AFTER,
             clipboard_seconds: 30,
             bypass_cache_once: false,
@@ -508,6 +512,7 @@ impl VaultService {
     }
     pub fn configure_security(&mut self, settings: crate::security::SecuritySettings) {
         let settings = settings.validated();
+        self.lock_policy = settings.lock_policy;
         self.auto_lock_after = Duration::from_secs(u64::from(settings.auto_lock_minutes) * 60);
         self.clipboard_seconds = settings.clipboard_seconds;
         if let Some(clipboard) = self.clipboard.get() {
@@ -1586,6 +1591,21 @@ impl VaultService {
             self.pin_authorization = None;
         }
         let expired = self.session.as_ref().is_some_and(|session| {
+            use crate::security::LockPolicy;
+            if self.lock_policy != LockPolicy::AppIdle
+                && let Some(probe) = &self.session_probe
+            {
+                let status = probe(self.lock_policy);
+                if status.monitoring {
+                    match (self.lock_policy, status.idle) {
+                        (LockPolicy::Session, _) => return false,
+                        (LockPolicy::SystemIdle, Some(idle)) => {
+                            return idle >= self.auto_lock_after;
+                        }
+                        _ => {}
+                    }
+                }
+            }
             session
                 .last_activity
                 .lock()
@@ -2448,6 +2468,31 @@ mod tests {
         service.configure_security(settings);
         assert!(service.note_activity());
         assert!(service.is_locked());
+    }
+    #[test]
+    fn idle_policy_uses_only_available_session_signals() {
+        use crate::security::{LockPolicy::*, SecuritySettings, SessionStatus};
+        for (policy, monitoring, idle, app_age, expired) in [
+            (Session, true, None, 600, false),
+            (Session, false, None, 600, true),
+            (SystemIdle, true, Some(1), 600, false),
+            (SystemIdle, true, Some(300), 1, true),
+            (SystemIdle, true, None, 600, true),
+            (SystemIdle, false, Some(1), 600, true),
+            (AppIdle, true, Some(1), 600, true),
+        ] {
+            let mut service = idle_service(app_age);
+            service.session_probe = Some(Box::new(move |_| SessionStatus {
+                monitoring,
+                idle: idle.map(Duration::from_secs),
+            }));
+            service.configure_security(SecuritySettings {
+                lock_policy: policy,
+                ..Default::default()
+            });
+            assert_eq!(service.lock_if_idle(), expired, "{policy:?}");
+            assert_eq!(service.is_locked(), expired);
+        }
     }
     #[test]
     fn shortening_timeout_applies_to_the_existing_session() {

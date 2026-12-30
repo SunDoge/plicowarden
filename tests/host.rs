@@ -206,6 +206,8 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
         ui.execute(Command::Click(Target::new("button", "Security")))
             .unwrap();
         ui.update_view(|view| {
+            view.app.settings.security.lock_policy =
+                plicowarden_sdk::security::LockPolicy::SystemIdle;
             view.app.settings.security.auto_lock_minutes = 1;
             view.app.settings.security.clipboard_seconds = 10;
         })
@@ -217,6 +219,15 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
             ui.poll_async().unwrap();
             ui.execute(Command::Snapshot).unwrap();
         }
+        use plicowarden_sdk::security::LockPolicy;
+        assert_eq!(
+            ui.view().app.settings.active_security.lock_policy,
+            if fail {
+                LockPolicy::Session
+            } else {
+                LockPolicy::SystemIdle
+            }
+        );
         if fail {
             assert!(!ui.view().app.error.is_empty());
             assert_eq!(ui.view().app.settings.active_security.auto_lock_minutes, 5);

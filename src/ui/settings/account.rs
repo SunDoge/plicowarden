@@ -95,11 +95,11 @@ pub(super) fn connection(
 
 #[rustfmt::skip]
 #[component]
-pub(super) fn session_actions(ui: &mut Ui, minutes: u32, authenticated: bool, busy: bool) -> bool {
+pub(super) fn session_actions(ui: &mut Ui, security: crate::security::SecuritySettings, authenticated: bool, busy: bool) -> bool {
     let tr = ui.translator();
     let mut lock = false;
 
-    TextRole::Callout.text(idle_lock_label(ui, minutes)).color(MUTED).show(ui);
+    TextRole::Callout.text(idle_lock_label(ui, security)).color(MUTED).show(ui);
     row().width_full().gap(10.).wrap(true).show(ui, |ui| {
         if shadcn::button(tr("Lock vault")).icon(icons::get("lock")).ghost().disabled(!authenticated || busy).show(ui)
             .clicked()

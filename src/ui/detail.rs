@@ -387,7 +387,7 @@ impl Warden {
                     None
                 },
                 transfer_dialog: session.transfer_dialog,
-                auto_lock_minutes: self.settings.active_security.auto_lock_minutes,
+                security: self.settings.active_security,
             };
             pane.live(ui, item, compact, data)
         } else {
@@ -490,7 +490,7 @@ struct LiveDetail<'a> {
     locked: bool,
     loading: bool,
     switch_started: Option<Duration>,
-    auto_lock_minutes: u32,
+    security: crate::security::SecuritySettings,
     transfer_dialog: bool,
 }
 
@@ -523,7 +523,7 @@ impl DetailPane<'_> {
                     loading_details(ui);
                 }
             }
-            TextRole::Callout.text(idle_lock_label(ui, data.auto_lock_minutes)).color(MUTED).show(ui);
+            TextRole::Callout.text(idle_lock_label(ui, data.security)).color(MUTED).show(ui);
         });
         action
     }

@@ -39,13 +39,16 @@ pub(crate) fn minutes_label(ui: &Ui, value: u32) -> String {
     }
 }
 
-pub(crate) fn idle_lock_label(ui: &Ui, minutes: u32) -> String {
+pub(crate) fn idle_lock_label(ui: &Ui, settings: crate::security::SecuritySettings) -> String {
+    use plicowarden_sdk::security::LockPolicy;
     let tr = ui.translator();
-    let duration = minutes_label(ui, minutes);
-    interpolate(
-        tr("Auto-lock after {duration} of inactivity"),
-        &[("duration", &duration)],
-    )
+    let label = match settings.lock_policy {
+        LockPolicy::Session => return tr("On screen lock or sleep").into(),
+        LockPolicy::SystemIdle => "Auto-lock after {duration} of system inactivity",
+        LockPolicy::AppIdle => "Auto-lock after {duration} of inactivity",
+    };
+    let duration = minutes_label(ui, settings.auto_lock_minutes);
+    interpolate(tr(label), &[("duration", &duration)])
 }
 
 pub(crate) fn synced_label(ui: &Ui, at: i64) -> String {

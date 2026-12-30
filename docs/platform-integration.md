@@ -73,7 +73,23 @@ cargo build --locked --example desktop_probe
 It requires Xvfb, xdotool, dbus-run-session and system Python D-Bus/GLib
 bindings. It does not substitute for native macOS or Windows testing.
 
-### Screen lock and suspend
+### System idle, screen lock and suspend
+
+Plicowarden reads session state through Plico's desktop handle on the account
+worker, including when the window is hidden. On macOS the system idle counter
+uses CoreGraphics combined session input. The observers listen for
+`com.apple.screenIsLocked` and `NSWorkspaceWillSleepNotification`. Windows
+uses `GetLastInputInfo` for the current session and receives `WTS_SESSION_LOCK`
+and `PBT_APMSUSPEND` through a hidden window. No keystrokes are collected.
+The [automatic lock policy](security.md#automatic-locking) falls back to app
+inactivity until both observers are available.
+
+On an interactive macOS or Windows desktop, check the native idle counter
+from a worker thread without loading an account or locking the machine.
+
+```sh
+cargo test --locked -p plicowarden --lib native_system_idle_is_readable_from_a_worker -- --ignored
+```
 
 Plicowarden locks the vault when Plico reports that the screen is locked or
 the system is about to suspend, including while the window is hidden to the

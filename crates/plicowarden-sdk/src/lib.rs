@@ -292,6 +292,13 @@ impl Client {
         Self::with_pin_sessions(settings, PinSessions::default())
     }
     pub fn with_pin_sessions(settings: security::SecuritySettings, pins: PinSessions) -> Self {
+        Self::with_session_probe(settings, pins, None)
+    }
+    pub fn with_session_probe(
+        settings: security::SecuritySettings,
+        pins: PinSessions,
+        probe: Option<security::SessionProbe>,
+    ) -> Self {
         let activity = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let worker_activity = activity.clone();
         let (tx, mut incoming) = async_mpsc::channel::<Work>(8);
@@ -335,6 +342,7 @@ impl Client {
             runtime.block_on(async {
                 let mut service = VaultService::default().with_account_cache(cache::directory());
                 service.pins = pins;
+                service.session_probe = probe;
                 service.configure_security(settings);
                 let mut broker = ssh_agent::Broker::new(access.clone());
                 let mut browser_bridge = None;

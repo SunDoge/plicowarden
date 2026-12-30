@@ -41,6 +41,26 @@ pub struct DesktopHost {
     wake: Arc<Mutex<Option<WakeCallback>>>,
 }
 impl DesktopHost {
+    pub(crate) fn session_probe(&self) -> plicowarden_sdk::security::SessionProbe {
+        use plicowarden_sdk::security::{LockPolicy, SessionStatus};
+        let handle = self.native.handle();
+        Box::new(move |policy| {
+            // During startup or shutdown a native idle counter can still be
+            // readable even though the lock and sleep observers are absent.
+            if !handle.session_monitored() {
+                return SessionStatus::default();
+            }
+            SessionStatus {
+                monitoring: true,
+                idle: if policy == LockPolicy::SystemIdle {
+                    handle.system_idle_time()
+                } else {
+                    None
+                },
+            }
+        })
+    }
+
     pub fn set_wake(&self, wake: WakeCallback) {
         *self.wake.lock().unwrap() = Some(wake);
     }
@@ -281,6 +301,38 @@ mod tests {
             Some(AppEvent::Notice(_))
         ));
     }
+    #[test]
+    fn session_probe_falls_back_outside_the_desktop_lifetime() {
+        use plicowarden_sdk::security::LockPolicy;
+        let (desktop, extension) = integration(Default::default());
+        let probe = desktop.session_probe();
+        let check = || {
+            for policy in [LockPolicy::Session, LockPolicy::SystemIdle] {
+                let status = probe(policy);
+                assert!(!status.monitoring);
+                assert_eq!(status.idle, None);
+            }
+        };
+        check();
+        drop(extension);
+        check();
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    #[ignore = "requires an interactive native desktop session"]
+    fn native_system_idle_is_readable_from_a_worker() {
+        let (desktop, extension) = integration(Default::default());
+        let handle = desktop.native.handle();
+        let worker = handle.clone();
+        let idle = std::thread::spawn(move || worker.system_idle_time())
+            .join()
+            .unwrap();
+        assert!(idle.is_some(), "native system idle reading unavailable");
+        drop(extension);
+        assert_eq!(handle.system_idle_time(), None);
+    }
+
     #[test]
     fn native_session_lock_and_suspend_trigger_vault_lock() {
         let (mut desktop, _) = integration(Default::default());

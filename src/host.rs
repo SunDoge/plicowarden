@@ -89,8 +89,12 @@ impl Host {
                     host.app.settings.active_security = settings;
                 }
                 Err(_) => {
+                    // Corrupt or unreadable preferences must not silently remove an idle limit.
+                    host.app.settings.security.lock_policy =
+                        plicowarden_sdk::security::LockPolicy::AppIdle;
+                    host.app.settings.active_security = host.app.settings.security;
                     host.app.notice =
-                        "Saved security settings could not be read. Defaults are active.".into()
+                        "Security settings unreadable. App inactivity lock is active.".into()
                 }
             }
         }
@@ -340,7 +344,12 @@ impl Host {
                     }
                     let settings = self.app.settings.active_security;
                     let client = self.client.get_or_insert_with(|| {
-                        let client = Client::with_pin_sessions(settings, self.app.pins.clone());
+                        let probe = self
+                            .desktop
+                            .as_ref()
+                            .map(crate::desktop::DesktopHost::session_probe);
+                        let client =
+                            Client::with_session_probe(settings, self.app.pins.clone(), probe);
                         client.set_wake(Arc::clone(&self.wake));
                         client
                     });
