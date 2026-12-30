@@ -166,6 +166,18 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         let mut controls = Vec::new();
         let mut tools = Vec::new();
         let snapshot = source.semantic_snapshot().unwrap();
+        // Windows caption buttons span the full titlebar, independent of their fixed width.
+        let header = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.label.as_deref() == Some("Move window"))
+            .expect("custom titlebar drag region")
+            .bounds;
+        let header_height = f64::from(header[3] - header[1]) * factor;
+        assert!(
+            header_height >= 36.,
+            "titlebar too short at {factor}: {header:?}"
+        );
         for node in &snapshot.nodes {
             if matches!(node.role, SemanticRole::Button | SemanticRole::TextInput) && !node.disabled
             {
@@ -187,12 +199,13 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
                         "{:?} at {factor}: {rect:?}",
                         node.label
                     );
-                    let expected_height = if cfg!(windows) {
-                        (46. * factor).max(36. + 6. * factor)
-                    } else {
-                        32.
-                    };
-                    assert!((y1 - y0 - expected_height).abs() < 1.5);
+                    let expected_height = if cfg!(windows) { header_height } else { 32. };
+                    assert!(
+                        (y1 - y0 - expected_height).abs() < 1.5,
+                        "{:?} at {width}×{height}, zoom {factor}: expected height {expected_height}, got {}",
+                        node.label,
+                        y1 - y0
+                    );
                     controls.push(rect);
                 } else {
                     if cfg!(target_os = "macos") {
