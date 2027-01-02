@@ -1,5 +1,7 @@
+#[path = "common/fixture.rs"]
+mod fixture;
 use plico_renderer::testing::{Command, Target};
-use plicowarden::{Warden, host::Host, logging};
+use plicowarden::{host::Host, logging};
 use plicowarden_test_support::Tester;
 
 fn click(ui: &mut Tester<Host>, label: &str) {
@@ -11,7 +13,7 @@ fn click(ui: &mut Tester<Host>, label: &str) {
 fn recording_started_in_settings_can_be_stopped_from_sign_in() {
     let data = tempfile::tempdir().unwrap();
     let recorder = logging::init(Some(data.path()), false);
-    let host = Host::new(Warden::default(), false).with_flight_recorder(recorder);
+    let host = Host::new(fixture::english_app(), false).with_flight_recorder(recorder);
     let mut ui = Tester::new(host, 1440, 1000).unwrap();
 
     click(&mut ui, "Settings");

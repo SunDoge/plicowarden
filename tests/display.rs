@@ -1,3 +1,6 @@
+#[path = "common/fixture.rs"]
+mod fixture;
+use fixture::english_app;
 use plico_desktop::ZoomSource;
 use plico_renderer::{
     FrameSource, Modifiers, Point, PointerButton, PointerPhase, TextContext, UiEvent,
@@ -6,7 +9,7 @@ use plico_tree::TreeSource as Source;
 use plicowarden::{Warden, appearance::Appearance, display};
 
 fn source(factor: f64) -> ZoomSource {
-    let app = Warden::default();
+    let app = english_app();
     app.zoom.set(factor);
     let zoom = app.zoom.clone();
     let mut source = ZoomSource::with_controller(Box::new(Source::new(app)), zoom);
@@ -148,7 +151,7 @@ fn custom_titlebar_controls_keep_point_size_and_clear_content_at_different_zoom_
         (1224, 850, 1.5, false),
         (600, 500, 1.5, false),
     ] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.custom_titlebar = true;
         app.sidebar = sidebar;
         app.zoom.set(factor);
@@ -264,7 +267,7 @@ fn toolbar_and_content_actions_share_shadcn_control_height() {
 
 #[test]
 fn native_accessibility_preferences_adapt_the_ui_without_changing_saved_appearance() {
-    let mut source = Source::with_clock(Warden::default(), plico::VirtualClock::default());
+    let mut source = Source::with_clock(english_app(), plico::VirtualClock::default());
     let mut text = TextContext::new();
     let mut scene = plico_renderer::Scene::new();
     source
@@ -499,7 +502,7 @@ fn first_launch_uses_full_layout_and_reopens_at_the_saved_logical_size() {
 fn solid_toolbar_keeps_hit_target_and_opens_settings_without_backdrop() {
     use plicowarden_test_support::Tester;
     use std::time::Duration;
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let settings = |ui: &Tester<Warden>| {
         ui.snapshot()
             .nodes

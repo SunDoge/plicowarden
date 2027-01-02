@@ -260,8 +260,11 @@ fn command_row(
         glyph(ui, icon, 15., if selected { Color::Accent } else { MUTED });
         column().width(0.).grow(1.).min_width(0.).show(ui, |ui| {
             TextRole::Body.text(tr(label)).color(if selected { Color::Accent } else { INK })
-                .weight(if selected { 600 } else { 400 }).show(ui);
+                .weight(if selected { 600 } else { 400 }).ellipsis(true).show(ui);
         });
+        if cfg!(target_os = "macos") && let Some(keys) = command.mac_shortcut() {
+            TextRole::Body.text(keys).color(if selected { Color::Accent } else { MUTED }).show(ui);
+        }
     }).response.clicked()
 }
 

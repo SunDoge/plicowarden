@@ -1,3 +1,6 @@
+#[path = "common/fixture.rs"]
+mod fixture;
+use fixture::english_app;
 use plico_renderer::testing::{Command, Target};
 use plicowarden::{PreviewConfig, Warden};
 use plicowarden_test_support::Tester;
@@ -6,7 +9,7 @@ mod common;
 use common::{click, text};
 #[test]
 fn csharp_demo_selection_search_reveal_filters_and_empty_recovery() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     assert_eq!(ui.view().session.selected, "github");
     click(&mut ui, "Select Linear");
     assert_eq!(ui.view().session.selected, "linear");
@@ -38,7 +41,7 @@ fn totp_ring_paints_smoothly_between_integer_countdown_updates() {
     use plico_renderer::PaintCommand;
     use std::time::Duration;
 
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let ring = |ui: &Tester<Warden>| {
         ui.scene()
             .flattened()
@@ -117,12 +120,18 @@ fn short_sync_progress_float_stays_above_the_footer() {
 }
 #[test]
 fn csharp_settings_generator_and_cancelled_login_paths() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     assert!(ui.view().settings.open);
     ui.update_view(|view| view.appearance.ui_scale = 1.25)
         .unwrap();
     click(&mut ui, "Reset appearance");
+    assert_eq!(
+        ui.view().appearance.language,
+        plicowarden::i18n::Language::System
+    );
+    ui.update_view(|view| view.appearance.language = plicowarden::i18n::Language::English)
+        .unwrap();
     assert_eq!(
         ui.view().appearance.ui_scale,
         plicowarden::appearance::Appearance::default().ui_scale
@@ -144,7 +153,7 @@ fn csharp_settings_generator_and_cancelled_login_paths() {
 fn settings_tabs_reset_scroll_and_keep_the_header_close_to_the_sheet_edge() {
     use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
 
-    let mut ui = Tester::new(Warden::default(), 768, 504).unwrap();
+    let mut ui = Tester::new(english_app(), 768, 504).unwrap();
     click(&mut ui, "Settings");
     let dialog = ui
         .snapshot()
@@ -189,7 +198,7 @@ fn settings_tabs_reset_scroll_and_keep_the_header_close_to_the_sheet_edge() {
 
 #[test]
 fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
-    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
+    let mut ui = Tester::new(english_app(), 1000, 720).unwrap();
     click(&mut ui, "Settings");
     click(&mut ui, "简体中文");
     for (tab, labels) in [
@@ -217,7 +226,7 @@ fn chinese_settings_localize_values_and_keep_their_numeric_keys() {
 
 #[test]
 fn settings_sheet_keeps_the_same_bounds_across_tabs() {
-    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
+    let mut ui = Tester::new(english_app(), 1000, 720).unwrap();
     click(&mut ui, "Settings");
     let dialog_bounds = |ui: &Tester<Warden>| {
         ui.snapshot()
@@ -241,7 +250,7 @@ fn settings_sheet_keeps_the_same_bounds_across_tabs() {
 fn pin_setup_masks_secrets_and_requires_matching_digits() {
     use plicowarden::model::HostCommand;
     use plicowarden_sdk::{Event, Reply, Request};
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.settings.open = true;
     app.settings.tab = "security".into();
@@ -343,7 +352,7 @@ fn touch_id_confirmation_masks_the_password_and_handles_cancel_retry_and_success
     use plicowarden::model::HostCommand;
     use plicowarden_sdk::{Event, Reply, Request};
 
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.settings.open = true;
     app.settings.tab = "security".into();
@@ -481,7 +490,7 @@ fn preview_forms_and_compact_layout_have_valid_native_trees() {
 #[test]
 fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     // 820: list and detail share the window; the sidebar is a separate pane.
-    let mut ui = Tester::new(Warden::default(), 820, 640).unwrap();
+    let mut ui = Tester::new(english_app(), 820, 640).unwrap();
     let labels = |ui: &Tester<Warden>| {
         ui.snapshot()
             .exposed_nodes()
@@ -499,7 +508,7 @@ fn narrow_windows_switch_panes_instead_of_squeezing_three_columns() {
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
 
     // 600: one pane at a time; selecting an item opens the detail, Back returns.
-    let mut ui = Tester::new(Warden::default(), 600, 640).unwrap();
+    let mut ui = Tester::new(english_app(), 600, 640).unwrap();
     assert!(labels(&ui).iter().any(|label| label == "Select GitHub"));
     assert!(!labels(&ui).iter().any(|label| label == "Copy username"));
     click(&mut ui, "Select GitHub");
@@ -540,7 +549,7 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
         );
         assert!(signin.bounds[0] >= 24. && signin.bounds[2] <= width as f32 - 24.);
     }
-    let ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let snapshot = ui.snapshot();
     let selected = snapshot
         .exposed_nodes()
@@ -567,6 +576,35 @@ fn login_uses_a_branded_split_or_centered_card_and_vault_columns_keep_their_widt
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_vault_shortcuts_respect_drafts_modifiers_and_sync_state() {
+    use plico::{KeyEvent, KeyPhase, Modifiers};
+    use plico_tree::TreeView;
+    let mut app = english_app();
+    let now = std::time::Duration::ZERO;
+    let cmd = |key: &str| KeyEvent::logical(KeyPhase::Down, key, Modifiers::META);
+    assert!(!app.on_unhandled_key(&cmd("r"), now));
+    app.session.authenticated = true;
+    let mut shifted = cmd("K");
+    shifted.modifiers |= Modifiers::SHIFT;
+    assert!(!app.on_unhandled_key(&shifted, now));
+    assert!(!app.session.palette.modal_open);
+    let mut repeated = cmd("k");
+    repeated.repeat = true;
+    assert!(!app.on_unhandled_key(&repeated, now));
+    assert!(app.on_unhandled_key(&cmd("n"), now));
+    app.session.editor.as_mut().unwrap().favorite = true;
+    assert!(!app.on_unhandled_key(&cmd("n"), now));
+    assert!(!app.on_unhandled_key(&cmd("r"), now));
+    assert!(app.session.editor.take().unwrap().favorite);
+    assert!(app.commands.is_empty());
+    assert!(app.on_unhandled_key(&cmd("r"), now));
+    assert!(app.session.sync_progress_open);
+    assert!(!app.on_unhandled_key(&cmd("r"), now));
+    assert_eq!(app.commands.len(), 1);
+}
+
 #[test]
 fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
     use plico::{KeyEvent, KeyPhase, Modifiers};
@@ -577,7 +615,7 @@ fn app_shortcuts_toggle_palette_settings_and_vault_actions() {
             ..KeyEvent::logical(KeyPhase::Down, key, modifiers)
         }
     }
-    let mut app = Warden::default();
+    let mut app = english_app();
     let primary = if cfg!(target_os = "macos") {
         Modifiers::META
     } else {
@@ -617,7 +655,7 @@ fn arrow_keys_move_the_list_selection() {
             ..KeyEvent::logical(KeyPhase::Down, key, Modifiers::empty())
         }
     }
-    let mut app = Warden::default();
+    let mut app = english_app();
     let initial = app.session.selected.clone();
     assert!(app.on_unhandled_key(&arrow("ArrowDown"), std::time::Duration::ZERO));
     assert_ne!(app.session.selected, initial);
@@ -627,7 +665,7 @@ fn arrow_keys_move_the_list_selection() {
 
 #[test]
 fn generator_mode_controls_produce_values_through_real_buttons() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     ui.update_view(|app| app.generator.options.separator = "/".into())
         .unwrap();
@@ -877,7 +915,7 @@ fn notifications_keep_the_bell_centered_and_the_backdrop_translucent() {
 
 #[test]
 fn sidebar_icons_and_labels_share_the_button_center() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let check = |ui: &Tester<Warden>, label| {
         let snapshot = ui.snapshot();
         let bounds = snapshot
@@ -916,7 +954,7 @@ fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
     use plico_renderer::{PaintCommand, UiEvent};
     use plico_tree::TreeView;
 
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let row = ui
         .snapshot()
         .nodes
@@ -955,7 +993,7 @@ fn pointer_selection_keeps_the_row_in_place_without_a_keyboard_outline() {
 
 #[test]
 fn appearance_saves_and_resets_zoom_without_a_live_scale_slider() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     assert!(
         !ui.snapshot()
@@ -1060,7 +1098,7 @@ fn login_steps_preserve_email_clear_password_and_keep_server_choices() {
 fn supported_window_sizes_show_navigation_items_and_details_by_default() {
     let initial = plicowarden::display::window_options(false).initial_inner_size;
     for (width, height) in [initial, (1440, 1000), (1224, 850), (1000, 720)] {
-        let ui = Tester::new(Warden::default(), width, height).unwrap();
+        let ui = Tester::new(english_app(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -1098,7 +1136,7 @@ fn supported_window_sizes_show_navigation_items_and_details_by_default() {
 
 #[test]
 fn folders_remain_visible_in_demo_and_loaded_folders_filter_items() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "No folder");
     assert_eq!(ui.view().visible().len(), 12);
     let mut app = PreviewConfig {
@@ -1149,7 +1187,7 @@ fn navigation_columns_scale_with_viewport_at_desktop_and_compact_sizes() {
         (1000, 720, 240., 280., 36.),
         (950, 720, 240., 280., 36.),
     ] {
-        let ui = Tester::new(Warden::default(), width, height).unwrap();
+        let ui = Tester::new(english_app(), width, height).unwrap();
         let snapshot = ui.snapshot();
         let nodes = snapshot.exposed_nodes();
         let nav = nodes
@@ -1234,7 +1272,7 @@ fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
             .expect("desktop detail scroll port")
     }
 
-    let mut ui = Tester::new(Warden::default(), 1000, 720).unwrap();
+    let mut ui = Tester::new(english_app(), 1000, 720).unwrap();
     let open_x = left(&ui, "Select GitHub");
     let open_detail_width = detail_width(&ui);
     click(&mut ui, "Toggle sidebar");
@@ -1300,7 +1338,7 @@ fn desktop_sidebar_animates_layout_width_and_retains_its_exit() {
 fn overflowing_sidebar_accepts_wheel_scroll() {
     use plico_renderer::{GesturePhase, Modifiers, Point, UiEvent, WheelDeltaMode, WheelEvent};
 
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.folders.clear();
     let mut ui = Tester::new(app, 1000, 500).unwrap();
     let nodes = ui.nodes();
@@ -1372,7 +1410,7 @@ fn large_vault_mounts_only_visible_item_rows() {
         rows
     }
     for custom_titlebar in [false, true] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         let sample = app.session.items.clone();
         for batch in 0..8 {
             app.session
@@ -1570,7 +1608,7 @@ fn cached_detail(id: &str, name: &str) -> plicowarden_sdk::service::ItemDetails 
 fn passkey_presence_and_public_metadata_are_visible_in_item_details() {
     use plicowarden_sdk::service::PasskeyDetails;
 
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let item = app
         .session
@@ -1625,7 +1663,7 @@ fn login_credentials_keep_copy_controls_aligned_and_copy_the_current_code() {
     use plicowarden::model::HostCommand;
     use plicowarden_sdk::{Request, service::TotpCode};
 
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let mut details = cached_detail("github", "GitHub");
     details.has_password = true;
@@ -1661,7 +1699,7 @@ fn login_credentials_keep_copy_controls_aligned_and_copy_the_current_code() {
 
 #[test]
 fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let first = app.session.items[0].clone();
     let second = app.session.items[1].clone();
@@ -1722,7 +1760,7 @@ fn cached_real_item_switch_does_not_flash_global_busy_or_loading_cards() {
 
 #[test]
 fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let first = app.session.items[0].clone();
     let second = app.session.items[1].clone();
@@ -1788,7 +1826,7 @@ fn uncached_item_switch_keeps_the_presented_detail_until_the_reply_is_ready() {
 
 #[test]
 fn downloaded_site_icon_is_declared_as_an_image_in_list_and_details() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     let png: &[u8] = &[
         137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
         0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
@@ -1832,7 +1870,7 @@ fn demo_logins_use_the_bitwarden_icon_service() {
 
 #[test]
 fn account_picker_distinguishes_identical_emails_on_different_servers_and_shows_local_unlock() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     for server in ["https://one.example.invalid", "https://two.example.invalid"] {
         let config = plicowarden_sdk::service::LoginRequest {
             email: "same@example.invalid".into(),
@@ -1896,7 +1934,7 @@ fn locked_and_login_screens_show_distinct_headings_at_both_widths() {
 #[test]
 fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_pane() {
     for (width, height) in [(1440, 1000), (820, 640), (600, 640)] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.session.search.query = "no-such-item".into();
         app.session.filter = "Favorites".into();
         let mut ui = Tester::new(app, width, height).unwrap();
@@ -1948,7 +1986,7 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
     }
 
     // Show all items widens an empty filtered search back to All Items.
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.filter = "Favorites".into();
     app.session.search.query = "figma".into();
     let mut ui = Tester::new(app, 820, 640).unwrap();
@@ -1961,7 +1999,7 @@ fn empty_search_places_single_recovery_by_search_across_wide_compact_and_single_
 
 #[test]
 fn clearing_an_empty_code_search_restores_card_actions() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "One-time Codes");
     ui.advance(std::time::Duration::from_millis(240)).unwrap();
     text(&mut ui, "Filter one-time codes", "no-such-code");
@@ -1986,7 +2024,7 @@ fn clearing_an_empty_code_search_restores_card_actions() {
 
 #[test]
 fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "One-time Codes");
     assert!(ui.view().router.show(plicowarden::model::Page::Totp));
     let has_text = |ui: &Tester<Warden>, expected: &str| {
@@ -2040,7 +2078,7 @@ fn one_time_codes_page_lists_all_totp_items_filters_and_opens_item() {
 
 #[test]
 fn item_uuid_is_hidden_by_default_and_can_be_revealed_and_copied() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let has_text = |ui: &Tester<Warden>, expected: &str| {
         ui.nodes().iter().any(|node| node.text() == Some(expected))
     };
@@ -2079,7 +2117,7 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
     }
 
     // Clicking Copy on the Generator activates ephemeral check-mark feedback.
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     click(&mut ui, "Copy generated password");
     assert!(
@@ -2095,7 +2133,7 @@ fn custom_wgsl_shaders_compile_cleanly_across_screens_and_copy_feedback_triggers
 fn reversing_a_page_transition_keeps_both_panes_at_the_current_sample() {
     use std::time::Duration;
 
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let placement = |ui: &Tester<Warden>, label| {
         ui.nodes()
             .into_iter()
@@ -2141,7 +2179,7 @@ fn reversing_a_page_transition_keeps_both_panes_at_the_current_sample() {
 fn a_resize_skips_only_new_page_crossfades() {
     use std::time::Duration;
 
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let has_text = |ui: &Tester<Warden>, label| {
         ui.nodes()
             .into_iter()
@@ -2173,7 +2211,7 @@ fn a_resize_skips_only_new_page_crossfades() {
 
 #[test]
 fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_grid() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let text_node = |ui: &Tester<Warden>, label: &str| {
         ui.nodes()
             .iter()
@@ -2224,7 +2262,7 @@ fn page_switch_crossfades_without_blank_flash_and_sidebar_toggle_preserves_totp_
 
 #[test]
 fn settings_appearance_zoom_controls_update_and_save_ui_scale() {
-    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    let mut ui = Tester::new(english_app(), 1200, 820).unwrap();
     click(&mut ui, "Settings");
     click(&mut ui, "125%");
     assert!((ui.view().zoom.factor() - 1.25).abs() < 0.001);
@@ -2246,7 +2284,7 @@ fn settings_appearance_zoom_controls_update_and_save_ui_scale() {
 
 #[test]
 fn settings_statistics_and_about_tabs_render_vault_metrics_and_metadata() {
-    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    let mut ui = Tester::new(english_app(), 1200, 820).unwrap();
     let has_text = |ui: &Tester<Warden>, label: &str| {
         ui.snapshot()
             .exposed_nodes()
@@ -2282,7 +2320,7 @@ fn send_editor_routes_secrets_to_worker_and_discards_on_lock() {
         Event, Reply, Request,
         service::sends::{Action, Outcome},
     };
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let mut ui = Tester::new(app, 1440, 1000).unwrap();
     click(&mut ui, "Send");
@@ -2595,7 +2633,7 @@ fn health_findings_open_the_selected_login() {
 #[test]
 fn appearance_overrides_the_system_and_can_disable_icons() {
     use plicowarden::appearance::ThemeMode;
-    let mut ui = Tester::new(Warden::default(), 1200, 820).unwrap();
+    let mut ui = Tester::new(english_app(), 1200, 820).unwrap();
     click(&mut ui, "Settings");
     click(&mut ui, "Dark");
     assert!(ui.view().appearance.theme.is_dark(false));
@@ -2610,7 +2648,7 @@ fn appearance_overrides_the_system_and_can_disable_icons() {
 
 #[test]
 fn language_switch_preserves_filter_keys() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     click(&mut ui, "简体中文");
     click(&mut ui, "关闭设置");
@@ -2624,7 +2662,7 @@ fn language_switch_preserves_filter_keys() {
 
 #[test]
 fn breach_lookup_requires_explicit_confirmation() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.session.selected = "github".into();
     let mut detail = cached_detail("github", "GitHub");
@@ -2645,7 +2683,7 @@ fn breach_lookup_requires_explicit_confirmation() {
 
 #[test]
 fn passport_number_copy_sends_only_an_item_and_field_reference() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.session.selected = "github".into();
     app.session
@@ -2676,7 +2714,7 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
         Event, Reply, Request,
         service::browser::{Approval, Browser, Decision},
     };
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.request(Request::Browser(Some(Browser::Chrome)));
     app.apply(Event {
@@ -2727,7 +2765,7 @@ fn browser_approval_requires_an_explicit_decision_and_lock_discards_it() {
 fn sidebar_selection_survives_focus_changes_while_list_ink_tracks_focus() {
     use plico_tree::{TreeView, prelude::Color};
 
-    let mut ui = Tester::new(Warden::default(), 1200, 800).unwrap();
+    let mut ui = Tester::new(english_app(), 1200, 800).unwrap();
     let title_color = |ui: &Tester<Warden>, label: &str, font_size: f32| {
         ui.nodes()
             .iter()
@@ -2861,7 +2899,7 @@ fn sidebar_hover_preserves_icon_colors_and_only_keyboard_focus_draws_a_ring() {
 
 #[test]
 fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     let names = ["!note", "1mail", "2bank", "alpha", "Apple", "中文"];
     app.session.items.truncate(names.len());
     for (item, name) in app.session.items.iter_mut().zip(names) {
@@ -2896,7 +2934,7 @@ fn name_headings_follow_sort_and_search_without_repeating_each_initial() {
 #[test]
 fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
     use plicowarden_sdk::{Event, Reply, Request, service::DetailField};
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.session.selected = "github".into();
     let mut detail = cached_detail("github", "GitHub");
@@ -2948,7 +2986,7 @@ fn hidden_custom_field_is_requested_on_demand_and_not_cached() {
 
 #[test]
 fn hidden_custom_field_editor_toggles_without_changing_value() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     let mut editor = plicowarden::model::Editor::new();
     editor.custom.push(plicowarden_sdk::FieldView {
@@ -2973,7 +3011,7 @@ fn hidden_custom_field_editor_toggles_without_changing_value() {
 
 #[test]
 fn account_tools_follow_search_and_item_status_icons_keep_their_columns() {
-    let ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let snapshot = ui.snapshot();
     let bounds = |label: &str| {
         snapshot
@@ -3003,7 +3041,7 @@ fn account_tools_follow_search_and_item_status_icons_keep_their_columns() {
 
 #[test]
 fn quick_copy_controls_stay_inside_the_full_selection_and_take_clicks() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.authenticated = true;
     app.session.selected = "linear".into();
     app.session
@@ -3037,7 +3075,7 @@ fn quick_copy_controls_stay_inside_the_full_selection_and_take_clicks() {
 #[test]
 fn settings_keeps_vault_toolbar_and_content_in_place() {
     for (width, bulk) in [(820, false), (1224, false), (1224, true)] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.session.authenticated = true;
         app.session.bulk.mode = bulk;
         app.custom_titlebar = true;
@@ -3086,7 +3124,7 @@ fn settings_blocks_pointer_clicks_on_vault_tools() {
     use plico_renderer::{Point, UiEvent};
 
     for label in ["Sync", "Lock vault"] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.session.authenticated = true;
         app.custom_titlebar = true;
         let mut ui = Tester::new(app, 1224, 850).unwrap();
@@ -3111,7 +3149,7 @@ fn settings_blocks_pointer_clicks_on_vault_tools() {
 #[test]
 fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
     for width in [960, 1440] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.session.authenticated = true;
         let mut detail = cached_detail("github", "GitHub");
         let url = format!("https://example.invalid/{}", "path".repeat(50));
@@ -3175,7 +3213,7 @@ fn website_and_revealed_history_stack_values_clear_of_copy_buttons() {
 
 #[test]
 fn settings_keep_native_rows_separate() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
     let bounds = |ui: &Tester<Warden>, label: &str| {
         ui.nodes()
@@ -3223,7 +3261,7 @@ fn settings_keep_native_rows_separate() {
 #[test]
 fn appearance_switch_keyboard_and_persistent_actions() {
     for (w, h) in [(768, 504), (1440, 1000)] {
-        let mut ui = Tester::new(Warden::default(), w, h).unwrap();
+        let mut ui = Tester::new(english_app(), w, h).unwrap();
         click(&mut ui, "Settings");
         let snapshot = ui.snapshot();
         let save = snapshot
@@ -3249,7 +3287,7 @@ fn appearance_switch_keyboard_and_persistent_actions() {
 #[test]
 fn theme_previews_keep_their_bounds_when_selection_moves() {
     for (w, h) in [(768, 504), (1440, 1000)] {
-        let mut ui = Tester::new(Warden::default(), w, h).unwrap();
+        let mut ui = Tester::new(english_app(), w, h).unwrap();
         click(&mut ui, "Settings");
         let bounds = |ui: &Tester<Warden>| {
             let snapshot = ui.snapshot();
@@ -3343,7 +3381,7 @@ fn vault_panes_align_below_toolbar_and_keep_footer_clear() {
 
 #[test]
 fn sidebar_toggles_preserve_selection_and_other_sections() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     let exposed = |ui: &Tester<Warden>, label: &str| {
         ui.snapshot()
             .exposed_nodes()
@@ -3441,7 +3479,7 @@ fn account_picker_many_accounts_keep_add_action_visible() {
 #[test]
 fn palette_keeps_the_autofocus_ring_inside_the_modal_scrollport() {
     for (width, height) in [(600, 500), (1440, 1000)] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         app.session.palette.modal_open = true;
         let ui = Tester::new(app, width, height).unwrap();
         let snapshot = ui.snapshot();
@@ -3483,7 +3521,7 @@ fn palette_keeps_the_autofocus_ring_inside_the_modal_scrollport() {
 
 #[test]
 fn palette_keyboard_crosses_into_items_and_resets_on_search() {
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.session.palette.modal_open = true;
     let mut ui = Tester::new(app, 600, 500).unwrap();
     for _ in 0..12 {
@@ -3530,7 +3568,7 @@ fn palette_keyboard_crosses_into_items_and_resets_on_search() {
 
 #[test]
 fn generator_keeps_native_fields_and_mode_specific_options() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     let toggle = |ui: &mut Tester<Warden>, label: &str| {
         ui.execute(Command::Click(Target::new("checkbox", label)))
@@ -3562,7 +3600,7 @@ fn settings_and_palette_zoom_only_when_motion_is_enabled() {
     use std::time::Duration;
 
     for reduced in [false, true] {
-        let mut ui = TreeTester::new(Warden::default());
+        let mut ui = TreeTester::new(english_app());
         ui.resize(1200, 840);
         ui.set_reduced_motion(reduced);
         let zoomed = |ui: &TreeTester<Warden>| {
@@ -3594,7 +3632,7 @@ fn settings_and_palette_zoom_only_when_motion_is_enabled() {
 
 #[test]
 fn username_plus_alias_uses_the_entered_tag() {
-    let mut ui = Tester::new(Warden::default(), 1440, 1000).unwrap();
+    let mut ui = Tester::new(english_app(), 1440, 1000).unwrap();
     click(&mut ui, "Generator");
     click(&mut ui, "Username");
     click(&mut ui, "Plus address");

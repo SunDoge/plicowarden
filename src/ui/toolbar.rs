@@ -42,13 +42,18 @@ impl Warden {
                         wing().width(0.).grow(1.)
                     };
                     title.show(ui, |ui| {
-                        self.show_window_drag_region(ui, true);
-                        if toolbar_icon(ui, label).radius(16.).background(ui.theme().with_alpha(INK, 0.06))
+                        if !cfg!(target_os = "macos") {
+                            self.show_window_drag_region(ui, true);
+                        }
+                        if header_icon(ui, label, 0.06)
                             .tooltip(ui.translator()(label)).show_children(ui, |ui| {
                                 line_icon(ui, icon, 18., INK);
                             }).response.clicked()
                         {
                             self.navigate(ui, NavEvent::Header);
+                        }
+                        if cfg!(target_os = "macos") {
+                            self.show_window_drag_region(ui, false);
                         }
                     });
                     if let Some(item) = view.actions.iter().flatten().find(|item| item.tool == Tool::NewItem)
@@ -115,12 +120,18 @@ impl Warden {
                     | crate::login_progress::StepState::Waiting
             )
         });
-        match vault_actions(ui, syncing, self.session.authenticated, self.busy) {
+        match vault_actions(
+            ui,
+            syncing,
+            self.session.authenticated,
+            self.busy || self.session.editor.is_some(),
+        ) {
             Some(VaultAction::Sync) => {
-                self.notifications.open = false;
-                self.session.sync_progress_open = !self.session.sync_progress_open;
-                if !syncing {
-                    self.request(Request::Sync);
+                if syncing {
+                    self.notifications.open = false;
+                    self.session.sync_progress_open = !self.session.sync_progress_open;
+                } else {
+                    self.start_vault_sync();
                 }
             }
             Some(VaultAction::Lock) => self.lock(),
@@ -206,29 +217,52 @@ fn command_trigger(ui: &mut Ui, width: Option<f32>) -> bool {
     let Some(width) = width else {
         return toolbar_tool(ui, &lucide::COMMAND, label, false);
     };
-    toolbar_button(ui, label).width(width).radius(16.).padding_x(12.)
+    let mac = cfg!(target_os = "macos");
+    toolbar_button(ui, label).width(width).radius(if mac { 8. } else { 16. }).padding_x(if mac { 9. } else { 12. })
         .background(ui.theme().with_alpha(INK, 0.08)).tooltip(tr(label)).gap(8.).show_children(ui, |ui| {
         line_icon(ui, &lucide::SEARCH, shadcn::ICON_SIZE, MUTED);
         TextRole::Body.text(tr(if width < 290. { "Commands" } else { label })).grow(1.).ellipsis(true).color(MUTED).show(ui);
-        row().shrink(0.).height(20.).padding_x(5.).radius(4.).background(Color::Panel).border(1., EDGE)
+        if mac {
+            TextRole::Body.text("⌘K").color(MUTED).show(ui);
+        } else {
+            row().shrink(0.).height(20.).padding_x(5.).radius(4.).background(Color::Panel).border(1., EDGE)
             .center().show(ui, |ui| {
-                TextRole::Caption.text(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }).weight(600)
+                TextRole::Caption.text("Ctrl K").weight(600)
                     .color(MUTED).show(ui);
             });
+        }
     }).response.clicked()
 }
 
 #[rustfmt::skip]
 #[component]
 fn notification_trigger(ui: &mut Ui, unread: usize) -> bool {
-    let description = if unread > 0 { format!("Notifications, {unread} unread") } else { "Notifications".to_owned() };
-    toolbar_button(ui, "Notifications").padding_x(0.).width(32.).radius(16.).background(ui.theme().with_alpha(INK, 0.07)).border(0., EDGE).center().gap(3.)
+    let label = ui.translator()("Notifications");
+    let description = if unread > 0 { format!("{label} ({unread})") } else { label.to_owned() };
+    let button = toolbar_button(ui, "Notifications").padding_x(0.).width(if unread > 0 { 44. } else { 32. });
+    let button = if cfg!(target_os = "macos") {
+        button.radius(8.)
+    } else {
+        button.radius(16.).background(ui.theme().with_alpha(INK, 0.07))
+    };
+    button.border(0., EDGE).center().gap(3.)
         .tooltip(description).show_children(ui, |ui| {
             line_icon(ui, &lucide::BELL, shadcn::ICON_SIZE, if unread > 0 { INK } else { MUTED });
             if unread > 0 {
-                TextRole::Caption.text(format!("{unread}")).weight(700).color(Color::Danger).show(ui);
+                TextRole::Caption.text(unread.to_string()).weight(700).color(Color::Danger).show(ui);
             }
         }).response.clicked()
+}
+
+#[track_caller]
+fn header_icon<'a>(ui: &Ui, label: &'a str, opacity: f32) -> plico_tree::widgets::Button<'a> {
+    let icon = toolbar_icon(ui, label);
+    if cfg!(target_os = "macos") {
+        icon
+    } else {
+        icon.radius(16.)
+            .background(ui.theme().with_alpha(INK, opacity))
+    }
 }
 
 #[rustfmt::skip]
@@ -241,7 +275,7 @@ fn header_action(ui: &mut Ui, item: crate::vault_schema::ToolbarItem, blocked: b
         Tool::Connect => toolbar_tool(ui, &lucide::LOG_IN, "Connect account", false),
         Tool::NewItem if item.labelled => {
             let tr = ui.translator();
-            toolbar_icon(ui, "New item").radius(16.).background(ui.theme().with_alpha(INK, 0.09))
+            header_icon(ui, "New item", 0.09)
                 .tooltip(tr("New item")).disabled(blocked).show_children(ui, |ui| {
                     line_icon(ui, &lucide::PLUS, 18., INK);
                 }).response.clicked()

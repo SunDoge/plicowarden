@@ -1,12 +1,11 @@
 use super::*;
 use crate::model::Warden;
 use crate::vault_schema::PaletteCommand;
-use plicowarden_sdk::Request;
 impl Warden {
     pub(super) fn apply_palette(&mut self, entry: palette::Selection, narrow: bool) {
         match entry {
             palette::Selection::Command(command) => match command {
-                PaletteCommand::NewItem => {
+                PaletteCommand::NewItem if !self.busy && self.session.editor.is_none() => {
                     self.session.editor = Some(crate::model::Editor::new());
                     self.settings.open = false;
                 }
@@ -33,13 +32,11 @@ impl Warden {
                 }
                 PaletteCommand::ToggleIds => self.session.show_item_id = !self.session.show_item_id,
                 PaletteCommand::Sync => {
-                    if self.session.authenticated {
-                        self.request(Request::Sync);
-                    }
+                    self.start_vault_sync();
                 }
                 PaletteCommand::Lock => self.lock(),
                 PaletteCommand::Accounts => self.accounts_modal_open = true,
-                PaletteCommand::Health | PaletteCommand::Send => {}
+                PaletteCommand::NewItem | PaletteCommand::Health | PaletteCommand::Send => {}
             },
             palette::Selection::Item(id) => {
                 self.set_filter("All Items");

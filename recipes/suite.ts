@@ -104,7 +104,9 @@ export default suite([
   recipe("custom-titlebar", {
     state: demoVault({ custom_titlebar: true }), viewport: viewports[0],
     steps: [
-      expect(button("Close window")).exists(), expect(button("Move window")).exists(), capture("sidebar"),
+      // AppKit owns the traffic lights outside the Plico semantic tree.
+      process.platform === "darwin" ? expect(button("Close window")).absent() : expect(button("Close window")).exists(),
+      expect(button("Move window")).exists(), capture("sidebar"),
       click(button("Toggle sidebar")), capture("sidebar-hidden"),
     ],
   }),

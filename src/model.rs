@@ -663,6 +663,16 @@ impl Warden {
             action: action.into(),
         });
     }
+    pub(crate) fn start_vault_sync(&mut self) -> bool {
+        if !self.session.authenticated || self.busy || self.session.editor.is_some() {
+            return false;
+        }
+        self.notifications.open = false;
+        self.session.sync_progress_open = true;
+        self.request(Request::Sync);
+        true
+    }
+
     pub fn request(&mut self, request: Request) {
         if self.busy {
             return;

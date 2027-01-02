@@ -46,6 +46,13 @@ To build [native packages](docs/packaging.md), run `mise trust`, `mise install`
 and `anvix package :all`. On Linux, `anvix package :deb` builds only the Debian
 package. Anvix writes packages and SHA-256 files to `dist/`.
 
+## macOS keyboard shortcuts
+
+In the main window, press ⌘K to open the command palette or ⌘F to search.
+Use ⌘N for a new item, ⌘G for the generator, ⌘, for settings and ⌘L to lock.
+Press ⌘R to sync the unlocked vault and show progress. Finish editing the
+current item before starting a sync or creating another item.
+
 ## Find and copy a login
 
 Enable **Global shortcuts** in Settings → Appearance. Press Ctrl+Shift+K

@@ -36,7 +36,10 @@ impl plico_tree::TreeView for Warden {
         if self.session.browser_approval.is_some() && !matches!(key.key.as_str(), "l" | "L") {
             return false;
         }
-        if key.phase == plico::KeyPhase::Down && !key.synthetic && key.modifiers.primary_shortcut()
+        if key.phase == plico::KeyPhase::Down
+            && !key.synthetic
+            && !key.repeat
+            && key.modifiers == plico::Modifiers::PRIMARY
         {
             self.notifications.open = false;
             match key.key.as_str() {
@@ -64,7 +67,15 @@ impl plico_tree::TreeView for Warden {
                     self.open_generator();
                     return true;
                 }
-                "n" | "N" if self.session.authenticated && !self.busy => {
+                "r" | "R" if cfg!(target_os = "macos") && self.start_vault_sync() => {
+                    self.session.palette.modal_open = false;
+                    return true;
+                }
+                "n" | "N"
+                    if self.session.authenticated
+                        && !self.busy
+                        && self.session.editor.is_none() =>
+                {
                     self.session.palette.modal_open = false;
                     self.settings.open = false;
                     self.session.editor = Some(crate::model::Editor::new());

@@ -1,6 +1,9 @@
+#[path = "common/fixture.rs"]
+mod fixture;
+use fixture::english_app;
 use plico_renderer::testing::{Command, Target};
 use plico_tree::TreeView;
-use plicowarden::{Warden, host::Host};
+use plicowarden::host::Host;
 use plicowarden_test_support::Tester;
 use std::{
     sync::{Arc, mpsc},
@@ -18,7 +21,7 @@ fn type_text(ui: &mut Tester<Host>, label: &str, value: &str) {
 #[test]
 fn rejected_login_preserves_password_for_retry_and_can_return_to_demo() {
     let (tx, rx) = mpsc::channel();
-    let mut host = Host::new(Warden::default(), false);
+    let mut host = Host::new(english_app(), false);
     host.set_wake_callback(Arc::new(move || {
         let _ = tx.send(());
     }));
@@ -59,7 +62,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("appearance.json");
     let (tx, rx) = mpsc::channel();
-    let mut host = Host::new(Warden::default(), false).with_settings_path(path.clone());
+    let mut host = Host::new(english_app(), false).with_settings_path(path.clone());
     host.set_wake_callback(Arc::new(move || {
         let _ = tx.send(());
     }));
@@ -100,7 +103,7 @@ fn saving_appearance_runs_in_host_and_reopens_the_saved_projection() {
 fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
     use plico_desktop::EffectPayload;
     use plico_renderer::{Modifiers, Point, PointerPhase, UiEvent, WindowCommand};
-    let mut app = Warden::default();
+    let mut app = english_app();
     app.custom_titlebar = true;
     let mut ui = Tester::new(Host::new(app, false), 1440, 1000).unwrap();
     click(&mut ui, "Settings");
@@ -152,7 +155,7 @@ fn custom_header_routes_drag_once_and_keeps_toolbar_buttons_independent() {
 fn custom_window_buttons_dispatch_real_commands_on_vault_and_login() {
     use plico_desktop::{EffectPayload, WindowCommand};
     for login in [false, true] {
-        let mut app = Warden::default();
+        let mut app = english_app();
         if login {
             app.open_login();
         }
@@ -197,7 +200,7 @@ fn saving_security_updates_live_preferences_only_after_successful_persistence() 
             directory.path().join("security.json")
         };
         let (tx, rx) = mpsc::channel();
-        let mut host = Host::new(Warden::default(), false).with_security_path(path.clone());
+        let mut host = Host::new(english_app(), false).with_security_path(path.clone());
         host.set_wake_callback(Arc::new(move || {
             let _ = tx.send(());
         }));

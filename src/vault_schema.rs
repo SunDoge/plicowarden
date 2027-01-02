@@ -233,6 +233,17 @@ pub struct Workspace {
 }
 
 impl PaletteCommand {
+    pub(crate) fn mac_shortcut(self) -> Option<&'static str> {
+        match self {
+            Self::NewItem => Some("⌘N"),
+            Self::Generator => Some("⌘G"),
+            Self::Settings => Some("⌘,"),
+            Self::Sync => Some("⌘R"),
+            Self::Lock => Some("⌘L"),
+            _ => None,
+        }
+    }
+
     pub fn presentation(self, show_ids: bool) -> (&'static str, &'static str) {
         match self {
             Self::NewItem => ("plus", "New item"),
